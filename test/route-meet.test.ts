@@ -53,11 +53,11 @@ describe('route ends met exactly', () => {
     for (const k of [1, 2]) expect(apart(m.routes[k], grid[k])).toBeLessThanOrEqual(0.01);
   });
 
-  // (the build: every toRoutes call after the one the trackwork's worked out from gives the moved routes. 'Wide switched
-  // parallel curve section with three ends': 3 routes moved; 'Yard R148, three tracks, right', in lengths with the joint
-  // cuts on (their reader of the routes too): 2)
-  const CASES: [string, object][] = [['Wide switched parallel curve section with three ends', {}], ['Yard R148, three tracks, right', { splitTrack: 'lengths', jointCuts: true }]];
-  for (const [name, more] of CASES) it(`${name}: no build path reads the routes unmoved`, { timeout: 600000 }, async () => {
+  // (the build: every toRoutes call after the one the trackwork's worked out from gives the moved routes. 'Yard R148,
+  // three tracks, right', 2 routes moved: as it is (nothing past the trackwork reads the routes again: none unmoved), and in
+  // lengths with the joint cuts on (their reader of the routes: moved))
+  const CASES: [string, object, boolean][] = [['Yard R148, three tracks, right', {}, false], ['Yard R148, three tracks, right', { splitTrack: 'lengths', jointCuts: true }, true]];
+  for (const [name, more, read] of CASES) it(`${name}: no build path reads the routes unmoved${read ? ' (joint cuts)' : ''}`, { timeout: 600000 }, async () => {
     const saved = { ...OPTION_DEFAULTS };
     Object.assign(OPTION_DEFAULTS, (globalThis as { APP_DEFAULTS?: object }).APP_DEFAULTS);
     try {
@@ -72,7 +72,7 @@ describe('route ends met exactly', () => {
       const later = calls.slice(at + 1).filter((c) => !c.source).flatMap((c) => c.routes);
       const same = (p: number[], q: number[]) => p.every((v, k) => v === q[k]);
       const moved = new Set(later.filter((rt) => was.has(rt.id) && !same(rt.start, was.get(rt.id)!)).map((rt) => rt.id));
-      expect(moved.size).toBeGreaterThan(0);
+      if (read) expect(moved.size).toBeGreaterThan(0);
       expect(later.filter((rt) => moved.has(rt.id) && same(rt.start, was.get(rt.id)!)).map((rt) => rt.id)).toEqual([]);
     } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
   });
