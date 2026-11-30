@@ -85,7 +85,9 @@ export function meetRoutes(routes: Route[], links: [number, number][] = [], keep
     const moveOf = (a: number): Move => { const c = Math.cos((a * Math.PI) / 180), s = Math.sin((a * Math.PI) / 180); return [f[0] - (e[0] * c - e[1] * s), f[1] - (e[0] * s + e[1] * c), a]; };
     const fits = (mv: Move) => gr.every((k) => {
       const q = was.get(k)!.map((p) => movePose(mv, p));
-      return q.every((p, n) => near(p, was.get(k)![n]) <= MEET_MOVE) && joints.get(k)!.every(({ m: kk, j, n, opp }) => mine.has(j) || (near(q[kk], now.get(j)![n]) < MEET
+      // (and no other joint it makes further apart than it was: met at one end, a loop of pieces whose joints don't all
+      // close ('T-junction R40 and R56', 0.008 mm) came apart 0.005 mm at the other, a part's rails and bed broken there)
+      return q.every((p, n) => near(p, was.get(k)![n]) <= MEET_MOVE) && joints.get(k)!.every(({ m: kk, j, n, opp }) => mine.has(j) || (near(q[kk], now.get(j)![n]) <= Math.max(near(was.get(k)![kk], was.get(j)![n]), MEET_MIN)
         && (!opp || gap(q[kk], kk, now.get(j)![n]) >= Math.min(0, gap(was.get(k)![kk], kk, was.get(j)![n])) - 1e-9)));
     });
     const mv = [Math.abs(dh) * reach < 0.6 ? dh : 0, 0].map(moveOf).find(fits);

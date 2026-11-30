@@ -54,15 +54,18 @@ describe('route ends met exactly', () => {
   });
 
   // (the build: every toRoutes call after the one the trackwork's worked out from gives the moved routes. 'Wide switched
-  // parallel curve section with three ends': 9 routes moved; 'T-junction R40 and R56', joint cuts on: 6)
-  for (const name of ['Wide switched parallel curve section with three ends', 'T-junction R40 and R56']) it(`${name}: no build path reads the routes unmoved`, { timeout: 600000 }, async () => {
+  // parallel curve section with three ends': 3 routes moved; 'Yard R148, three tracks, right', in lengths with the joint
+  // cuts on (their reader of the routes too): 2)
+  const CASES: [string, object][] = [['Wide switched parallel curve section with three ends', {}], ['Yard R148, three tracks, right', { splitTrack: 'lengths', jointCuts: true }]];
+  for (const [name, more] of CASES) it(`${name}: no build path reads the routes unmoved`, { timeout: 600000 }, async () => {
     const saved = { ...OPTION_DEFAULTS };
     Object.assign(OPTION_DEFAULTS, (globalThis as { APP_DEFAULTS?: object }).APP_DEFAULTS);
     try {
       const w = await kernel();
       clearBuildCache();
       calls.length = 0;
-      buildDesign(w, structuredClone(TEMPLATES[name]));
+      const d = structuredClone(TEMPLATES[name]);
+      buildDesign(w, { ...d, options: { ...d.options, ...more } });
       const at = calls.findIndex((c) => c.source);
       expect(at).toBeGreaterThanOrEqual(0);
       const was = new Map(calls[at].routes.map((rt) => [rt.id, rt.start]));
