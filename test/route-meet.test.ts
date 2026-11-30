@@ -53,6 +53,16 @@ describe('route ends met exactly', () => {
     for (const k of [1, 2]) expect(apart(m.routes[k], grid[k])).toBeLessThanOrEqual(0.01);
   });
 
+  it('a hair (under 1e-4 mm) is left at a plain joint, met at a fan of three ends', () => {
+    const a: Route = { id: 'a', start: [0, 0, 0], segments: [{ kind: 'straight', length: 64 }] };
+    const b: Route = { id: 'b', start: [0.000002, 64.000001, 0], segments: [{ kind: 'straight', length: 64 }] };
+    expect(meetRoutes([a, b]).moves[1]).toBeUndefined();
+    const c: Route = { ...b, id: 'c', segments: [{ kind: 'arc', radius: 320, angle: 22.5 }] };
+    const m = meetRoutes([a, b, c], [[1, 2]]);
+    expect(m.routes[1].start[0]).toBeCloseTo(0, 12);
+    expect(m.routes[1].start[1]).toBeCloseTo(64, 12);
+    expect(m.routes[2].start).toEqual(m.routes[1].start);
+  });
   // (the build: every toRoutes call after the one the trackwork's worked out from gives the moved routes. 'Yard R148,
   // three tracks, right', 2 routes moved: as it is (nothing past the trackwork reads the routes again: none unmoved), and in
   // lengths with the joint cuts on (their reader of the routes: moved))

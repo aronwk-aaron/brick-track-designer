@@ -14,7 +14,7 @@ import { hasRoll, poseToWorld, routeLength, routePose, worldToPose, type Pose, t
 const MEET = 0.01;
 /** (mm) The furthest a route is moved, at either end: the rounding of a kept pose, and what a turn within it comes to at the far end. More is a joint laid out so (a switch off its stud grid to meet a curve). */
 const MEET_MOVE = 0.01;
-/** (mm) The least a route is moved: a joint off by less is left as it is (Aaron: about 1e-4 mm). */
+/** (mm) The least a route is moved: a joint off by less is left as it is (Aaron: about 1e-4 mm), but at a fan. */
 const MEET_MIN = 1e-4;
 const STUD = 8;
 
@@ -34,7 +34,7 @@ export function movePose(mv: Move, p: Pose): Pose {
  * first. A group stays where it is if any of its routes: is banked, is the first, starts on the 4 mm grid, has an end
  * connector on the first's stud grid (their undersides and studs are placed by it, to a millionth: moved a hair off it,
  * 'Modular triple crossover R40' had 4 studs fewer), or is kept (`keep`: a bought switch's track). A group that would go
- * no further than MEET_MIN (a hair) or further than MEET_MOVE, come away from another joint it makes, or close a gap past another's end stays as it is;
+ * no further than MEET_MIN (a hair, but onto a fan of three or more ends) or further than MEET_MOVE, come away from another joint it makes, or close a gap past another's end stays as it is;
  * turned only where it stays within.
  */
 export function meetRoutes(routes: Route[], links: [number, number][] = [], keep: (i: number) => boolean = () => false): { routes: Route[]; moves: (Move | undefined)[] } {
@@ -91,9 +91,13 @@ export function meetRoutes(routes: Route[], links: [number, number][] = [], keep
         && (!opp || gap(q[kk], kk, now.get(j)![n]) >= Math.min(0, gap(was.get(k)![kk], kk, was.get(j)![n])) - 1e-9)));
     });
     const mv = [Math.abs(dh) * reach < 0.6 ? dh : 0, 0].map(moveOf).find(fits);
-    // (a hair's move, no end going further than MEET_MIN: left as it is. The joint's no slit worth closing, and moved
-    // that little a track still changed how its parts were cut ('T-junction R40 and R56', 0.00001 mm: a part more))
-    if (!mv || gr.every((k) => was.get(k)!.every((p) => near(movePose(mv, p), p) <= MEET_MIN))) return;
+    // (a hair's move, no end going further than MEET_MIN: left as it is, but at a fan (three or more route ends at the
+    // joint: a yard's ladder end, a wide section's three ends). Elsewhere, moved that little a track changed how its
+    // parts were cut ('T-junction R40 and R56', 0.00001 mm at a plain joint: 500 mm3 more on two parts); at a fan, left a
+    // millionth off, the routes out of it were still a slit apart ('Yard R104, three tracks, right' track3: 356 mm3 one
+    // way and not the other))
+    const fan = joints.get(i)!.filter((t) => t.m === m).length >= 2;
+    if (!mv || (!fan && gr.every((k) => was.get(k)!.every((p) => near(movePose(mv, p), p) <= MEET_MIN)))) return;
     for (const k of gr) { out[k] = { ...routes[k], start: movePose(mv, routes[k].start) }; moves[k] = mv; now.set(k, endsOf(out[k])); }
   };
   const placed = new Set([...groups.keys()].filter((g) => groups.get(g)!.some(fixed))), queue = [...placed];
