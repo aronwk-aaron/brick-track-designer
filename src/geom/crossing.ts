@@ -603,6 +603,17 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     const end = (pg: boolean, sq: boolean, xfs: number[], posts: number[]) => (sq ? t.squareEndpoint(xfs, ex?.guardX, posts) : t.fullEndpoint(pg, xfs, ex?.guardX, posts));
     return { peg, peg0, peg1, sq0, sq1, conn0: T(end(peg0, sq0, xfs0, posts0), [0, 4, 0]), conn1: T(R(end(peg1, sq1, xfs1, posts1), [0, 0, 180]), [0, -4, 0]) };
   };
+  // (fans: routes whose inner ends meet at one spot (a yard's ladder end and the routes out of it, a wide switched
+  // section's three ends))
+  const fanOf: (number | undefined)[] = routes.map(() => undefined);
+  if (!scadParity()) {
+    const ends = routes.flatMap((rt, i) => (hasRoll(rt) ? [] : ([[0, 'start'], [routeLength(rt), 'end']] as const).filter(([, e]) => x.innerEnds?.has(`${i}:${e}`)).map(([at]) => ({ i, q: routePose(rt, at) }))));
+    const up = routes.map((_, i) => i), root = (i: number): number => (up[i] === i ? i : (up[i] = root(up[i])));
+    for (const a of ends) for (const b2 of ends) if (a.i < b2.i && Math.hypot(a.q[0] - b2.q[0], a.q[1] - b2.q[1]) < 0.01) up[root(b2.i)] = root(a.i);
+    const size = new Map<number, number>();
+    routes.forEach((_, i) => size.set(root(i), (size.get(root(i)) ?? 0) + 1));
+    routes.forEach((rt, i) => { if (!hasRoll(rt) && (size.get(root(i)) ?? 0) > 1) fanOf[i] = root(i); });
+  }
   routes.forEach((rt, i) => {
     const L = routeLength(rt), ex: ExtraBuilt | undefined = extras[i];
     // (this route's own track: the piece's, or its own gauge's)
@@ -655,8 +666,20 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       return [!inStart && !sq0 && atPose(noConn0 ? box(END, -1) : rooted(box(END, -1), true), p0), !inEnd && !sq1 && atPose(noConn1 ? box(END, -END) : rooted(box(END, -END), false), p1),
         bufS && atPose(box(BUFFER_RAIL_END, -1), p0), bufE && atPose(box(BUFFER_RAIL_END, -BUFFER_RAIL_END), p1)];
     };
-    const rails = s.difference(s.union([-g, g].map((x) =>
-      sweepOn(s.polygon(RAIL_PROFILE.map(([px, py]) => [px + x, py + PLATE_H] as Vec2)), i, 0, Infinity, trackBank(c.sleeperLen), true))), railEnds());
+    // (and its rails at a fan's inner end run on RAIL_ROOT into the rails that go on from there: end to end, a rail's end
+    // face lay flush on the next ones' start faces, their feet down in the bed, and that seam was joined one way or the
+    // other by the order. Along its own end segment (a curve on round on its radius, as runOnPast's; from the start back
+    // the way it came), so it lies in its own rail's facets. Not past an end no route runs on from, nor where the two are
+    // fused already (x.fuse))
+    const railOn = (P: Pose, end: 'start' | 'end') => {
+      if (fanOf[i] === undefined || !runOn.has(`${i}:${end}`) || (end === 'end' ? nextOf[i] >= 0 : nextOf.includes(i))) return false;
+      const sg = end === 'end' ? rt.segments[rt.segments.length - 1] : rt.segments[0], back = end === 'start' ? -1 : 1;
+      const ext: Route['segments'][number] = sg.kind === 'straight' ? { kind: 'straight', length: RAIL_ROOT } : { kind: 'arc', radius: sg.radius, angle: (back * Math.sign(sg.angle) * RAIL_ROOT * 180) / (Math.PI * sg.radius) };
+      const on: Route = { ...rt, start: end === 'end' ? P : [P[0], P[1], P[2] + 180], segments: [ext] };
+      return s.union([-g, g].map((x2) => sweepRoute(s, s.polygon(RAIL_PROFILE.map(([px, py]) => [px + x2, py + PLATE_H] as Vec2)), on)));
+    };
+    const rails = s.difference(s.union([railOn(p0, 'start'), railOn(p1, 'end'), ...[-g, g].map((x) =>
+      sweepOn(s.polygon(RAIL_PROFILE.map(([px, py]) => [px + x, py + PLATE_H] as Vec2)), i, 0, Infinity, trackBank(c.sleeperLen), true))]), railEnds());
     // (each end flared away from the rail it guards, so a flange coming in is led into the gap, as the switches' are)
     const fl = 4, flare = o.checkRailFlare ?? 1.5;
     const checks = checkRails.filter((cr) => cr.route === i).flatMap((cr) => {
