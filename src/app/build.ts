@@ -28,6 +28,7 @@ import { blocks as tileBlocks, cropRoutes, nearCell, planCuts, routesBox, type R
 import type { CheckRail, Split } from '../route/solver';
 import { planSections } from './sections';
 import type { Route } from '../route/route';
+import { meetRoutes, type Move, movePose } from '../route/meet';
 import { cutPiece, type CutLine, facePlanes, tidy } from '../geom/cutter';
 import { type DesignCuts, designCuts, designPaths, handCutsFor } from './handcuts';
 import { type NoCut, gridPath, pathProblem, pathTracks } from './cutpaths';
@@ -651,6 +652,9 @@ function buildGroups(w: Wasm, design: Design, report: (what: string, frac: numbe
   // (shared out to helpers, a job's results would be kept under the wrong group's settings: built here; mayHaveJobs says none)
   if (opts.plan) throw PLANNED;
   const t0 = performance.now(), pg = partGroups(design), rts = toRoutes(design);
+  // (each track where the whole design's build has it, its joints met (route/meet.ts) with all the design's tracks: met
+  // again within its group alone, a track joined to another group's came out a hair from where that group has it)
+  const metD = pg.groups.length > 1 ? solveTrackwork(w, design, { ...OPTION_DEFAULTS, ...design.options }, () => {}).metDesign : design;
   const paths = design.expert?.cutPaths ?? [], near = paths.map((p) => pathTracks(p.pts, rts));
   const earlies: Record<string, unknown>[] = [];
   const merged = () => {
@@ -668,11 +672,12 @@ function buildGroups(w: Wasm, design: Design, report: (what: string, frac: numbe
     const mine = paths.filter((_, k) => near[k].some((r) => g.routes.includes(r)) || (i === 0 && !near[k].length));
     // (what else is between tracks goes by their names, with every group: the sleepers they share, the pairs that run close on purpose)
     const { cutPaths: _cp, apart: _ap, ...between } = design.expert ?? {}, exp = { ...between, ...(mine.length && { cutPaths: mine }) };
-    const sub: Design = { ...design, routes: g.routes.map((r) => withoutPartOwn(design.routes[r])), options: g.options, ...(design.expert && { expert: Object.keys(exp).length ? exp : undefined }) };
+    const sub: Design = { ...design, routes: g.routes.map((r) => withoutPartOwn(metD.routes[r])), options: g.options, ...(design.expert && { expert: Object.keys(exp).length ? exp : undefined }) };
     settingsKey = keyOfSettings(sub, opts);
+    meetOff = metD !== design;
     try {
       built.push(buildTrain(w, sub, (what, f) => report(what, (i + f) / pg.groups.length), (ov) => { earlies[i] = ov as Record<string, unknown>; early?.(merged()); }, opts));
-    } catch (e) { if (e !== PLAN_ONLY) throw e; }
+    } catch (e) { if (e !== PLAN_ONLY) throw e; } finally { meetOff = false; }
   });
   settingsKey = keyOfSettings(design, opts);
   if (opts.planOnly) throw PLAN_ONLY;
@@ -693,7 +698,9 @@ function buildGroups(w: Wasm, design: Design, report: (what: string, frac: numbe
 }
 /** The train track's build: all of a design's routes (as buildDesign passes them, the train routes only). */
 function buildTrain(w: Wasm, design: Design, report: (what: string, frac: number) => void = () => {}, early?: (overlay: unknown) => void, opts: BuildOpts = {}) {
-  return graded(w, design, buildLevel(w, design, report, early, opts));
+  // (raised track's pillars under it where the build put it: the design as met (route/meet.ts), as the build read it)
+  const { met, ...res } = buildLevel(w, design, report, early, opts);
+  return graded(w, met, res);
 }
 
 /** A train route's height (mm) at arc length s: from its start height to its end height, an even grade (Height, End height on its card, plates). */
@@ -713,7 +720,7 @@ export function gradeOf(r: Design['routes'][number]): number {
  * 2 x 8 bricks and plates under the track every 16 studs from each route's start, are in the parts list; a grade
  * steeper than the standard 2.5% (1 plate a 16-stud straight) is a warning.
  */
-function graded(w: Wasm, design: Design, res: ReturnType<typeof buildLevel>): ReturnType<typeof buildLevel> {
+function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>, 'met'>): Omit<ReturnType<typeof buildLevel>, 'met'> {
   const raised = design.routes.filter((r) => !isMono(r) && r.segs.length && ((r.monoHeight ?? 0) > 0 || (r.monoHeightEnd ?? 0) > 0));
   if (!raised.length) return res;
   const rts = raised.map((r) => ({ r, rt: toRoutes({ ...design, routes: [r] })[0] })).filter((x) => x.rt);
@@ -964,7 +971,7 @@ function buildLevel(w: Wasm, design: Design, report: (what: string, frac: number
   const pieces = [...a.pieces.map((p) => (isBase(p) ? { ...p, name: `${p.name}-track` } : p)), ...b.pieces.filter(isBase).map((p) => ({ ...p, name: `${p.name}-ballast` }))];
   const warnings = [...new Set([...a.info.warnings.filter((wn) => !/^layered points need ballast/.test(wn)), ...b.info.warnings,
     ...(o.pointsModule === 'layers' ? ['the track and ballast printed apart: the points built into the track, going in from below (not layered)'] : [])])];
-  return { overlay: { ...a.overlay, issues: [...a.overlay.issues, ...b.overlay.issues.filter((q) => !a.overlay.issues.some((r) => r.text === q.text && Math.hypot(r.at[0] - q.at[0], r.at[1] - q.at[1]) < 1))] },
+  return { met: a.met, overlay: { ...a.overlay, issues: [...a.overlay.issues, ...b.overlay.issues.filter((q) => !a.overlay.issues.some((r) => r.text === q.text && Math.hypot(r.at[0] - q.at[0], r.at[1] - q.at[1]) < 1))] },
     pieces, info: { ...a.info, ms: a.info.ms + b.info.ms, volume: a.info.volume + b.info.volume, size: a.info.size.map((v, k) => Math.max(v, b.info.size[k])), pieces: pieces.length, warnings } };
 }
 
@@ -1003,6 +1010,8 @@ const keyOf = (q: [number, number]) => `${Math.round(q[0])},${Math.round(q[1])}`
  * (design.trackwork) on the flangeway cuts and points: their items for the
  * Trackwork panel, the overlay, and the cuts that lengthen flangeways.
  */
+/** (buildGroups) Building a group of a design's tracks, already met with the whole design's: not met again. */
+let meetOff = false;
 function solveTrackwork(w: Wasm, design: Design, o: PieceOptions, step: (what: string) => void) {
   // (a route that crosses itself, cut where it does into routes joined end to end: see route/selfcross.ts)
   // (a narrow-gauge track leaving dual-gauge track part way along it: that stretch as the narrow gauge's points, dualbranch.ts)
@@ -1038,12 +1047,23 @@ function solveTrackwork(w: Wasm, design: Design, o: PieceOptions, step: (what: s
   // (only track at LEGO's gauge, 4 studs: the design's, or a route's own)
   const isStd = (rt: Route) => (rt.gauge ?? gauge) === 40;
   const kinds = o.splitTrack === 'lengths' && routes.some(isStd) ? ({ lego: [LEGO_SWITCH, BRICKTRACKS_SWITCH], 'lego-only': [LEGO_SWITCH], print: [] }[o.legoTrack ?? 'lego'] ?? []) : [];
-  let bought: BoughtSwitch[] = [];
+  let bought: BoughtSwitch[] = [], boughtIds = new Set<string>();
   if (kinds.length && sol.splits.length) {
     const sl = 40 + 24, half = (o.ballast === 'buddy' ? sl + 32 : o.ballast === 'ballast' ? sl + 16 : sl) / 2;
     bought = findBoughtSwitches(routes, sol.splits.filter((sp) => sp.routes.every((ri) => isStd(routes[ri]))), kinds, half);
-    if (bought.length) { routes = cutOut(routes, bought); sol = solve(routes, solverOpts, splitEdits); }
+    if (bought.length) { boughtIds = new Set(bought.flatMap((bs) => bs.covers.map((c) => routes[c[0]].id))); routes = cutOut(routes, bought); sol = solve(routes, solverOpts, splitEdits); }
   }
+  // (the joints met exactly, now the trackwork's worked out (route/meet.ts): each points set's routes moved as one, so
+  // its toe and spans go with them, and a frog with the route it's on. A bought switch's track stays, as it's placed)
+  // (a group of a design's tracks built on its own (buildGroups): met with the whole design, as it comes)
+  const met = meetOff ? { routes, moves: [] } : meetRoutes(routes, [...sol.splits, ...(sol.dropped ?? [])].map((sp) => sp.routes), (i) => [...boughtIds].some((id) => routes[i].id === id || routes[i].id.startsWith(`${id}~`)));
+  if (met.moves.some((mv) => mv)) {
+    routes = met.routes;
+    const on = (r: number, q: [number, number]): [number, number] => { const mv = met.moves[r]; return mv ? movePose(mv, [q[0], q[1], 0]).slice(0, 2) as [number, number] : q; };
+    sol = { ...sol, crossings: sol.crossings.map((c) => ({ ...c, point: on(c.a.route, c.point) })), ...(sol.near && { near: sol.near.map((c) => ({ ...c, at: on(c.routes[0], c.at) })) }) };
+  }
+  // (and the design the rest of the build reads (sections, joint cuts, buffer stops, ...), its tracks as moved: one for all)
+  const metDesign = movedDesign(design, routes, met.moves);
   // (track only with sleepers: each route's own, so a stretch of it (cut into tiles, sections, a switch's cover) has its sleepers where the whole route has them)
   if (o.sleepers === 'sleepers' && o.ballast === 'none') {
     const j = joinedEnds(routes);
@@ -1172,7 +1192,23 @@ function solveTrackwork(w: Wasm, design: Design, o: PieceOptions, step: (what: s
   // the heel along both its routes and out to the rails; and every rail crossing)
   const bladeLine = (r: number, a: number, b2: number) => { const L = routeLength(routes[r]), s0 = Math.max(0, a), s1 = Math.min(L, b2), n = Math.max(1, Math.ceil((s1 - s0) / 8)); return Array.from({ length: n + 1 }, (_, k) => railPoint(routes[r], s0 + ((s1 - s0) * k) / n, 0)); };
   overlay.cutting = { grid: gridPose, railG: g, no: { blades: sol.splits.flatMap((sp) => sp.routes.map((r, n) => ({ line: bladeLine(r, sp.spans[n][0], sp.spans[n][1]), half: gOf(r) + 4 }))), frogs: sol.crossings.map((c) => c.point) } };
-  return { routes, sol, solverOpts, tw, items, overlay, grooveCuts, grooveKeeps, forceWarnings, bankWarnings, bought, gridPose };
+  return { routes, sol, solverOpts, tw, items, overlay, grooveCuts, grooveKeeps, forceWarnings, bankWarnings, bought, gridPose, metDesign };
+}
+
+/**
+ * The design with its train tracks where the build has them, moved to meet (meetRoutes' moves, by the routes' ids: a
+ * track's pieces, "id:k", "id~k", all move as one). Unmoved, the same design.
+ */
+function movedDesign(design: Design, routes: Route[], moves: (Move | undefined)[]): Design {
+  const byId = new Map<string, Move>();
+  routes.forEach((rt, i) => { const mv = moves[i]; if (mv) byId.set(rt.id.replace(/([:~]\d+)+$/, ''), mv); });
+  if (!byId.size) return design;
+  return { ...design, routes: design.routes.map((r, i) => {
+    const mv = isMono(r) ? undefined : byId.get(r.name || String(i));
+    if (!mv) return r;
+    const p = movePose(mv, [r.x * STUD, r.y * STUD, r.heading]);
+    return { ...r, x: p[0] / STUD, y: p[1] / STUD, heading: p[2] };
+  }) };
 }
 
 /** Apply the check rail edits to a solution's check rails (in place), noting each for the Trackwork panel. */
@@ -2829,7 +2865,7 @@ function twoEndedParts(b: PieceBuild, bought: BoughtSwitch[]) {
 }
 
 /** One build: the track with its ballast (part undefined), or, printed apart, the ballast alone with its seat ('ballast'; the track is the build without ballast). */
-function buildOne(w: Wasm, design: Design, report: (what: string, frac: number) => void, early: ((overlay: unknown) => void) | undefined, opts: BuildOpts & { part?: 'track' | 'ballast' }) {
+function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number) => void, early: ((overlay: unknown) => void) | undefined, opts: BuildOpts & { part?: 'track' | 'ballast' }) {
   const plan = opts.plan;
   const alone = opts.part === 'ballast';
   const job = <T>(key: string, cost: number, f: () => T, none: T): T => {
@@ -2839,8 +2875,10 @@ function buildOne(w: Wasm, design: Design, report: (what: string, frac: number) 
   };
   const t0 = performance.now();
   const prog = progressOf(report);
-  const o = { ...OPTION_DEFAULTS, ...design.options };
-  const { routes, sol, solverOpts, tw, items, overlay, grooveCuts, grooveKeeps, forceWarnings, bankWarnings, bought, gridPose } = solveTrackwork(w, design, o, prog.step);
+  const o = { ...OPTION_DEFAULTS, ...design0.options };
+  const { routes, sol, solverOpts, tw, items, overlay, grooveCuts, grooveKeeps, forceWarnings, bankWarnings, bought, gridPose, metDesign } = solveTrackwork(w, design0, o, prog.step);
+  // (from here on, the design with its tracks where the build has them (route/meet.ts): every reader of its routes the same)
+  const design = metDesign;
   const dropInner = (rts: Route[], more: Iterable<string> = []) => droppedInner(routes, sol.dropped ?? [], rts, more);
   const toeShift = (q: [number, number]) => tw.points?.[keyOf(q)]?.toe ?? 0;
   // (with the points' own choice of moving blade, a single-point switch's, and their blades lengthened: Trackwork.points single, heel)
@@ -3120,7 +3158,7 @@ function buildOne(w: Wasm, design: Design, report: (what: string, frac: number) 
     // (the printed parts that fit the bed only on the slant: their files are turned to lie so)
     turned: pieces.filter((p) => p.bedTurn && !p.lego).length, warnings: [...forceWarnings, ...bankWarnings, ...pc.warnings, ...bedWarnings],
   };
-  return { overlay, pieces, info };
+  return { overlay, pieces, info, met: design };
 }
 
 const num2 = (v: number) => String(Math.round(v * 100) / 100);
