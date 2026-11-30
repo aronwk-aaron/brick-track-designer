@@ -14,6 +14,8 @@ import { hasRoll, poseToWorld, routeLength, routePose, worldToPose, type Pose, t
 const MEET = 0.01;
 /** (mm) The furthest a route is moved, at either end: the rounding of a kept pose, and what a turn within it comes to at the far end. More is a joint laid out so (a switch off its stud grid to meet a curve). */
 const MEET_MOVE = 0.01;
+/** (mm) The least a route is moved: a joint off by less is left as it is (Aaron: about 1e-4 mm). */
+const MEET_MIN = 1e-4;
 const STUD = 8;
 
 /** A move: turned by a degrees about the origin, then shifted by (x, y) mm. */
@@ -32,7 +34,7 @@ export function movePose(mv: Move, p: Pose): Pose {
  * first. A group stays where it is if any of its routes: is banked, is the first, starts on the 4 mm grid, has an end
  * connector on the first's stud grid (their undersides and studs are placed by it, to a millionth: moved a hair off it,
  * 'Modular triple crossover R40' had 4 studs fewer), or is kept (`keep`: a bought switch's track). A group that would go
- * further than MEET_MOVE, come away from another joint it makes, or close a gap past another's end stays as it is;
+ * no further than MEET_MIN (a hair) or further than MEET_MOVE, come away from another joint it makes, or close a gap past another's end stays as it is;
  * turned only where it stays within.
  */
 export function meetRoutes(routes: Route[], links: [number, number][] = [], keep: (i: number) => boolean = () => false): { routes: Route[]; moves: (Move | undefined)[] } {
@@ -87,7 +89,9 @@ export function meetRoutes(routes: Route[], links: [number, number][] = [], keep
         && (!opp || gap(q[kk], kk, now.get(j)![n]) >= Math.min(0, gap(was.get(k)![kk], kk, was.get(j)![n])) - 1e-9)));
     });
     const mv = [Math.abs(dh) * reach < 0.6 ? dh : 0, 0].map(moveOf).find(fits);
-    if (!mv) return;
+    // (a hair's move, no end going further than MEET_MIN: left as it is. The joint's no slit worth closing, and moved
+    // that little a track still changed how its parts were cut ('T-junction R40 and R56', 0.00001 mm: a part more))
+    if (!mv || gr.every((k) => was.get(k)!.every((p) => near(movePose(mv, p), p) <= MEET_MIN))) return;
     for (const k of gr) { out[k] = { ...routes[k], start: movePose(mv, routes[k].start) }; moves[k] = mv; now.set(k, endsOf(out[k])); }
   };
   const placed = new Set([...groups.keys()].filter((g) => groups.get(g)!.some(fixed))), queue = [...placed];
