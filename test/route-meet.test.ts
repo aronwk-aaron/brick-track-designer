@@ -44,19 +44,21 @@ describe('route ends met exactly', () => {
   it('never more than 0.01 mm, and a route that starts on the grid stays', () => {
     const far: Route[] = [off[0], { ...off[1], start: [0.02, 64, 0] }];
     expect(meetRoutes(far).moves.every((mv) => !mv)).toBe(true);
-    // (g starts on the 4 mm grid: h, off it, is moved to meet g, g stays)
-    const grid: Route[] = [{ id: 'x', start: [500, 500, 0], segments: [{ kind: 'straight', length: 64 }] }, { id: 'h', start: [0.004, 0.003, 0], segments: [{ kind: 'straight', length: 64 }] }, { id: 'g', start: [0, 64, 0], segments: [{ kind: 'straight', length: 64 }] }];
-    const m = meetRoutes(grid);
+    // (g and its twin k start on the 4 mm grid, a fan with h's end: h, off it, is moved to meet them, g stays)
+    const grid: Route[] = [{ id: 'x', start: [500, 500, 0], segments: [{ kind: 'straight', length: 64 }] }, { id: 'h', start: [0.004, 0.003, 0], segments: [{ kind: 'straight', length: 64 }] }, { id: 'g', start: [0, 64, 0], segments: [{ kind: 'straight', length: 64 }] }, { id: 'k', start: [0, 64, 0], segments: [{ kind: 'arc', radius: 320, angle: 22.5 }] }];
+    const m = meetRoutes(grid, [[2, 3]]);
     expect(m.moves[2]).toBeUndefined();
+    expect(m.moves[3]).toBeUndefined();
     expect(m.moves[1]).toBeDefined();
     expect(Math.hypot(ends(m.routes[1])[1][0], ends(m.routes[1])[1][1] - 64)).toBeLessThan(1e-9);
     for (const k of [1, 2]) expect(apart(m.routes[k], grid[k])).toBeLessThanOrEqual(0.01);
   });
 
-  it('a hair (under 1e-4 mm) is left at a plain joint, met at a fan of three ends', () => {
+  it('a plain joint of two ends is left as it is, however near; a fan of three ends is met, however near', () => {
     const a: Route = { id: 'a', start: [0, 0, 0], segments: [{ kind: 'straight', length: 64 }] };
     const b: Route = { id: 'b', start: [0.000002, 64.000001, 0], segments: [{ kind: 'straight', length: 64 }] };
     expect(meetRoutes([a, b]).moves[1]).toBeUndefined();
+    expect(meetRoutes([a, { ...b, start: [0.004, 64.003, 0] }]).moves[1]).toBeUndefined();
     const c: Route = { ...b, id: 'c', segments: [{ kind: 'arc', radius: 320, angle: 22.5 }] };
     const m = meetRoutes([a, b, c], [[1, 2]]);
     expect(m.routes[1].start[0]).toBeCloseTo(0, 12);

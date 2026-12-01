@@ -80,8 +80,6 @@ const HEAD_HW = 1.25;
 const END = 4;        // rails stop this far from a route end (the connector takes over)
 /** (mm) How far a rail runs on into its end connector's tongue (rooted, below). */
 const RAIL_ROOT = 0.05;
-/** (mm) A rail's rod across a fan's joint (crossingPiece railOn): this far inside the rail's shape, this far either side of the joint. */
-const RAIL_IN = 0.05, RAIL_ACROSS = 0.5;
 const BED_END = 8;    // the track bed stops here (the connector's base is the rest)
 /** (mm) With sleepers, a check rail may run this far over no sleeper, tie or bed (a gap between sleepers crossed at a slant); further, it gets bed under it. */
 export const CHECK_UNHELD = 24;
@@ -684,22 +682,8 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       return [!inStart && !sq0 && atPose(noConn0 ? box(END, -1) : rooted(box(END, -1), true), p0), !inEnd && !sq1 && atPose(noConn1 ? box(END, -END) : rooted(box(END, -END), false), p1),
         bufS && atPose(box(BUFFER_RAIL_END, -1), p0), bufE && atPose(box(BUFFER_RAIL_END, -BUFFER_RAIL_END), p1)];
     };
-    // (and its rails at a fan's inner end bound into the rails that go on from there: end to end, a rail's end face lay
-    // flush on the next ones' start faces, their feet down in the bed, and that seam was joined one way or the other by
-    // the order. A rod a hair inside the rail's own shape (RAIL_IN), RAIL_ACROSS either side of the joint along the rail's
-    // own end segment (a curve on round on its radius): inside both rails, it fills the seam and adds no face of its own.
-    // (Run on in the rail's full shape, its sides lay a hair off the next rail's, a curve's facets against another's, and
-    // the files had edges shared by more than two triangles: 'X yard (6 tracks, double slips)'.) Not past an end no route
-    // runs on from, nor where the two are fused already (x.fuse))
-    const railOn = (end: 'start' | 'end') => {
-      if (fanOf[i] === undefined || !runOn.has(`${i}:${end}`) || (end === 'end' ? nextOf[i] >= 0 : nextOf.includes(i)) || L < 2 * RAIL_ACROSS) return false;
-      const sg = end === 'end' ? rt.segments[rt.segments.length - 1] : rt.segments[0], back = end === 'start' ? -1 : 1;
-      const ext: Route['segments'][number] = sg.kind === 'straight' ? { kind: 'straight', length: 2 * RAIL_ACROSS } : { kind: 'arc', radius: sg.radius, angle: (back * Math.sign(sg.angle) * 2 * RAIL_ACROSS * 180) / (Math.PI * sg.radius) };
-      const q = routePose(rt, end === 'end' ? L - RAIL_ACROSS : RAIL_ACROSS), on: Route = { ...rt, start: end === 'end' ? q : [q[0], q[1], q[2] + 180], segments: [ext] };
-      return s.union([-g, g].map((x2) => sweepRoute(s, s.polygon(RAIL_PROFILE.map(([px, py]) => [px + x2, py + PLATE_H] as Vec2)).offset(-RAIL_IN, 'Miter', 2), on)));
-    };
-    const rails = s.difference(s.union([railOn('start'), railOn('end'), ...[-g, g].map((x) =>
-      sweepOn(s.polygon(RAIL_PROFILE.map(([px, py]) => [px + x, py + PLATE_H] as Vec2)), i, 0, Infinity, trackBank(c.sleeperLen), true))]), railEnds());
+    const rails = s.difference(s.union([-g, g].map((x) =>
+      sweepOn(s.polygon(RAIL_PROFILE.map(([px, py]) => [px + x, py + PLATE_H] as Vec2)), i, 0, Infinity, trackBank(c.sleeperLen), true))), railEnds());
     // (each end flared away from the rail it guards, so a flange coming in is led into the gap, as the switches' are)
     const fl = 4, flare = o.checkRailFlare ?? 1.5;
     const checks = checkRails.filter((cr) => cr.route === i).flatMap((cr) => {
