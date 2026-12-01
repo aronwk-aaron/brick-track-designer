@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "gaugeStuds": 4,
+  "routes": [
+    {
+      "name": "T1",
+      "x": -248,
+      "y": 12,
+      "heading": 90,
+      "segs": [
+        {
+          "kind": "straight",
+          "studs": 40
+        }
+      ]
+    },
+    {
+      "name": "T2",
+      "x": -248,
+      "y": 12,
+      "heading": 90,
+      "segs": [
+        {
+          "kind": "curve",
+          "radius": 104.000007,
+          "angle": 22.381
+        }
+      ]
+    }
+  ],
+  "options": {
+    "grip": "edges",
+    "curveStuds": "follow",
+    "baseplate": 0,
+    "ballast": "none",
+    "bottomStyle": "antistud",
+    "sleepers": "bed",
+    "sleeperGapStuds": 2.22,
+    "splitTrack": "bed",
+    "tongueRails": "all",
+    "ballastLeftStuds": 1,
+    "ballastRightStuds": 0,
+    "mechStyle": "plates",
+    "pointsPieces": 1,
+    "pointsModule": "built-in",
+    "throwStyle": "built-in",
+    "studFit": 0.19
+  },
+  "name": "switch with its points at the end of its first part"
+}

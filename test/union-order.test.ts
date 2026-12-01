@@ -33,6 +33,13 @@ const KNOWN: Record<string, Record<string, number>> = JSON.parse(fs.readFileSync
 // tenth of a mm3 along a bottom edge (0.12 on 'Switch R72 right' track1, 0.24 on the yard's track1) pass; a hole through a
 // bed doesn't)
 const BODY_TOL = 0.5;
+/**
+ * A part's volume from its file's own triangles: what's printed. (Not the file read back as a solid: read back, the
+ * kernel tidies it, and on hairs along a bottom edge that can add a film one way and not the other: the yard's track1,
+ * its two files 0.01 mm3 apart, read back 0.07 apart once the parts before it were made another way. Aaron, 2026-12-01.
+ * The bodies are still compared as solids, below.)
+ */
+const fileVolume = (P: Float32Array) => { let v = 0; for (let i = 0; i < P.length; i += 9) v += P[i] * (P[i + 4] * P[i + 8] - P[i + 5] * P[i + 7]) - P[i + 1] * (P[i + 3] * P[i + 8] - P[i + 5] * P[i + 6]) + P[i + 2] * (P[i + 3] * P[i + 7] - P[i + 4] * P[i + 6]); return v / 6; };
 const bodyDiff = (A: Manifold, B: Manifold): [number, number, number] => {
   const a = A.boundingBox(), b = B.boundingBox(), z1 = Math.max(a.max[2], b.max[2]);
   let v = 0, worst = 0, wz = 0;
@@ -59,7 +66,7 @@ describe('parts are the same whichever order their solids are joined in', { time
             return buildDesign(w, structuredClone(TEMPLATES[name])).pieces.map((p) => {
               const m = p.positions?.length ? solid(w, p.positions) : undefined;
               if (!m) return [p.name, p.positions?.length ? -1 : 0, []];
-              const bb = m.boundingBox(), v = m.volume();
+              const bb = m.boundingBox(), v = fileVolume(p.positions);
               return [p.name, v, [...bb.min, ...bb.max], m];
             });
           } finally { Scad.reversed = false; }

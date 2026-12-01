@@ -533,6 +533,22 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
   // (mixed gauges: a narrower route's end in a wider one's (route.ts hostedEnds): no connector of its own there; the
   // wider one's has a rail end for each of its rails that isn't the wider one's own, in that connector's frame)
   const isHosted = (i: number, end: 'start' | 'end') => hosted.some((h) => h.route === i && h.end === end);
+  /**
+   * An inner end that lies in another route's end connector: a branch that leaves at the piece's very end (the points'
+   * toe at the connector), its start the main route's start. The route whose connector it is, or -1. Its rails, bed and
+   * ballast are cut back there as that route's are: left running to the end (an inner end's are, where the track runs
+   * on) they filled the room the next piece's rail-end tongue, peg and clip go in, and the two wouldn't join (a switch
+   * whose points are at its first part's end, 2026-11-30).
+   */
+  const sharedEnd = (i: number, end: 'start' | 'end'): number => {
+    if (scadParity() || !x.innerEnds?.has(`${i}:${end}`)) return -1;
+    const at = (k: number) => (end === 'start' ? routePose(routes[k], 0) : routePose(routes[k], routeLength(routes[k]))), q = at(i);
+    return routes.findIndex((_, k) => {
+      if (k === i || x.innerEnds?.has(`${k}:${end}`) || bufEnd(k, end) || isHosted(k, end) || Math.abs(gOf[k] - gOf[i]) > 1e-6 || Math.abs(lenOf[k] - lenOf[i]) > 1e-6) return false;
+      const e = at(k);
+      return Math.hypot(e[0] - q[0], e[1] - q[1]) < 0.01 && Math.abs(((((e[2] - q[2]) % 360) + 540) % 360) - 180) < 0.01;
+    });
+  };
   const hostXfs = (i: number, end: 'start' | 'end', have: number[] = []) => {
     const out = [...have];
     for (const h of hosted) if (h.host === i && h.hostEnd === end) for (const sd of [-1, 1]) {
@@ -641,10 +657,12 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     // end's frame.
     const bufS = bufEnd(i, 'start'), bufE = bufEnd(i, 'end');
     const inStart = x.innerEnds?.has(`${i}:start`) || bufS, inEnd = x.innerEnds?.has(`${i}:end`) || bufE;
+    // (an end in another route's connector: cut back as that route's is, sharedEnd)
+    const sh0 = sharedEnd(i, 'start'), sh1 = sharedEnd(i, 'end');
     const endBoxes = (depth: number, bufDepth?: number) => {
       const w = c.sleeperLen + 2 * STUD;
       const box = (d: number, y: number) => T(s.cube([w, d + 1, 30]), [-w / 2, y, -5]);
-      return [!inStart && atPose(box(depth, -1), p0), !inEnd && atPose(box(depth, -depth), p1),
+      return [(!inStart || sh0 >= 0) && atPose(box(depth, -1), p0), (!inEnd || sh1 >= 0) && atPose(box(depth, -depth), p1),
         bufS && bufDepth !== undefined && atPose(box(bufDepth, -1), p0), bufE && bufDepth !== undefined && atPose(box(bufDepth, -bufDepth), p1)];
     };
     // (each rail run on RAIL_ROOT into its end connector's tongue, inside the tongue only, so nothing is added: cut
@@ -671,15 +689,18 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       const w = c.sleeperLen + 2 * STUD, box = (d: number, y: number) => T(s.cube([w, d + 1, 30]), [-w / 2, y, -5]);
       const { noConn0, noConn1 } = connPlan[i];
       const inConn = (conn: Man, y: number) => s.intersection(conn, T(s.cube([w, RAIL_ROOT, PLATE_H]), [-w / 2, y, 0]));
-      return [!inStart && atPose(noConn0 ? box(BED_END, -1) : s.difference(box(BED_END, -1), [inConn(conn0, BED_END - RAIL_ROOT)]), p0),
-        !inEnd && atPose(noConn1 ? box(BED_END, -BED_END) : s.difference(box(BED_END, -BED_END), [inConn(conn1, -BED_END)]), p1)];
+      // (an end in another route's connector: cut back plain: that route's own bed is the one run on into the connector)
+      return [(!inStart || sh0 >= 0) && atPose(noConn0 ? box(BED_END, -1) : s.difference(box(BED_END, -1), [inConn(conn0, BED_END - RAIL_ROOT)]), p0),
+        (!inEnd || sh1 >= 0) && atPose(noConn1 ? box(BED_END, -BED_END) : s.difference(box(BED_END, -BED_END), [inConn(conn1, -BED_END)]), p1)];
     };
     const railEnds = (): (Man | false | undefined)[] => {
       if (scadParity() || hasRoll(rt)) return endBoxes(END, BUFFER_RAIL_END);
       const w = c.sleeperLen + 2 * STUD, box = (d: number, y: number) => T(s.cube([w, d + 1, 30]), [-w / 2, y, -5]);
       const { noConn0, noConn1 } = connPlan[i], sq0 = !noConn0 && squareSet(i, 'start'), sq1 = !noConn1 && squareSet(i, 'end');
       // (square rail ends: the rails run on to the end, cut square there by the piece's end: flush with the next piece's)
-      return [!inStart && !sq0 && atPose(noConn0 ? box(END, -1) : rooted(box(END, -1), true), p0), !inEnd && !sq1 && atPose(noConn1 ? box(END, -END) : rooted(box(END, -END), false), p1),
+      // (in another route's connector: its tongues, or its square ends)
+      const shSq0 = sh0 >= 0 && squareSet(sh0, 'start'), shSq1 = sh1 >= 0 && squareSet(sh1, 'end');
+      return [(!inStart || sh0 >= 0) && !sq0 && !shSq0 && atPose(noConn0 && sh0 < 0 ? box(END, -1) : rooted(box(END, -1), true), p0), (!inEnd || sh1 >= 0) && !sq1 && !shSq1 && atPose(noConn1 && sh1 < 0 ? box(END, -END) : rooted(box(END, -END), false), p1),
         bufS && atPose(box(BUFFER_RAIL_END, -1), p0), bufE && atPose(box(BUFFER_RAIL_END, -BUFFER_RAIL_END), p1)];
     };
     const rails = s.difference(s.union([-g, g].map((x) =>
@@ -958,7 +979,32 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     const k = h.host, rt = routes[k], w = lenOf[k] + 2 * STUD, P = h.hostEnd === 'start' ? routePose(rt, 0) : routePose(rt, routeLength(rt));
     return atPose(T(s.cube([w, BED_END + 8, 30]), [-w / 2, h.hostEnd === 'start' ? -8 : -BED_END, -5]), P);
   });
-  const adds = hostBoxes.length ? (x.adds ?? []).map((m) => s.difference(m, hostBoxes)) : (x.adds ?? []);
+  // (and off every end connector's joint: the room for the next piece's rail-end tongues, peg and clip (track.ts
+  // endpointRoom). The points' bed starts 2 before the toe: with the toe at the piece's end it lay in the connector
+  // there and filled the clip's hole and the recess round the peg. Only what reaches an end is cut)
+  // (each room made only when something added has a corner in its end connector: every solid made shifts how the kernel
+  // triangulates the ones after it, and a room nothing was in still left the parts after it made another way)
+  const addBbs = (x.adds ?? []).map((m) => m.boundingBox());
+  const endRooms = scadParity() || !addBbs.length ? [] : routes.flatMap((rt, i) => {
+    const { noConn0, noConn1, xfs0, xfs1 } = connPlan[i], L = routeLength(rt), reach = lenOf[i] / 2 + STUD;
+    return ([['start', noConn0, xfs0, routePose(rt, 0)], ['end', noConn1, xfs1, routePose(rt, L)]] as const).flatMap(([end, none, xfs, P]) => {
+      if (none || routeRoll(rt, end === 'start' ? 0 : L)) return [];
+      let made: Man | undefined;
+      const room = () => made ??= atPose(end === 'start' ? T(tOf[i].endpointRoom(xfs, squareSet(i, end)), [0, 4, 0]) : T(R(tOf[i].endpointRoom(xfs, squareSet(i, end)), [0, 0, 180]), [0, -4, 0]), P);
+      // (is a point in the connector, in plan: its end's frame)
+      const inEnd = (q: readonly number[]) => { const l = worldToPose(P, [q[0], q[1]]), d = end === 'start' ? l[1] : -l[1]; return Math.abs(l[0]) < lenOf[i] / 2 + 0.5 && d > -0.5 && d < BED_END + 0.1; };
+      return [{ box: [P[0] - reach, P[1] - reach, P[0] + reach, P[1] + reach], room, inEnd }];
+    });
+  });
+  const offJoints = (m: Man, k: number) => {
+    const bb = addBbs[k], near = endRooms.filter((r) => bb.max[0] > r.box[0] && bb.min[0] < r.box[2] && bb.max[1] > r.box[1] && bb.min[1] < r.box[3]);
+    if (!near.length) return m;
+    // (from its own mesh, no solid made to find out: a corner of it in the connector)
+    const g = m.getMesh(), vp = g.vertProperties, np = g.numProp;
+    const rooms = near.filter((r) => { for (let v = 0; v < vp.length; v += np) if (r.inEnd([vp[v], vp[v + 1]])) return true; return false; }).map((r) => r.room());
+    return rooms.length ? s.difference(m, rooms) : m;
+  };
+  const adds = (hostBoxes.length ? (x.adds ?? []).map((m) => s.difference(m, hostBoxes)) : (x.adds ?? [])).map(offJoints);
   const body = s.union([...parts, ...adds, bedStuds]);
   if (onBallast) return withAxleHoles(ballastPiece());
 
@@ -1240,8 +1286,8 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     });
     // (the top layer cut back at each connector, which sits on the one below)
     const endCuts = routes.flatMap((rt, i) => [
-      !x.innerEnds?.has(`${i}:start`) && !bufEnd(i, 'start') && atPose(T(s.cube([topWOf(i) + STUD, 12, PLATE_H + 1]), [-(topWOf(i) + STUD) / 2, -4, 0]), routePose(rt, 0)),
-      !x.innerEnds?.has(`${i}:end`) && !bufEnd(i, 'end') && atPose(T(s.cube([topWOf(i) + STUD, 12, PLATE_H + 1]), [-(topWOf(i) + STUD) / 2, -8, 0]), routePose(rt, routeLength(rt))),
+      (!x.innerEnds?.has(`${i}:start`) || sharedEnd(i, 'start') >= 0) && !bufEnd(i, 'start') && atPose(T(s.cube([topWOf(i) + STUD, 12, PLATE_H + 1]), [-(topWOf(i) + STUD) / 2, -4, 0]), routePose(rt, 0)),
+      (!x.innerEnds?.has(`${i}:end`) || sharedEnd(i, 'end') >= 0) && !bufEnd(i, 'end') && atPose(T(s.cube([topWOf(i) + STUD, 12, PLATE_H + 1]), [-(topWOf(i) + STUD) / 2, -8, 0]), routePose(rt, routeLength(rt))),
     ]);
     // studs along each step, about a stud apart, none under another route's higher layer
     // (up: each other route's higher layer's half-width)
@@ -1274,7 +1320,11 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     }
     const studs = s.union(pts.map(([px, py, z]) => T(t.stud(), [px, py, z - 0.01])));
     const ballastBody = s.difference(s.union([...layers, ...buddies, ...endSteps]), endCuts);
-    let out = s.union([body, ballastBody, studs]);
+    // (the track and the ballast joined first, the steps' studs then: all three in one union, the kernel joined them in
+    // an order that left the solid sound to look at but not to work on: tidied (as every later cut and every read-back of
+    // a part's mesh does), the step beside a curve came out crumpled, its top pulled down to the hollow's roof (a switch
+    // on ballast cut in two, 89 mm3 of its second part, 2026-11-30). Joined in two steps the same solid tidies to itself)
+    let out = s.union([s.union([body, ballastBody]), studs]);
     // (the ballast alone: the seat, the outline of the track as printed on its own (its sleepers, if it has them, and its
     // connectors' peg and clip) a little bigger all round, from the bed up; of the track only what's under the bed (the
     // points' arms) kept)

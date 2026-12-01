@@ -2591,7 +2591,9 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
       stockRails: stockRails(), crossingRails: crossingRails(), checkRails: checkRails(),
       // (each set's bed less every set's pockets: on a three-way the sets can
       // overlap, and switch.scad cuts each bed by its own pockets only)
-      pointsBeds: s.union([s.difference(s.union(sets.map(pointsBed)), sets.map(pointsPockets)), ...(fdb ? sets.map(fdbPins) : [])]),
+      // (and off the start connector's joint, where a set's bed reaches into it (its toe moved toward the start by hand):
+      // the room for the next piece's rail-end tongues, peg and clip, track.ts endpointRoom)
+      pointsBeds: s.union([s.difference(s.union(sets.map(pointsBed)), [...sets.map(pointsPockets), !scadParity() && sets.some((v) => v.toeY - 2 < 7.9) && T(t.endpointRoom(), [0, 4, 0])]), ...(fdb ? sets.map(fdbPins) : [])]),
       // (an over-centre spring's pocket through the start's connector too, where the spring reaches it (prototype
       // blades', whose posts are by their toes): one of the connector's posts stood in the spring's end ring, 0.2 mm3)
       turnoutTies: turnoutTies(), routeTies: routeTies(), leadTies: leadTies(), connectors: fdb && sets.some(ocOn) ? s.difference(connectors(), sets.filter(ocOn).map(ocPocket)) : connectors(),

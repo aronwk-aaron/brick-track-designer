@@ -27,6 +27,10 @@
 // them), Bought track: LEGO's only (legoTrack 'lego-only': its plain straights 64 LEGO 53401s on LEGO plates), Long
 // track cut into: Track pieces. Pinned again from that build: 198 parts, 134 printed (24 track, 36 blades, 36 sliders,
 // 36 levers, 2 sliders' posts), where it had 216 printed.)
+// (track24, 2026-12-01, approved by Aaron: 75269.77 -> 75279.18. It had a wedge of nothing under its bed's edge beside the
+// ballast's step (x 36 to 38.5, y 2009.5 to 2037, up to 0.9 high; not to be seen from above or below), left by the kernel
+// where the track, the ballast and the steps' studs were joined in one union; joined in two steps (crossing.ts
+// ballastPiece) it's solid there. Its box, and every other part's volume and box, as they were.)
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { kernel } from '../src/geom/kernel';

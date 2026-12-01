@@ -168,6 +168,28 @@ export class Track {
   }
 
   /**
+   * The room an end connector keeps for the next piece's (endpointBase's frame: the end face at y = -4, the piece on
+   * from it in +y): the clip's hole and the dovetail's recess round the peg, and beside each rail's own tongue the gap
+   * the next piece's tongue lies in, from the end face in to just under the rails' ends (not with square rail ends,
+   * solid there), an extra rail's the same. Whatever else of a piece reaches into its end connector (the points' bed, where
+   * the toe is at the piece's end) has this taken out of it, so the joint is whole there as at any other end.
+   */
+  endpointRoom(xfs: number[] = [], square = false): Man {
+    // (each a hair bigger than the connector's own cut, e into the connector's solid: no face of what's left lies flush on one of the connector's)
+    const s = this.s, c = this.c, g = c.railOffset, off = 0.1, offL = 0.3, e = 0.02;
+    return s.union([
+      c.hasCoupler && T(s.cylinder(4, 2 + off + e, 2 - off + e, 32), [c.couplerX, -4, -0.5]),
+      c.hasCoupler && T(s.polygon([[-offL - e, -e], [2 - offL - e, 1.9 + e], [6 + offL + e, 1.9 + e], [8 + offL + e, -e]]).extrude(4), [-c.couplerX - 4, -4.11, -0.5]),
+      // (between the end cap and the plate, each side: endpointBase's own gaps, from the end face to PAST the rails' ends,
+      // 0.4 on under them: stopped a hair past them, what was cut under the rails' ends was a slot thinner than paper, which
+      // the kernel's tidying took for nothing one time and not another; run on to the connector's back, the underside
+      // was laid out round the gaps and lost its hollow there (a compact corner's points, 1100 mm3 more of it solid))
+      ...(square ? [] : [T(s.cube([7.9 + 2 * e, 4.5, 30]), [-(g + 3.7) - e, -4.1, -5]), T(s.cube([3.9 + 2 * e, 4.5, 30]), [g - 0.2 - e, -4.1, -5])]),
+      ...xfs.map((xf) => T(s.cube([8.6, 8.2, 10]), [xf - 4.3, -4.1, 2.3])),
+    ]);
+  }
+
+  /**
    * full_endpoint(peg_and_clip, xfs): the extra rails' ends
    * too (the left-hand kind left of the centre line, the right-hand kind
    * right of it, as the running rails), so they lock into the next piece's.
