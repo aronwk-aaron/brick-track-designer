@@ -130,7 +130,11 @@ export function jointKit(s: Scad, t: Track, bz: number) {
   /** What a coupler takes away at the cut, both sides. */
   const couplerCut = (k: Joint): Man[] => (k === 'lego' ? [couplerNotch(), couplerSocket()] : k === 'dovetail' ? [tail(0.15)] : k === 'axle' ? [axleHole()] : []);
   /** What it adds on side (+1: the far side, -1: the near). */
-  const couplerPart = (k: Joint, side: number): Man | undefined => (k === 'lego' ? (side > 0 ? couplerPeg() : R(couplerTab(), [0, 0, 180])) : k === 'dovetail' && side > 0 ? tail(0) : undefined);
+  // (on ballast the peg and the clip's tab, at the bed's height, hang out past the cut face over nothing of their own
+  // part: held up by breakaway supports, as an end connector's are on ballast (extras.ts couplerSupports), 0.2 short of them)
+  const zs = bz - 0.02, pegHeld = bz < -1 && t.o.cutSupports !== false;
+  const withSupport = (m: Man, w: number, x: number) => (pegHeld ? s.union([m, support(s, T(t.railSupport(w, -zs - 0.2, false), [x, -1, zs]))]) : m);
+  const couplerPart = (k: Joint, side: number): Man | undefined => (k === 'lego' ? (side > 0 ? withSupport(couplerPeg(), 3, -1.5) : R(withSupport(couplerTab(), 8, -4), [0, 0, 180])) : k === 'dovetail' && side > 0 ? tail(0) : undefined);
   /** How far a coupler reaches: along the cut either way, and across it to the near side and to the far side (mm). */
   const couplerReach = (k: Joint): [number, number, number] => (k === 'lego' ? [4.5, 2.3, 3] : k === 'dovetail' ? [3.8, 4.7, 0.2] : k === 'axle' ? [2.5, axleHalf + 0.3, axleHalf + 0.3] : [0, 0, 0]);
   /** A rail-end tongue joint at a crossing r: what it takes away (both sides), and adds on a side. */
