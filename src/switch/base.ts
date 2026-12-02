@@ -2671,7 +2671,7 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   /** lean: the other way round, for a rail at a slant the way that binds (track.ts tongueLeans) */
   const cutTongue = (type: number, z0: number, lean = false) => { const m = s.union([
     t.cutTongueEnd(type),
-    support(s, type < 0 ? T(t.railSupport(3, 3.23 - z0), [-3.3, -3, z0]) : T(t.railSupport(4, 2.08 - z0), [-2.2, -3, z0])),
+    ...(p.endSupports === false ? [] : [support(s, type < 0 ? T(t.railSupport(3, 3.23 - z0), [-3.3, -3, z0]) : T(t.railSupport(4, 2.08 - z0), [-2.2, -3, z0]))]),
   ]); return lean ? M(m, [1, 0, 0]) : m; };
   const cutRemovals = (yc: number) => s.union([
     // (down to the bottom: on ballast the tongue's breakaway support stands on the bed, clear of the other part's ballast)
