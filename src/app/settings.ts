@@ -249,7 +249,7 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
         { v: 'all', t: 'Every rail a cut crosses', tip: 'Each rail gets interlocking tongues where it\'s cut, slanted ones too.' },
         { v: 'square', t: 'Only rails crossing the cut square', tip: 'The track the cut crosses squarely gets LEGO track-end tongues; rails crossing it at an angle (a branch\'s) are cut flat, as plate-style large switches are split.',
           con: 'The slanted rails rely on the square ones and the bed joint to stay in line.' }] },
-      { key: 'endSupports', label: 'Supports under rail ends', check: true, off: noTongues, help: 'Breakaway supports under the rail-end tongues. Off: leave it to your slicer.' },
+      { key: 'endSupports', label: 'Supports under rail ends', check: true, off: noTongues, help: 'Breakaway supports under the rail-end tongues, at the track\'s ends and at the cuts between parts. Off: leave it to your slicer.' },
       { key: 'pegOnBallast', label: 'Peg and clip on ballast ends', check: true, off: (c) => (c.ballast ? undefined : 'only with ballast'), help: 'Keeps the peg and clip on the end connectors, so pieces clip together. They print on small breakaway supports. Off: the ends just butt together.' },
       { key: 'axleHoles', label: 'LEGO axle holes through the ends', check: true, off: (c) => (c.o.ballast !== 'buddy' ? 'needs Ballast layers: 2' : c.o.trackBallast === 'apart' ? 'not with Track and ballast printed Apart (the track seated in the ballast)' : undefined), help: 'Cross-axle holes through each end, so a LEGO axle pins two pieces together.' },
     ] },
