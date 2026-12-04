@@ -101,8 +101,8 @@ export const SPECS: OptionSpec[] = [
   { key: 'bladeLip', values: ['pin', 'front'], base: D(sw, { bladeStyle: 'prototype' }), cam: { dir: '1,-1.1,1', r: 80, at: () => [-14, 22, 7] } },
   { key: 'pointThrow', values: [3, 6], base: D(sw), cam: { dir: '0.3,-0.5,1', r: 120, at: () => [0, 40, 6] } },
   { key: 'pointClearance', values: [0.3, 0.8], base: D(sw), cam: { dir: '0.3,-0.5,1', r: 90, at: () => [0, 36, 6] } },
-  // (a switch long enough past its frog for the branch's own ties: an R40 branch of 56.25 degrees off a 48-stud straight, from above)
-  { key: 'tiesPastFrog', values: ['long', 'route'], base: D([st(48), { name: 'B', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 56.25 }], throwSide: 'left' }]), pick: /base/, cam: { dir: '0.05,-0.12,1', dist: 1.7 } },
+  // (a switch long enough past its frog for the branch's own ties: an R40 branch of 56.25 degrees off a 48-stud straight, from above, lying along the picture, filling it)
+  { key: 'tiesPastFrog', values: ['long', 'route'], base: D([st(48), { name: 'B', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 56.25 }], throwSide: 'left' }]), pick: /base/, cam: { dir: '0.3,0.04,1', r: 455, at: () => [-55, 192, 3] } },
   { key: 'springPreload', values: [0, 3], base: D(sw, { bladeStyle: 'sprung' }), cam: { dir: '0.3,-0.5,1', r: 120, at: () => [0, 40, 6] } },
   // Switches: tines mechanism
   { key: 'pointsPieces', values: ['1', '2'], base: D(sw, { mechStyle: 'tines' }), cam: tinesUnder },

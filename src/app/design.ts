@@ -1019,19 +1019,25 @@ export const TEMPLATES: Record<string, Design> = {
     { name: 'Right', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: -22.5 }, { kind: 'straight', studs: 16 }] },
   ] },
   // (a lever to each side's blade at the two ends of one cross-bar, as the reference's triple switches: the default)
+  // (8 studs longer past the frogs than it was (the straight 28 to 36 studs, each branch's straight 14 to 22): room for
+  // ties of each branch's own there, so Ties past the frog: Square to each route shows on it (two each; one each where the
+  // base is cut for the bed, the cut's long tie in the other's place); its ends level as before. At 288 mm it's cut in two
+  // for a 256 mm bed, where it was one part)
   'Three-way switch': { version: 1, gaugeStuds: 4, routes: [
-    { name: 'Straight', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 28 }] },
-    { name: 'Left', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 22.5 }, { kind: 'straight', studs: 14 }] },
-    { name: 'Right', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: -22.5 }, { kind: 'straight', studs: 14 }] },
+    { name: 'Straight', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 36 }] },
+    { name: 'Left', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 22.5 }, { kind: 'straight', studs: 22 }] },
+    { name: 'Right', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: -22.5 }, { kind: 'straight', studs: 22 }] },
   ] },
-  // (the same, worked by one lever with three positions)
+  // (the same, worked by one lever with three positions; 8 studs longer too)
   'Three-way switch (one throw)': { version: 1, gaugeStuds: 4, options: { threeWayLevers: 1 }, routes: [
-    { name: 'Straight', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 28 }] },
-    { name: 'Left', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 22.5 }, { kind: 'straight', studs: 14 }] },
-    { name: 'Right', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: -22.5 }, { kind: 'straight', studs: 14 }] },
+    { name: 'Straight', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 36 }] },
+    { name: 'Left', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 22.5 }, { kind: 'straight', studs: 22 }] },
+    { name: 'Right', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: -22.5 }, { kind: 'straight', studs: 22 }] },
   ] },
   // (the first branch's rail runs on through the second points: their blades' plates are cut clear of it, the pin moved in;
   // rigid blades: the sprung blades' plate, wider for its springs, doesn't fit there)
+  // (not made longer for Ties past the frog: Square to each route, as the three-ways above were: 8 studs longer it can't be
+  // cut for a 256 mm bed, and 6 longer the cut's long tie lies where the branches' own ties would)
   'Three-way switch (tandem, two throws)': { version: 1, gaugeStuds: 4, options: { bladeStyle: 'simple' }, routes: [
     { name: 'Straight', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 36 }] },
     { name: 'Left', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 22.5 }, { kind: 'straight', studs: 23 }] },

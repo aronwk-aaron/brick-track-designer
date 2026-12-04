@@ -104,7 +104,10 @@ export const PINNED: Record<string, Record<string, Pin>> = {
     'switch-throw': { hang: { area: 3, where: '-19.8..-18.9 0.9..2.7 0.6..0.6' }, why: 'unheld by height (mm2 at z): 3 at 0.6' },
   },
   'three-way, one lever': {
-    'switch-base': { hang: { area: 2469, where: '-87.3..89.1 -121.7..118.7 2.0..5.4' }, why: 'unheld by height (mm2 at z): 2368 at 2.0, 52 at 3.5, 47 at 2.4' },
+    // (2026-12-04: the template 8 studs longer past its frogs (Ties past the frog), so at 288 mm it's cut in two for the bed:
+    // the same hollows' roofs, in two parts (2528 mm2 between them, where the one part had 2469))
+    'switch-base1': { hang: { area: 1255, where: '-97.5..97.7 -109.5..112.4 2.0..5.4' }, why: 'unheld by height (mm2 at z): 1107 at 2.0, 77 at 3.5, 71 at 2.4' },
+    'switch-base2': { hang: { area: 1273, where: '-117.2..117.6 -44.8..38.5 2.0..3.5' }, why: 'unheld by height (mm2 at z): 1076 at 2.0, 104 at 3.5, 93 at 2.4' },
   },
   'crossing': {
     'track1': { hang: { area: 733, where: '-67.2..67.5 -67.5..67.2 2.0..3.5' }, why: 'unheld by height (mm2 at z): 623 at 2.0, 59 at 2.4, 50 at 3.5' },
