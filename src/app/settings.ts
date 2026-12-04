@@ -119,6 +119,11 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
       { key: 'pointThrow', label: 'Blade throw, mm', step: 0.25, min: 2, max: 6, help: 'How far the blade tips move.' },
       { key: 'pointClearance', label: 'Clearance, mm', step: 0.05, min: 0.1, max: 0.8, help: 'Gap round the moving parts.' },
       { key: 'springPreload', label: 'Spring preload, mm', step: 0.25, min: 0, max: 3, help: 'How far past closed the springs push the blades, to hold them shut.' },
+      { key: 'tiesPastFrog', label: 'Ties past the frog', def: 'long', get: () => d().options?.tiesPastFrog ?? 'long', set: (v) => { d().options = { ...d().options, tiesPastFrog: v === 'route' ? 'route' : 'long' }; },
+        help: 'Which way the ties lie where a switch\'s routes part. Where the switch is on a solid bed there are no ties, and nothing changes.', choices: [
+        { v: 'long', t: 'Long ties, square to the straight', tip: 'Long ties under all the routes, square to the first one, until the routes are far enough apart for whole sleepers of their own.' },
+        { v: 'route', t: 'Square to each route', tip: 'Long ties only to the frog and just past it, while the rails are too close together. After that each route has its own ties, square to it, cut short in whole studs so they stop midway to the other route.',
+          con: 'More, shorter ties, and a wider gap in the ties where they change direction. On a short switch the branch can end before its own ties fit: then little or nothing changes.' }] },
     ] },
     { title: 'Switches: tines mechanism', kind: 'train', switches: true, fields: [
       { key: 'pointsPieces', label: 'Points printed as', numeric: true, off: onlyTines, choices: [

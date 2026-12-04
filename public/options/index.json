@@ -93,6 +93,10 @@
   "0.3",
   "0.8"
  ],
+ "tiesPastFrog": [
+  "long",
+  "route"
+ ],
  "springPreload": [
   "0",
   "3"

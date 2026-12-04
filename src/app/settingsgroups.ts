@@ -33,7 +33,7 @@ export const GROUPS: Group[] = [
   { id: 'under', title: 'Underside', keys: ['bottomStyle', 'undersideGrid', 'grip'] },
   { id: 'labels', title: 'Labels', keys: ['labelText', 'labelSize', 'labelGauge', 'labelParts'] },
   { id: 'points', title: 'Points and levers', needs: 'switches', subs: { mechStyle: 'Points', pointsPieces: 'Spring tines', throwStyle: 'Levers and throws' },
-    keys: ['mechStyle', 'pointBlades', 'bladeStyle', 'bladeRelief', 'bladeLip', 'pointThrow', 'pointClearance', 'springPreload', 'pointsPieces', 'pointsModule', 'springThickness', 'springLength', 'bladeDiscD',
+    keys: ['mechStyle', 'pointBlades', 'bladeStyle', 'bladeRelief', 'bladeLip', 'pointThrow', 'pointClearance', 'springPreload', 'tiesPastFrog', 'pointsPieces', 'pointsModule', 'springThickness', 'springLength', 'bladeDiscD',
       'throwStyle', 'leverHousing', 'slipLevers', 'threeWayLevers', 'boxedThrow', 'throwAction', 'throwSide', 'leverOffset', 'throwBallast'] },
   { id: 'check', title: 'Check rails and flangeways', needs: 'train', keys: ['checkRailLen', 'checkRailW', 'checkRailFlare', 'flangeway', 'flangewayDepth'] },
   { id: 'bank', title: 'Banked curves', needs: 'banked', keys: ['bankRampAt', 'bankRampStuds', 'bankClimb'] },

@@ -63,6 +63,8 @@ export interface SwitchParams {
   sprungThin?: boolean;
   /** (the plate-style points, rigid blades) What holds each blade down: 'pin' (a snap lip on its pin, as before) or 'front' (a lip on the bed over its plate's front, as the sprung blades', and a plain pin). The sprung blades always have the lip. */
   bladeLip?: 'pin' | 'front';
+  /** The ties past the frog: long ties square to the first route for as long as a route can't have full sleepers of its own ('long', or left out); or each route's own, square to it, as soon as they fit cut short in whole studs on its own side of the line midway to the next route ('route': base.ts ownReach). */
+  tiesPastFrog?: 'long' | 'route';
   /** (the plate-style points) Blades per set: 2 (both move), or 1 (a single-point switch, as a tram's: only the blade on the more curved route moves; the other side's rail is fixed, from where it's a flangeway clear of its stock rail). A three-way keeps both.
    * Under 4 studs' gauge two plates, each on its own pin, don't fit between the rails: both blades are on one plate there, on one pin (switch/base.ts joinedPoints), as the reference's narrow-gauge switches. */
   pointBlades?: 1 | 2;

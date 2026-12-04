@@ -79,6 +79,10 @@ If you'd rather your slicer made the rail-end supports, turn Supports under rail
   by a test print:* watch the layers over the hollows, and use your slicer's bridge settings.
 - **Sleepers with gaps** (Settings › Track › Under the rails): the rails print as bridges over the gaps between
   sleepers. Solid bed has none.
+- **Ties past the frog** (Settings › Points and levers): *Long ties, square to the straight* is the default.
+  *Square to each route* stops the long ties just past the frog; after that each route has its own ties, square to it
+  and cut short in whole studs towards the other route. The rails bridge a wider gap where the ties change direction,
+  and on a short switch the branch can end before its own ties fit.
 - **Studs at cuts:** where a cut passes a stud, the setting Studs a cut goes through decides. *Whole on one part*
   leaves studs standing a little over the joint's edge: printed on the edge, they can snap off.
 - **A part that is too long for your bed** is cut to fit (Settings › Print bed and cutting into parts). Enter your

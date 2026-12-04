@@ -2965,6 +2965,7 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
     ballast: o.ballast, bottomStyle: o.bottomStyle, supports: o.endSupports !== false, curveStuds: o.curveStuds,
     studFit: o.studFit, antistudFit: o.antistudFit, sleepers: o.sleepers, undersideGrid: o.ballast === 'none' ? o.undersideGrid : undefined, sleeperWidthStuds: o.sleeperWidthStuds, sleeperGapStuds: o.sleeperGapStuds,
     // (only what's set: the defaults' build, and its cache keys, as before)
+    ...(o.tiesPastFrog === 'route' && { tiesPastFrog: 'route' as const }),
     ...(bufs.length && { buffers: bufs, buffer: { postPlates: o.bufferPostPlates ?? 8, beamBottom: o.bufferBeamBottom ?? 2, beamTop: o.bufferBeamTop ?? 12, pinHoles: o.bufferPinHoles !== false, style: o.bufferStyle ?? 'frame' } }),
     // (expert, stage 4: the rails and sleepers laid by hand, which the parts take their share of: in every part's key, only when there are some)
     ...(design.expert?.free?.length && { free: design.expert.free }),

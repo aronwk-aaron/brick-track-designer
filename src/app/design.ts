@@ -205,6 +205,8 @@ export interface PieceOptions {
   bladeStyle?: 'simple' | 'prototype' | 'sprung';
   /** (plate-style points, rigid blades) What holds each blade down: 'pin' (a snap lip on its pin) or 'front' (a lip on the bed over its plate's front, as the sprung blades', and a plain pin). */
   bladeLip?: 'pin' | 'front';
+  /** The ties where a switch's routes part, past the frog: long ties square to the first route across them all ('long', or left out), or each route's own, square to it, cut short of the other's ('route'). */
+  tiesPastFrog?: 'long' | 'route';
   /** The points' mechanism: 'tines' (switch.scad's: under the bed, from below) or 'plates' (each blade on a plate on top of the bed on a pin, a slider bar through the bed; the blades go in from above). */
   mechStyle?: 'tines' | 'plates';
   /** Ballast under the track: none, ballast, or ballast with the wider buddy layer under it. */

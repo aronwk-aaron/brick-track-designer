@@ -818,25 +818,67 @@ export function switchPlan(routes: Route[], specs: SetSpec[], p: BaseParams = BA
   for (let n = 1; ; n++) { if (n > 6) { baseCuts = cutsFor(6); break; } if (planOk(cutsFor(n))) { baseCuts = cutsFor(n); break; } }
 
   // Each route's own sleepers (arc lengths), counting back from its end.
+  // (Ties past the frog: Square to each route) A route's own tie at s, cut short on the side (or sides) another route is
+  // on: how far it reaches there from the route's centre line, whole studs back from the sleeper's end until its corners
+  // are on its own side of the line midway to that route (so two routes' ties never overlap nor run under each other's
+  // rails, and no stud on one is cut). undefined: none fits (before the frog, the other's rail still between its own;
+  // or so near it that the tie would stop short of its own rail): the long ties carry on there.
+  const perRoute = p.tiesPastFrog === 'route' && !scadParity();
+  const innerOf = (i: number) => (i === 0 ? [-1] : i === nRoutes - 1 ? [+1] : [-1, +1]);
+  const ownReach = (i: number, s: number): number | undefined => {
+    const rt = routes[i];
+    if (s < 0 || s > routeLength(rt) || latOthers(i, railPoint(rt, s, 0)) < 2 * G + 1) return undefined;
+    for (let r = sleeperLen / 2; r >= G + 3.9; r -= STUD)
+      if (innerOf(i).every((sd) => [-sleeperW / 2, sleeperW / 2].every((ds) => latOthers(i, railPoint(rt, s + ds, sd * r)) >= r + 0.5))) return r;
+    return undefined;
+  };
+  /** (a route tie's reach across, lo to hi: the whole sleeper, or cut short towards the other routes) */
+  const routeTieSpan = (i: number, s: number): [number, number] => {
+    const r = perRoute ? ownReach(i, s) ?? sleeperLen / 2 : sleeperLen / 2, inner = innerOf(i);
+    return [inner.includes(-1) ? -r : -sleeperLen / 2, inner.includes(1) ? r : sleeperLen / 2];
+  };
   const routeTieSs = (i: number) => {
     const rt = routes[i], acc: number[] = [];
-    const inner = i === 0 ? [-1] : i === nRoutes - 1 ? [+1] : [-1, +1];
+    const inner = innerOf(i);
     for (let k = 0; ; k++) {
       const s = routeLength(rt) - 8 - 2 * STUD - sleeperW / 2 - k * swTiePitch;
       const ends = inner.flatMap((sd) => [-sleeperW / 2, sleeperW / 2].map((ds) => railPoint(rt, s + ds, sd * (G + 3.9 + 1))));
-      const clearOther = Math.min(...ends.map((e) => latOthers(i, e))) >= sleeperLen / 2 + 1;
+      const clearOther = perRoute ? ownReach(i, s) !== undefined : Math.min(...ends.map((e) => latOthers(i, e))) >= sleeperLen / 2 + 1;
       if (s < set0.sHeel || !clearOther) return acc;
       acc.push(s);
     }
   };
   const clearOfCuts = (rt: Route, ss: number[]) => ss.filter((s) => Math.min(1e9, ...baseCuts.map((c) => Math.abs(railPoint(rt, s, 0)[1] - c))) >= sleeperW + 2 * STUD);
-  const tieCornersY = (i: number, s: number) => [-sleeperW / 2, sleeperW / 2].flatMap((ds) => [-1, 1].map((o) => railPoint(routes[i], s + ds, (o * sleeperLen) / 2)[1]));
+  const tieCornersY = (i: number, s: number) => [-sleeperW / 2, sleeperW / 2].flatMap((ds) => routeTieSpan(i, s).map((o) => railPoint(routes[i], s + ds, o)[1]));
+  /** (a long tie's reach at y under every route that hasn't come to its end connector there: longTieSpan's, with each route's own ties cut short) */
+  const longSpanOf = (y: number): [number, number] | undefined => {
+    const open = routes.map((_, i) => i).filter((i) => sOf(routes[i], [0, y]) <= routeLength(routes[i]) - 8 - 2 * STUD - sleeperW / 2);
+    if (!open.length) return undefined;
+    const dys = [-sleeperW / 2, sleeperW / 2];
+    return [Math.min(...open.flatMap((i) => dys.map((dy) => railCross(routes[i], -G, y + dy)[0]))) - 12, Math.max(...open.flatMap((i) => dys.map((dy) => railCross(routes[i], +G, y + dy)[0]))) + 12];
+  };
   let routeTieList = routes.map((rt, i) => clearOfCuts(rt, routeTieSs(i)));
   let longTieYs: number[];
   if (scadParity()) {
     // (switch.scad's: the long ties stop short of the first route's own sleeper, whichever route that is)
     const firstRouteY = Math.min(1e9, ...routeTieList.flatMap((ss, i) => ss.flatMap((s) => tieCornersY(i, s))));
     longTieYs = tieYs().filter((y) => y + sleeperW / 2 + 2 * STUD <= firstRouteY + 0.01 || baseCuts.some((c) => Math.abs(c - y) < 0.01));
+  } else if (perRoute) {
+    // (the long ties only as far as a route can't have a tie of its own yet, cut short: to the frog and a little past
+    // it, where the rails are still too close. Each route's own start as soon after the last of those as they clear it
+    // (half a stud, at the corner nearest it: square to a route that has turned, they can't keep the full gap), and
+    // keep clear of a long tie kept further on at a cut)
+    longTieYs = tieYs().filter((y) => baseCuts.some((c) => Math.abs(c - y) < 0.01) || routes.some((rt, i) => ownReach(i, sOf(rt, [0, y])) === undefined && sOf(rt, [0, y]) <= routeLength(rt) - 8 - 2 * STUD - sleeperW / 2));
+    // (clear of each long tie as it lies, by half a stud: the tie's outline and the long tie's corners, each off the other)
+    const gap = STUD / 2 - 0.01, spans = longTieYs.map((y) => [y, ...(longSpanOf(y) ?? [0, 0])]);
+    const clearOfLong = (i: number, s: number) => {
+      const P = routePose(routes[i], s), [lo, hi] = routeTieSpan(i, s), hw = sleeperW / 2;
+      const edge: Pt[] = [];
+      for (let o = lo; o <= hi + 1e-6; o += 4) for (const dy of [-hw, hw]) edge.push(poseToWorld(P, [o, dy]) as Pt);
+      return spans.every(([y, xl, xr]) => xr <= xl || (edge.every((q) => q[0] < xl - gap || q[0] > xr + gap || Math.abs(q[1] - y) > hw + gap)
+        && [xl, xr].every((x0) => [-hw, hw].every((dy) => { const l = worldToPose(P, [x0, y + dy]); return l[0] < lo - gap || l[0] > hi + gap || Math.abs(l[1]) > hw + gap; }))));
+    };
+    routeTieList = routeTieList.map((ss, i) => ss.filter((s) => clearOfLong(i, s)));
   } else {
     // (the long ties carry on as long as any route can't have sleepers of its own yet (still too near another), as a
     // real turnout's do; the routes' own sleepers start after them: stopping them at the first route's own sleeper
@@ -852,7 +894,8 @@ export function switchPlan(routes: Route[], specs: SetSpec[], p: BaseParams = BA
   }
   const routeServed = (i: number, y: number) => {
     const rt = routes[i], sp = sOf(rt, [0, y]), L = routeLength(rt);
-    return sp > L - 8 - 2 * STUD - sleeperW / 2 || routeTieList[i].some((s) => Math.abs(sp - s) < sleeperW + 2 * STUD);
+    // (each route's own ties cut short: they come nearer the long ties, which still reach under every route)
+    return sp > L - 8 - 2 * STUD - sleeperW / 2 || (!perRoute && routeTieList[i].some((s) => Math.abs(sp - s) < sleeperW + 2 * STUD));
   };
   const longTieSpan = (y: number): [number, number] | undefined => {
     const open = routes.map((_, i) => i).filter((i) => !routeServed(i, y));
@@ -1017,7 +1060,7 @@ export function switchPlan(routes: Route[], specs: SetSpec[], p: BaseParams = BA
   return {
     warnings, notes,
     p, g, G, tc, sleeperW, sleeperLen, routes, nRoutes, specs, sets, others, latOthers, isStock, railFixS, frogs, checkList,
-    setData, tieYs, baseXRange, baseY0, baseY1, baseCuts, routeTieList, longTieYs, longTieSpan, routeServed, endPoses,
+    setData, tieYs, baseXRange, baseY0, baseY1, baseCuts, routeTieList, longTieYs, longTieSpan, routeServed, perRoute, routeTieSpan, endPoses,
     inEndKeepout, nearCheckRail, railCross,
   };
 }
@@ -1409,9 +1452,20 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
         const keep: Pt[] = [];
         for (const o of offs) for (const dy of [-4, 4])
           if (plan.latOthers(i, railPoint(rt, st + dy, o)) > sleeperLen / 2 + 1 + TRACK_DEFAULTS.studD / 2 + 0.3) keep.push([o, dy]);
-        out.push(s.difference(atPose(cube([sleeperLen, sleeperW, PLATE_H], [-sleeperLen / 2, -sleeperW / 2, 0]), ps), [
-          ...plan.others(i).map((j) => sweep(sq([sleeperLen + 2, PLATE_H + 10], [-sleeperLen / 2 - 1, -1]), routes[j])),
-        ]));
+        const span = plan.routeTieSpan(i, st);
+        // (Ties past the frog: Square to each route: cut short of the other routes already, in whole studs: nothing more to take off it; its studs whole on it and clear of their rails)
+        if (plan.perRoute) {
+          out.push(atPose(cube([span[1] - span[0], sleeperW, PLATE_H], [span[0], -sleeperW / 2, 0]), ps));
+          keep.length = 0;
+          for (const o of offs) for (const dy of [-4, 4]) {
+            const q = railPoint(rt, st + dy, o), r = TRACK_DEFAULTS.studD / 2 + 0.3;
+            if (o - r >= span[0] - 1e-6 && o + r <= span[1] + 1e-6 && plan.others(i).every((j) => [-G, G].every((g2) => Math.abs(routeLat(routes[j], q) - g2) >= 3.9 + r)) && !plan.nearCheckRail(q, routes.map((r2) => routeLat(r2, q)), r)) keep.push([o, dy]);
+          }
+        } else {
+          out.push(s.difference(atPose(cube([sleeperLen, sleeperW, PLATE_H], [-sleeperLen / 2, -sleeperW / 2, 0]), ps), [
+            ...plan.others(i).map((j) => sweep(sq([sleeperLen + 2, PLATE_H + 10], [-sleeperLen / 2 - 1, -1]), routes[j])),
+          ]));
+        }
         for (const k of keep) if (!bladePlates().some((ring) => nearRing(ring, poseToWorld(ps, k) as Pt, TRACK_DEFAULTS.studD / 2 + c + 0.3)) && claimStud(poseToWorld(ps, k) as Pt, `tie${i}`)) out.push(atPose(T(t.stud(tc.postD, tc.postH), [k[0], k[1], PLATE_H - 0.2]), ps));
       }
     });

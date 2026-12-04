@@ -55,6 +55,12 @@ export interface CrossingOptions extends TrackOptions {
   /** Track only: the underside's tubes on the baseplate's stud grid ('baseplate'), or in rows along the track and turned with it ('track', as LEGO track's: for track off the grid, or on other studs) */
   undersideGrid?: 'baseplate' | 'track';
   sleeperGapStuds?: number;
+  /**
+   * Track only, on sleepers: the ties where routes part past a frog. 'long' (or left out): long ties square to the first
+   * route, across them all, for as long as their sleepers would overlap. 'route': past the frog each route has its own,
+   * square to it, cut short in whole studs on its side of the line midway to the other route (ownTie).
+   */
+  tiesPastFrog?: 'long' | 'route';
   /** (buffer.scad) Route ends that end in a buffer stop, by where they are (mm), and the buffers' settings. */
   buffers?: [number, number][]; buffer?: BufferOptions;
   /** (straight.scad's technic_axle_holes) On ballast with the buddy: LEGO axle holes through each end. */
@@ -480,6 +486,37 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
   const autoSpots = (i: number) => ownSleeperSpots(routes[i], x.innerEnds?.has(`${i}:start`) ?? false, x.innerEnds?.has(`${i}:end`) ?? false, o.sleeperGapStuds ?? 2, o.sleeperWidthStuds);
   const spacing = ((o.sleeperGapStuds ?? 2) + (o.sleeperWidthStuds ?? 2)) * STUD;
   const laidOf = routes.map((rt, i) => { const hs = sleepered ? localSleepers(rt) : []; return hs.length ? laySleepers(autoSpots(i), hs, spacing / 2).laid : undefined; });
+  /**
+   * (Ties past the frog: Square to each route) Route i's own tie at v (P), square to it, where the tracks beside it there
+   * have parted from it past a frog (their rails no longer between its own): its reach across, lo to hi, cut back on a
+   * side in whole studs from its own sleeper's end until it's on its own side of the line midway to the track on that
+   * side (so two routes' ties never overlap, nor run under the other's rails, and every stud on one is whole).
+   * undefined: not there (before the frog; so near it that the tie would end short of its own rail; beside a track
+   * running along it, not parting from it; where another tie or an end connector lies): the long ties as ever.
+   */
+  const ownTie = (i: number, P: Pose): [number, number] | undefined => {
+    const rt = routes[i], q = [P[0], P[1]] as Vec2, half = lenOf[i] / 2, w = cOf[i].sleeperW, cover = gOf[i] + 3.9;
+    if (hasRoll(rt)) return undefined;
+    let lo = -half, hi = half, any = false;
+    for (const [k, r2] of routes.entries()) {
+      if (k === i || (x.groups && x.groups[i] !== x.groups[k])) continue;
+      const sk = routeSOf(r2, q), Lk = routeLength(r2);
+      if (sk <= 0.01 || sk >= Lk - 0.01) continue;
+      const p2 = routePose(r2, sk), lat = routeLat(r2, q), dh = headingDiff(P[2], p2[2]);
+      if (Math.abs(lat) > 2 * lenOf[i] || dh > 35) continue;
+      if (dh < 2 || Math.abs(lat) < gOf[i] + gOf[k] + 1) return undefined;
+      const sd = worldToPose(P, [p2[0], p2[1]])[0] > 0 ? 1 : -1;
+      const mine = (r: number) => [-w / 2, w / 2].every((dv) => Math.abs(routeLat(r2, poseToWorld(P, [sd * r, dv]))) >= r + 0.5);
+      let r = half;
+      while (r >= cover && !mine(r)) r -= STUD;
+      if (r < cover) return undefined;
+      if (sd > 0) hi = Math.min(hi, r); else lo = Math.max(lo, -r);
+      any = true;
+    }
+    if (!any) return undefined;
+    const span = tieClear(i, P, lo, hi);
+    return span && span[0] <= -cover && span[1] >= cover ? span : undefined;
+  };
   const sharedV = routes.map(() => new Set<number>()), noOwn: [number, number][][] = routes.map(() => []);
   if (sleepered) routes.forEach((rt, i) => {
     const h = rt.hand;
@@ -761,6 +798,8 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       const underServed: number[] = [];
       for (const v of spotsAll.filter((v2) => inTie(i, v2))) {
         const P = routePose(rt, v);
+        const own = o.tiesPastFrog === 'route' ? ownTie(i, P) : undefined;
+        if (own) { handTie(i, v, P, own[0], own[1], bareAt.has(v)); continue; }
         // (served by another route's tie; but one that stops part way under this track, a rail of it off the tie's
         // end (the R40 double crossover's straights' ties reach the other straight's middle), gets its own sleeper
         // there too: its far rail had nothing under it)
