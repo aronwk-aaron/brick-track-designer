@@ -1,6 +1,6 @@
 // The settings: every one's label, help, choices (each with what it does and its drawback), range and default, and when
 // it can't be changed now (another setting rules it out) and why. The settings panel draws them; a test checks each one.
-import { type Design, isMono, OPTION_DEFAULTS, type PieceOptions } from './design';
+import { type Design, isMono, MONO_BANK_MAX, OPTION_DEFAULTS, type PieceOptions } from './design';
 
 /** What the options panel needs to know to show only what applies. */
 export interface OptCtx { o: PieceOptions; ballast: boolean; fdb: boolean; switches: boolean | undefined }
@@ -285,6 +285,8 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
         { v: 'part', t: 'Part name', tip: 'One line underside: the part\'s name, as its file.' },
         { v: 'none', t: 'Nothing', tip: 'A plain underside.' }] },
       { key: 'monoSwitchFit', label: 'Points clearance, mm', step: 0.05, min: 0.1, max: 0.6, sub: 'Points', help: 'The gap round the points\' moving parts: the slide, the wheel, the links, the lever and the two teeth that set the points when a train comes in from the other exit. 0.1 to 0.6; 0.3 unless changed.' },
+      { key: 'monoBank', label: 'Bank curves, °', step: 1, min: 0, max: MONO_BANK_MAX, rerender: true, sub: 'Banked curves', help: 'Every monorail curve leans in by this many degrees: only the top tilts, the outer side up, the sides stay upright and the underside flat, so parts print flat and supports and joints are as on level track. 0: level (default). 0 to 20; 10 at most advised. In a reference design\'s tests 10° ran well, at 15° the train derailed leaving the curve, at 20° it fell off: the build warns above 10. Level at points, crossings, ramps and the ends of the beam. A curve can have its own (its card › bank °).' },
+      { key: 'monoBankRampStuds', label: 'Bank transition, studs', step: 1, min: 4, max: 64, off: (c) => ((c.o.monoBank ?? 0) > 0 || d().routes.some((r) => isMono(r) && r.segs.some((sg) => sg.kind === 'curve' && (sg.bank ?? 0) > 0)) ? undefined : 'Bank curves is 0'), help: 'The length inside the curve over which the tilt eases in from level, and out again: no kink, level where it meets straight track. 4 to 64; default 20. Made longer by itself where the outer edge would climb steeper than 1 in 8. A curve too short for both transitions tilts less, and the build says by how much.' },
       { key: 'monoSupportStuds', label: 'Support every, studs', step: 4, min: 0, max: 256, rerender: true, sub: 'Supports', help: 'A support column under the beam this often, each its own part. 0: none. Parts are cut over a support where they can. Under a ramp each is whole plates tall with a level top, and the beam has a level pad over it.' },
       { key: 'monoSupportBricks', label: 'Support height, bricks', step: 1, min: 1, max: 30, off: noSupports, help: 'Height of the beam\'s underside above the baseplate. LEGO\'s supports: 5 and 10.' },
       { key: 'monoSupportPlates', label: 'Extra height, plates', step: 1, min: 0, max: 2, off: noSupports, help: 'Plates added on top of the bricks.' },

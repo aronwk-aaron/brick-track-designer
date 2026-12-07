@@ -10,7 +10,7 @@ export function designFacts(d: Design, switches: boolean | undefined): Facts {
   const routes = d.routes.filter((r) => r.segs.length);
   return {
     tracks: routes.length > 0, train: routes.some((r) => !isMono(r)), mono: routes.some(isMono), switches,
-    banked: d.routes.some((r) => r.segs.some((sg) => sg.kind === 'curve' && (sg.bank ?? 0) > 0)),
+    banked: d.routes.some((r) => !isMono(r) && r.segs.some((sg) => sg.kind === 'curve' && (sg.bank ?? 0) > 0)),
     buffers: d.routes.some((r) => r.startEnd === 'buffer' || r.endEnd === 'buffer'),
   };
 }
@@ -40,6 +40,7 @@ export const GROUPS: Group[] = [
   { id: 'buffer', title: 'Buffer stops', needs: 'buffers', keys: ['bufferStyle', 'bufferPostPlates', 'bufferBeamBottom', 'bufferBeamTop', 'bufferPinHoles'] },
   { id: 'bought', title: 'Bought track', needs: 'train', keys: ['legoTrack', 'boughtBallast'] },
   { id: 'mono', title: 'Monorail', needs: 'mono', subs: { monoSwitchFit: 'Points' }, keys: ['monoEndStuds', 'monoAxleHoles', 'monoAxleLengthStuds', 'monoHoleFit', 'monoLegoAntistud', 'monoLabels', 'monoSwitchFit'] },
+  { id: 'monobank', title: 'Monorail banked curves', needs: 'mono', keys: ['monoBank', 'monoBankRampStuds'] },
   { id: 'monosup', title: 'Monorail supports', needs: 'mono', keys: ['monoSupportStuds', 'monoSupportBricks', 'monoSupportPlates', 'monoSupportBaseXStuds', 'monoSupportBaseYStuds', 'monoSupportAntistud', 'monoSupportBaseStuds', 'monoSupportSolid', 'monoRampJoint'] },
 ];
 

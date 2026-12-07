@@ -4,7 +4,7 @@ import { forFingers } from './hints';
 import * as THREE from 'three';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { BANK_MAX, type BankRamps, type Design, type DRoute, type DSeg, OPTION_DEFAULTS, type PieceOptions, RAIL_DEFAULTS, TEMPLATES, type Trackwork, endOf, freeName, isMono, readDesign, routeGaugeStuds, setSystem, toRoutes } from './design';
+import { BANK_MAX, MONO_BANK_MAX, type BankRamps, type Design, type DRoute, type DSeg, OPTION_DEFAULTS, type PieceOptions, RAIL_DEFAULTS, TEMPLATES, type Trackwork, endOf, freeName, isMono, readDesign, routeGaugeStuds, setSystem, toRoutes } from './design';
 import { ISSUE_R, TrackCanvas, type OverlayItem, dialogOpen, eachLever, leverSide, leverSlides, typingIn } from './canvas';
 import { describe } from './planner';
 import { BRICKTRACKS_COLOR, gradeOf, LEGO_COLOR, type LegoPart, legoParts, type Piece } from './build';
@@ -265,7 +265,21 @@ function extraRailFields(r: DRoute, body: HTMLElement, which: 'guard' | 'dual') 
 
 /** A curve's bank (superelevation): how far it leans in, and where it ramps from level. Always shown; locked on a straight, the ramps until there's a bank. */
 function bankFields(sg: DSeg, mono: boolean): HTMLElement[] {
-  // (a straight, or monorail track: no bank at all, so no rows for it)
+  // (a monorail curve: its own tilt, over the design's (Settings, Monorail banked curves); empty: the design's)
+  if (sg.kind === 'curve' && mono) {
+    const i = document.createElement('input');
+    i.type = 'number'; i.step = '1'; i.min = '0'; i.max = String(MONO_BANK_MAX); i.value = sg.bank === undefined ? '' : String(sg.bank);
+    i.placeholder = String(design.options?.monoBank ?? OPTION_DEFAULTS.monoBank ?? 0);
+    i.title = `This curve's own tilt, degrees: its top leans in, the outer side up; sides upright, underside flat. Empty: the design's (Settings › Monorail banked curves › Bank curves, shown grey). 0 = level. Range 0 to ${MONO_BANK_MAX}; 10 at most advised.`;
+    i.addEventListener('change', () => {
+      const n = Number(i.value);
+      if (i.value.trim() === '' || !Number.isFinite(n)) { delete sg.bank; i.value = ''; } else { sg.bank = Math.min(Math.max(n, 0), MONO_BANK_MAX); i.value = String(sg.bank); }
+      delete sg.bankRamps;
+      changed();
+    });
+    return [field('bank °', i)];
+  }
+  // (a straight: no bank at all, so no rows for it)
   const curve = sg.kind === 'curve' && !mono ? sg : undefined;
   if (!curve) return [];
   const noBank = 'only curves bank';

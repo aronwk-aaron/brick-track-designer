@@ -263,6 +263,21 @@ LEGO's ramp pieces have it: 5 plates up under the lower one's middle, a brick be
 under a joint between two parts half of it is on each part's end and hangs a little below the beam. (Settings › Monorail supports › Ramp joint over a support: with No axle holes there, those two ends have no axle holes and the half pads sit up in the beam as mid-part, the support LEGO's height; with Never cut over a support, ramps are cut clear of their supports, so every pad is mid-part.) Ramp parts print
 tilted on thin ribs that break away (0.25 mm clear of the part); a pad has ribs of its own, pull them out of it too.
 
+**Banked curves** (Settings › Monorail banked curves › Bank curves, degrees; 0, the default, is level): every monorail
+curve leans in, the outer side up. Only the top tilts: the running surface turns about its inner edge, so the inner
+side keeps its height and the outer side is taller by the beam's width × tan(bank) (about 5.6 mm at 10°), and the
+ridge and its rack stand square to the tilted top. Both sides stay upright, and the footprint, the flat underside,
+its anti-studs, the support sockets and the label are as on a level part, so a banked part prints flat with no
+supports and stands on its support columns as level track does. The side studs and axle holes stay where they are on
+a level part, so parts join as usual, mid-curve too (both sides of a joint have the same tilt there). The tilt eases
+in from level and out again inside each curve (Bank transition, studs: 20 by default, made longer by itself so the
+outer edge never climbs steeper than 1 in 8; the top twists smoothly, in steps of 2 mm at most), so the beam is level
+where a curve meets straight track, points, a crossing, a ramp or the end of the beam; a curve too short for both
+transitions tilts less, and the build says so. Set 10° at most: in a reference design's tests 10° ran well, at 15°
+the train derailed leaving the curve and at 20° it fell off (the build warns above 10°). A curve can have a tilt of
+its own (its card › bank °; 0 keeps that curve level). Curves on a ramp are not banked. Not test-printed yet: print
+one banked curve and run a train through it before a whole loop.
+
 **Monorail points** are LEGO's own points (2889 right, 2890 left): 32 studs straight, the branch ending 20 studs on and
 8 studs to the side at 45°, so a set drops in where a LEGO one goes. Nine parts (`monorail-points-…`): **base**, **deck**,
 **slide** (the two racks), **wheel**, **link**, **linkb** (the second link), **lever**, and the two teeth, **tootha**

@@ -59,6 +59,8 @@ const bankedLong = [{ name: 'A', x: 0, y: 0, heading: 0, segs: [{ kind: 'straigh
 const banked = [{ name: 'A', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 48 }, { kind: 'curve', radius: 40, angle: 90, bank: 6 }, { kind: 'straight', studs: 48 }] }];
 const raised = [st(32, { monoHeight: 9 })];
 const mono = (studs: number, more = {}) => st(studs, { system: 'monorail', ...more });
+/** A monorail curve between two straights (R28, a quarter turn: LEGO's long curves). */
+const MONO_BEND = [{ name: 'A', x: 0, y: 0, heading: 0, system: 'monorail', segs: [{ kind: 'straight', studs: 8 }, { kind: 'curve', radius: 28, angle: 90 }, { kind: 'straight', studs: 8 }] }];
 const bought = (p: P) => (!p.lego ? '4f78a8' : p.lego.some((l) => l.shop) ? 'a070d8' : '4caf50');
 // (the points' close-up: at the toe; the tines' under the bed)
 const tinesUnder: Cam = { dir: '0.8,-0.7,-1', r: 200, at: () => [4, 44, 0] };
@@ -186,6 +188,8 @@ export const SPECS: OptionSpec[] = [
   { key: 'monoLegoAntistud', values: ['short', 'lego'], base: D([mono(8)]), cam: { dir: '0.5,-0.7,-1', r: 110, at: () => [0, 32, 0] } },
   { key: 'monoLabels', values: ['name', 'part', 'none'], base: D([mono(16)], { labelText: 'LOOP' }), cam: underClose },
   { key: 'monoSwitchFit', values: [0.3, 0.6], base: D(TEMPLATES['Monorail points right (as LEGO\'s)'].routes), cam: above },
+  { key: 'monoBank', values: [0, 10], base: D(MONO_BEND), cam: { dir: '1,-0.25,0.3', dist: 1.5 } },
+  { key: 'monoBankRampStuds', values: [10, 20], base: D(MONO_BEND, { monoBank: 10 }), cam: { dir: '1,-0.25,0.3', dist: 1.5 } },
   { key: 'monoSupportStuds', values: [0, 16], base: D([mono(32)]), cam: { dir: '1,-0.9,0.5', dist: 1.9 } },
   { key: 'monoSupportBricks', values: [5, 10], base: D([mono(16)], { monoSupportStuds: 16 }), cam: { dir: '1,-0.9,0.4', dist: 1.9 } },
   { key: 'monoSupportPlates', values: [0, 2], base: D([mono(16)], { monoSupportStuds: 16 }), cam: { dir: '1,-0.9,0.4', dist: 1.9 } },
