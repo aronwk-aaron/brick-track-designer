@@ -17,9 +17,10 @@ export type Grip = 'edges' | 'all' | 'cells';
  * the middle of each side NUB_W wide, its face NUB_FACE from the stud's
  * centre (with the anti-stud fit as it is by default: more fit, further out,
  * a looser grip); the walls between two cells 8 - CELL thick. A wall left
- * thinner than CELL_WALL beside a cell is taken out with it.
+ * thinner than CELL_WALL beside a cell is taken out with it, and a stub of
+ * wall on its own smaller than CELL_STUB mm2 (thinBeside).
  */
-export const CELL = 5.6, NUB_W = 0.8, NUB_FACE = 2.5, CELL_WALL = 0.8;
+export const CELL = 5.6, NUB_W = 0.8, NUB_FACE = 2.5, CELL_WALL = 0.8, CELL_STUB = 20;
 
 /** (grip 'cells') A stud's cell, in plan: at the origin, square to x and y (cellGrid). */
 export function cellShape(s: Scad, fit: number): CS {
@@ -36,11 +37,17 @@ export function cellShape(s: Scad, fit: number): CS {
  * wholly under the piece is open to the outside (it's cut all the same), so
  * the piece still goes down over its stud; a bit of wall left thinner than
  * CELL_WALL beside one is taken out with it. skip: a stud that has its own
- * (an end connector's channel). In plan, to cut the hollow's depth.
+ * (an end connector's channel); open: hollow too (an end connector off the
+ * grid); keep: solid but for the studs' own round room (round that end
+ * connector's peg and clip). In plan, to cut the hollow's depth.
  */
 export function cellGrid(s: Scad, t: Track, foot: CS, wd: (lx: number, ly: number) => [number, number], i0: number, i1: number, j0: number, j1: number,
-  skip?: (q: [number, number]) => boolean): CS {
+  skip?: (q: [number, number]) => boolean, open?: CS, keep?: CS): CS {
   const W = s.w, fb = foot.bounds(), nearFoot = clipNear(W, foot, 4), m = CELL;
+  // (open: hollow as well, the cells in it all one hollow: an end connector off the grid, its strip solid only round its
+  // peg and clip, as the tubes' underside has it (cells at an angle across it left a row of jagged teeth). Its edge is the
+  // piece's edge, for the walls left thin)
+  const solid = open && !open.isEmpty() ? foot.subtract(open) : foot, nearSolid = solid === foot ? nearFoot : clipNear(W, solid, 4);
   const o0 = wd(0, 0), o1 = wd(1, 0), turn = (Math.atan2(o1[1] - o0[1], o1[0] - o0[0]) * 180) / Math.PI;
   const cell = cellShape(s, t.o.antistudFit ?? ANTISTUD_FIT).rotate(turn), cells: CS[] = [], edge: [number, number][] = [];
   const reach = W.CrossSection.square([CELL + 2 * CELL_WALL, CELL + 2 * CELL_WALL], true).rotate(turn);
@@ -51,33 +58,51 @@ export function cellGrid(s: Scad, t: Track, foot: CS, wd: (lx: number, ly: numbe
     if (c.intersect(near).area() < 0.01) continue;
     cells.push(c);
     // (by the piece's edge, a wall's width from it or less: where a wall can be left thin)
-    if (reach.translate(q).subtract(near).area() > 0.01) edge.push(q);
+    if (reach.translate(q).subtract(nearSolid(q)).area() > 0.01) edge.push(q);
   }
-  if (!cells.length) return foot.subtract(foot);
-  const cut = W.CrossSection.union(cells), thin = thinBeside(s, foot.subtract(cut), cut, edge, turn);
+  if (!cells.length) return open && !open.isEmpty() ? open : foot.subtract(foot);
+  // (keep: what stays solid round an end connector's peg and clip: only a stud's own round room cut out of it, as the
+  // tubes' underside has it, and nothing taken out with the cells there)
+  let cut = W.CrossSection.union(solid === foot ? cells : [...cells, open!]);
+  if (keep && !keep.isEmpty()) {
+    const studR = t.o.studD / 2 + 0.1, kb = keep.bounds(), bites: CS[] = [];
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const q = wd(4 + i * STUD, 4 + j * STUD);
+      if (q[0] < kb.min[0] - studR || q[0] > kb.max[0] + studR || q[1] < kb.min[1] - studR || q[1] > kb.max[1] + studR) continue;
+      const c = W.CrossSection.circle(studR, 24).rotate(turn + 7.5).translate(q);
+      if (!c.intersect(keep).isEmpty() && !skip?.(q)) bites.push(c);
+    }
+    cut = W.CrossSection.union([cut.subtract(keep), ...(bites.length ? [W.CrossSection.union(bites).intersect(keep)] : [])]);
+  }
+  const thin = thinBeside(s, foot.subtract(cut), cut, edge, turn).map((c) => (keep && !keep.isEmpty() ? c.subtract(keep) : c));
   return thin.length ? W.CrossSection.union([cut, ...thin]) : cut;
 }
 
 /**
- * (grip 'cells') The bits of left (what's solid at the cells' height) thinner than CELL_WALL that touch cut (the
- * cells), round each of the cells at at (by the piece's edge: inside, the walls are all 8 - CELL thick): to take out
- * with them. Looked for a little round each in turn (the whole of a big piece's underside at once, a few thousand
- * cells, was more than the kernel could work: it crashed). turn: the grid's angle.
+ * (grip 'cells') The bits of left (what's solid at the cells' height) to take out with the cells (cut) round each of
+ * the cells at at (by the piece's edge: inside, the walls are all 8 - CELL thick): what's thinner than CELL_WALL, and
+ * a stub of wall standing on its own (less than CELL_STUB in plan, joined to nothing else down there: a bit of a rail's
+ * foot between two cells, a corner of a cell the edge cut off). Looked for a little round each cell in turn (the whole
+ * of a big piece's underside at once, a few thousand cells, was more than the kernel could work: it crashed).
+ * turn: the grid's angle.
  */
 export function thinBeside(s: Scad, left: CS, cut: CS, at: [number, number][], turn: number): CS[] {
   if (left.isEmpty() || !at.length) return [];
-  const W = s.w, nearLeft = clipNear(W, left, 8), nearCut = clipNear(W, cut, 8), out: CS[] = [];
-  // (the window: as far as the walls round the cell and into the next cells' hollows, so its edges cut no wall thin)
-  const win = W.CrossSection.square([CELL + 2 * 3.2, CELL + 2 * 3.2], true).rotate(turn);
+  const W = s.w, nearLeft = clipNear(W, left, 12), nearCut = clipNear(W, cut, 12), out: CS[] = [];
+  // (the window: 10 mm each way, its edges in the next cells' hollows (5.2 to 10.8 from the stud), so they cut no wall
+  // thin; a bit of wall that doesn't reach them is all there is of it)
+  const half = 10, win = W.CrossSection.square([2 * half, 2 * half], true).rotate(turn), inner = W.CrossSection.square([2 * half - 0.2, 2 * half - 0.2], true).rotate(turn);
   for (const q of at) {
     const L = nearLeft(q).intersect(win.translate(q));
     if (L.isEmpty()) continue;
+    const near = nearCut(q).offset(0.05, 'Miter', 4), touches = (c: CS) => !c.intersect(near).isEmpty();
     // (what's thick enough grown a hair first: else its edges, where it's all of L, left hairlines of no width in thin,
-    // and taking those out left sheets of no thickness standing loose. And each thin bit a hair bigger, so none of it stays)
+    // and taking those out left sheets of no thickness standing loose. And each bit taken a hair bigger, so none of it stays)
     const thin = L.subtract(L.offset(-CELL_WALL / 2, 'Miter', 4).offset(CELL_WALL / 2 + 0.01, 'Miter', 4));
-    if (thin.isEmpty()) continue;
-    const near = nearCut(q).offset(0.05, 'Miter', 4);
-    for (const c of thin.decompose()) if (c.area() > 1e-5 && !c.intersect(near).isEmpty()) out.push(c.offset(0.02, 'Miter', 4));
+    const gone = thin.isEmpty() ? [] : thin.decompose().filter((c) => c.area() > 1e-5 && touches(c));
+    const rest = gone.length ? L.subtract(W.CrossSection.union(gone).offset(0.02, 'Miter', 4)) : L, inWin = inner.translate(q);
+    for (const c of rest.decompose()) if (c.area() < CELL_STUB && touches(c) && c.subtract(inWin).isEmpty()) gone.push(c);
+    out.push(...gone.map((c) => c.offset(0.02, 'Miter', 4)));
   }
   return out;
 }
@@ -156,12 +181,12 @@ export function sleeperUnderside(s: Scad, t: Track, lo: number, hi: number, n: n
  * out; tubes: the tubes and posts (in the hollow); grips: the tubes' centres.
  */
 export function hollowGrid(s: Scad, t: Track, cav: CS, wd: (lx: number, ly: number) => [number, number], i0: number, i1: number, j0: number, j1: number,
-  grip: Grip, x: { foot?: CS; ok?: (cs: CS) => boolean; skip?: (q: [number, number]) => boolean; stubs?: boolean; bare?: boolean } = {}): { cut: CS; tubes?: CS; grips: [number, number][] } {
+  grip: Grip, x: { open?: CS; keep?: CS; foot?: CS; ok?: (cs: CS) => boolean; skip?: (q: [number, number]) => boolean; stubs?: boolean; bare?: boolean } = {}): { cut: CS; tubes?: CS; grips: [number, number][] } {
   const W = s.w, studR = t.o.studD / 2 + 0.1;
   // (no hollow at all: nothing, unless asked (bare: a piece that's all end connector, its channel cut apart:
   // the wall still cut away where a stud stands in it))
   // (square cells instead: one for each stud under the piece, the rest solid (cellGrid); no tubes, posts nor bites)
-  if (grip === 'cells') return { cut: cellGrid(s, t, x.foot ?? cav.offset(BOTTOM_WALL, 'Miter', 4), wd, i0, i1, j0, j1, x.skip), grips: [] };
+  if (grip === 'cells') return { cut: cellGrid(s, t, x.foot ?? cav.offset(BOTTOM_WALL, 'Miter', 4), wd, i0, i1, j0, j1, x.skip, x.open, x.keep), grips: [] };
   if (cav.isEmpty() && !x.bare) return { cut: cav, grips: [] };
   const deepC = new Map<string, boolean>(), nearCav = clipNear(W, cav, 4), cb = cav.bounds();
   const foot = x.foot ?? cav.offset(BOTTOM_WALL, 'Miter', 4), nearFoot = clipNear(W, foot, 4);
@@ -299,14 +324,15 @@ export function cellEdges(s: Scad, t: Track, part: Man, gp: [number, number, num
   const i0 = Math.floor(Math.min(...cs.map((q) => q[0]))) - 1, i1 = Math.ceil(Math.max(...cs.map((q) => q[0]))) + 1;
   const j0 = Math.floor(Math.min(...cs.map((q) => q[1]))) - 1, j1 = Math.ceil(Math.max(...cs.map((q) => q[1]))) + 1;
   // (the cells, where they are; the ones by the part's edge, under its roof, its outline)
-  const roof = part.slice(z0 + cavH + 0.3), nearRoof = clipNear(W, roof, 8);
+  const roof = part.slice(z0 + cavH + 0.3), nearRoof = clipNear(W, roof, 8), nearMid = clipNear(W, mid, 8);
   const cell = cellShape(s, t.o.antistudFit ?? ANTISTUD_FIT).rotate(gp[2]), cells: CS[] = [], edge: [number, number][] = [];
   const reach = W.CrossSection.square([CELL + 2 * CELL_WALL, CELL + 2 * CELL_WALL], true).rotate(gp[2]);
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
     const q = poseToWorld(gp, [4 + i * STUD, 4 + j * STUD]) as [number, number];
     if (q[0] < bb.min[0] - CELL || q[0] > bb.max[0] + CELL || q[1] < bb.min[1] - CELL || q[1] > bb.max[1] + CELL) continue;
-    const c = cell.translate(q), r = nearRoof(q);
-    if (c.intersect(r).area() < 0.01) continue;
+    const c = cell.translate(q), r = nearRoof(q), under = c.intersect(r);
+    // (and hollow, all of it: a cell, not an end connector's channel, where its pins stand)
+    if (under.area() < 0.01 || under.intersect(nearMid(q)).area() > 0.05) continue;
     cells.push(c);
     if (reach.translate(q).subtract(r).area() > 0.01) edge.push(q);
   }

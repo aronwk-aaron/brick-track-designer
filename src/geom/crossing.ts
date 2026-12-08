@@ -1228,13 +1228,14 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     const P = P1 ?? routePose(routes[i], v), ha = (nW * STUD) / 2 - WALL;
     if (hi - lo > 2 * WALL + 1) beds.push(s.w.CrossSection.square([hi - lo - 2 * WALL, 2 * ha]).translate([lo + WALL, -ha]).rotate(P[2]).translate([P[0], P[1]]));
   }
-  const keepOf = new Map<Track, CS[]>();
+  const keepOf = new Map<Track, CS[]>(), offConn: CS[] = [], offKeep: CS[] = [];
   for (const { P, i } of connPoses.filter(({ P: P2 }) => !onGrid(P2))) {
     const half = lenOf[i] / 2 - WALL;
     let keep = keepOf.get(tOf[i]);
     if (!keep) keepOf.set(tOf[i], keep = connectorKeep(s, tOf[i]));
     const strip = s.w.CrossSection.square([2 * half, STUD - 2 * WALL], true);
     beds.push((keep.length ? strip.subtract(s.w.CrossSection.union(keep)) : strip).rotate(P[2]).translate([P[0], P[1]]));
+    if (o.grip === 'cells') { offConn.push(beds[beds.length - 1]); offKeep.push(...keep.map((cs) => cs.rotate(P[2]).translate([P[0], P[1]]))); }
   }
   const cuts: Man[] = [];
   if ((beds.length || oneRows.size) && spots.length) {
@@ -1253,7 +1254,7 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     // hollow beside a row stood 4 mm from a pin, the two one lump; a 1 x N plate's channel has none beside it)
     const rowKeep = connCSAll.length ? s.w.CrossSection.union(connCSAll).offset(ROW_GAP, 'Round', 2, 16) : undefined;
     const okAll = (cs: CS) => ok(cs) && (!rowKeep || cs.intersect(rowKeep).area() < 1e-4) && (!high || (() => { const b = cs.bounds(); return cs.subtract(high([(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2])).area() < 0.01; })());
-    const hg = hollowGrid(s, t, beds.length ? s.w.CrossSection.union(beds) : foot.subtract(foot), world, Math.min(...is), Math.max(...is), Math.min(...js), Math.max(...js), o.grip, { ok: okAll, skip: inConn, foot, stubs: anyBank, bare: !beds.length });
+    const hg = hollowGrid(s, t, beds.length ? s.w.CrossSection.union(beds) : foot.subtract(foot), world, Math.min(...is), Math.max(...is), Math.min(...js), Math.max(...js), o.grip, { ok: okAll, skip: inConn, foot, stubs: anyBank, bare: !beds.length, ...(offConn.length && { open: s.w.CrossSection.union(offConn), ...(offKeep.length && { keep: s.w.CrossSection.union(offKeep) }) }) });
     grips?.push(...hg.grips);
     // (nothing to cut: a piece that's all channel, no stud of the plate's standing in its walls)
     if (!hg.cut.isEmpty()) cuts.push(T(s.extrude(tidy(hg.tubes ? hg.cut.subtract(hg.tubes) : hg.cut), cavH), [0, 0, -0.01]));
