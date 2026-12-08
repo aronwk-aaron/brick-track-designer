@@ -43,7 +43,7 @@ export const ownName = (k: RouteKey): string => OWN_NAMES[k] ?? OWN_LABELS[k];
 /** The values a choice takes (settings.ts's choices: a test holds them to it). */
 export const OWN_CHOICES: Partial<Record<RouteKey, readonly (string | number)[]>> = {
   ballast: ['none', 'ballast', 'buddy'], ballastEnds: ['square', 'stepped'], sleepers: ['bed', 'sleepers'], sleeperWidthStuds: [2, 1], curveStuds: ['grid', 'follow'], bottomStyle: ['antistud', 'float'],
-  undersideGrid: ['baseplate', 'track'], grip: ['edges', 'all'], legoTrack: ['lego', 'lego-only', 'print'], bankRampAt: ['straight', 'curve'],
+  undersideGrid: ['baseplate', 'track'], grip: ['edges', 'all', 'cells'], legoTrack: ['lego', 'lego-only', 'print'], bankRampAt: ['straight', 'curve'],
   bufferStyle: ['frame', 'blocks'], raisedOn: ['printed', 'lego'],
 };
 /** The settings that are on or off (the panel's tick boxes), and the one that is text. */

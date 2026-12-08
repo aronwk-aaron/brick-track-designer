@@ -10,7 +10,7 @@ import { handForward, handS, hasRoll, hostedEnds, poseToWorld, railPoint, routeL
 import { solve, type Solution, type SolverOptions, SOLVER_DEFAULTS } from '../route/solver';
 import { clipNear, Scad, T, R, type CS, type Man, type Vec2 } from './scad';
 import { type Bank, bankPoint, sweepRoute, trackBank } from './sweep';
-import { connectorKeep, connectorUnderside, hollowGrid, rowUnderside, sleeperUnderside } from './underside';
+import { connectorKeep, connectorUnderside, type Grip, hollowGrid, rowUnderside, sleeperUnderside } from './underside';
 import { type ExtraBuilt, extraRails } from './extrarails';
 import { laySleepers, localSleepers, shapedSleeper } from './handsleepers';
 import { DEFAULTS, PLATE_H, RAIL_PROFILE, scadParity, STUD, Track, type TrackOptions } from './track';
@@ -29,9 +29,10 @@ export interface CrossingOptions extends TrackOptions {
    * Underside: 'edges' is hollow like a LEGO plate, with anti-stud tubes that
    * grip along the edges and every 4 studs inside, and thin posts elsewhere;
    * 'all' has a tube at every corner between four studs, as a LEGO plate
-   * (holds harder).
+   * (holds harder); 'cells' a square cell for each stud, the rest solid, so
+   * the first layer is one web (underside.ts cellGrid).
    */
-  grip: 'edges' | 'all';
+  grip: Grip;
   /** On ballast (switch.scad's generate_ballast), with the wider bottom ("buddy") layer, or none: track only. */
   ballast?: 'none' | 'ballast' | 'buddy';
   /** With ballast: the underside, anti-stud (hollow with tubes) or float (flat). */

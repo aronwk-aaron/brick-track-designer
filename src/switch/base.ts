@@ -13,7 +13,7 @@ import { poseToWorld, railOffsetOf, railPoint, routeLat, routeLength, routePose,
 import { M, R, T, type CS, type Man, type Scad, type Vec2, type Vec3 } from '../geom/scad';
 import { sweepRoute } from '../geom/sweep';
 import { rectFits } from '../geom/bedfit';
-import { ANTISTUD_FIT, BOTTOM_WALL, connectorKeep, connectorUnderside, hollowGrid, TUBE_ID, TUBE_OD } from '../geom/underside';
+import { ANTISTUD_FIT, BOTTOM_WALL, connectorKeep, connectorUnderside, type Grip, hollowGrid, TUBE_ID, TUBE_OD } from '../geom/underside';
 import { DEFAULTS as TRACK_DEFAULTS, scadParity, PLATE_H, RAIL_PROFILE, STUD, tongueLeans, Track } from '../geom/track';
 import { couplerSupports, trackSeat } from '../geom/extras';
 import { StudPlaces } from '../geom/studs';
@@ -30,8 +30,8 @@ export interface BaseParams extends SwitchParams {
   checkRailFlare: number;   // 1.5
   printBedX: number;        // 256
   printBedY: number;        // 256
-  /** Underside (switch.scad's stud_grip): 'edges' = hollow with anti-stud tubes, 'all' = a tube at every corner between four studs. */
-  studGrip: 'edges' | 'all';
+  /** Underside (switch.scad's stud_grip): 'edges' = hollow with anti-stud tubes, 'all' = a tube at every corner between four studs, 'cells' = a square cell for each stud, the rest solid (underside.ts cellGrid). */
+  studGrip: Grip;
   /** (track alone) The underside lined up with the baseplate's stud grid (the switch's own frame), or with the track (its end connectors on their own ends' frames). */
   undersideGrid?: 'baseplate' | 'track';
   /**
