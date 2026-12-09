@@ -13,7 +13,7 @@ import { poseToWorld, railOffsetOf, railPoint, routeLat, routeLength, routePose,
 import { M, R, T, type CS, type Man, type Scad, type Vec2, type Vec3 } from '../geom/scad';
 import { sweepRoute } from '../geom/sweep';
 import { rectFits } from '../geom/bedfit';
-import { ANTISTUD_FIT, BOTTOM_WALL, connectorKeep, connectorUnderside, hollowGrid, TUBE_ID, TUBE_OD } from '../geom/underside';
+import { ANTISTUD_FIT, BOTTOM_WALL, connectorKeep, connectorUnderside, type Grip, hollowGrid, TUBE_ID, TUBE_OD } from '../geom/underside';
 import { DEFAULTS as TRACK_DEFAULTS, scadParity, PLATE_H, RAIL_PROFILE, STUD, tongueLeans, Track } from '../geom/track';
 import { couplerSupports, trackSeat } from '../geom/extras';
 import { StudPlaces } from '../geom/studs';
@@ -30,8 +30,8 @@ export interface BaseParams extends SwitchParams {
   checkRailFlare: number;   // 1.5
   printBedX: number;        // 256
   printBedY: number;        // 256
-  /** Underside (switch.scad's stud_grip): 'edges' = hollow with anti-stud tubes, 'all' = a tube at every corner between four studs. */
-  studGrip: 'edges' | 'all';
+  /** Underside (switch.scad's stud_grip): 'edges' = hollow with anti-stud tubes, 'all' = a tube at every corner between four studs, 'cells' = a square cell for each stud, the rest solid (underside.ts cellGrid). */
+  studGrip: Grip;
   /** (track alone) The underside lined up with the baseplate's stud grid (the switch's own frame), or with the track (its end connectors on their own ends' frames). */
   undersideGrid?: 'baseplate' | 'track';
   /**
@@ -1641,13 +1641,14 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
     cav = cav.subtract(W.CrossSection.union(allConnFrames().map((P) => strip(P, sq([2 * half + 2, 9 + BOTTOM_WALL], [-half - 1, -5])))));
     const keep = connectorKeep(s, t), off = allConnFrames().filter((P) => !cs.some((Q) => Q[0] === P[0] && Q[1] === P[1]));
     const chan = sq([2 * (half - BOTTOM_WALL), STUD - 2 * BOTTOM_WALL], [-(half - BOTTOM_WALL), -(STUD / 2 - BOTTOM_WALL)]);
-    if (off.length) cav = W.CrossSection.union([cav, ...off.map((P) => strip(P, keep.length ? chan.subtract(W.CrossSection.union(keep)) : chan))]);
+    const offCS = off.map((P) => strip(P, keep.length ? chan.subtract(W.CrossSection.union(keep)) : chan));
+    if (off.length) cav = W.CrossSection.union([cav, ...offCS]);
     if (cav.isEmpty()) return { cut: undefined, grips: [] as [number, number][] };
     // (no tube on a tie the base is cut through for the print bed: the cut and its pegs would leave half rings)
     const ok = (cs: CS) => { const b = cs.bounds(), cy = (b.min[1] + b.max[1]) / 2; return !plan.baseCuts.some((yc) => Math.abs(cy - yc) < 6); };
     const bb = cav.bounds(), box = [[bb.min[0], bb.min[1]], [bb.max[0], bb.min[1]], [bb.min[0], bb.max[1]], [bb.max[0], bb.max[1]]].map((q) => worldToPose(GR, q as Pt).map((v) => v / 8));
     const hg = hollowGrid(s, t, cav, (lx, ly) => poseToWorld(GR, [lx, ly]), Math.floor(Math.min(...box.map((q) => q[0]))) - 2, Math.ceil(Math.max(...box.map((q) => q[0]))) + 1,
-      Math.floor(Math.min(...box.map((q) => q[1]))) - 2, Math.ceil(Math.max(...box.map((q) => q[1]))) + 1, p.studGrip, { foot, skip: inConn, ok });
+      Math.floor(Math.min(...box.map((q) => q[1]))) - 2, Math.ceil(Math.max(...box.map((q) => q[1]))) + 1, p.studGrip, { foot, skip: inConn, ok, ...(p.studGrip === 'cells' && offCS.length && { open: W.CrossSection.union(offCS), ...(keep.length && { keep: W.CrossSection.union(off.flatMap((P) => keep.map((k) => strip(P, k)))) }) }) });
     return { cut: T(s.extrude(hg.tubes ? hg.cut.subtract(hg.tubes) : hg.cut, p.studH + 0.21), [0, 0, -0.01]), grips: hg.grips };
   };
 

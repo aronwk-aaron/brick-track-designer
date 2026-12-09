@@ -174,7 +174,7 @@ export interface PieceOptions {
   /** How parts cut for the bed or the baseplates join: 'lego' rail-end tongues with a peg and C-clip (as LEGO track); 'dovetail' rail tongues with dovetails through the bed; 'axle' rail tongues with LEGO cross axles across the cut; 'flataxle' cut straight, rails and all, pinned with LEGO axles; 'butt' straight cuts, held only by the baseplate under them. */
   joint?: 'lego' | 'dovetail' | 'butt' | 'axle' | 'flataxle';
   /** Underside: hollow with anti-stud tubes at the edges and every 4 studs (default), or a tube at every corner between four studs, as a LEGO plate. */
-  grip?: 'edges' | 'all';
+  grip?: 'edges' | 'all' | 'cells';
   /** Switches' points: one part (both blades on one pivot) or two (each blade on its own, as the plate-style). */
   pointsPieces?: 1 | 2;
   /** Moving blades per set: 2, or 1 (a single-point switch: the other side's rail fixed; the plate-style points, not a three-way). */

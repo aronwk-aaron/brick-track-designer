@@ -62,7 +62,8 @@
  ],
  "grip": [
   "edges",
-  "all"
+  "all",
+  "cells"
  ],
  "mechStyle": [
   "plates",

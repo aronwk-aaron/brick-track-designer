@@ -23,6 +23,7 @@ for (const url of q.get('stl').split(',')) {
 }
 const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length();
 const [ax, ay, az] = (q.get('dir') ?? '1,-1,0.8').split(',').map(Number), f = Number(q.get('dist') ?? 1.1);
+if (az < 0) dl.position.set(-1, -2, -3); // (an underside view: the light from below too, so the underside's shapes show)
 const cam = new THREE.PerspectiveCamera(32, W / H, 1, 5000); cam.up.set(0, 0, 1);
 const tgt = q.get('at') ? new THREE.Vector3(...q.get('at').split(',').map(Number)) : c;
 cam.position.copy(tgt).add(new THREE.Vector3(ax, ay, az).normalize().multiplyScalar(Number(q.get('r') ?? size * f))); cam.lookAt(tgt);

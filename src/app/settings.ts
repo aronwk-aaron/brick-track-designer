@@ -91,7 +91,9 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
       { key: 'grip', label: 'Grip on the baseplate', off: (c) => (c.ballast && c.o.bottomStyle === 'float' ? 'Ballast underside is Flat, so nothing grips' : !c.ballast && c.o.undersideGrid === 'track' && c.switches === false ? 'Underside lined up with the track: tubes all along it, as LEGO track (it\'s for switches, and there are none)' : undefined), help: 'Switches always; track and crossings with Underside lined up with: The baseplate grid, or with ballast. With Sleepers with gaps (no ballast), only under the solid bed (switches, crossings): the sleepers\' own underside is LEGO track\'s.',
         choices: [
           { v: 'edges', t: 'Along the edges', tip: 'Tubes grip along the edges and every 4 studs (green circles on the plan); thin posts between. Firm, and comes off again.' },
-          { v: 'all', t: 'Every stud', tip: 'Like a LEGO plate: a tube between every four studs.', con: 'Grips harder: can be difficult to pull off.' }] },
+          { v: 'all', t: 'Every stud', tip: 'Like a LEGO plate: a tube between every four studs.', con: 'Grips harder: can be difficult to pull off.' },
+          { v: 'cells', t: 'Square cells (easier to print)', tip: 'A square cell for each stud, a small nub in each side to grip it; solid between. All the walls join, so the first layer prints as one piece and holds the print bed better than rings of tubes. Anti-stud fit sets how tight the nubs are.',
+            con: 'Uses more plastic and takes longer to print. Cells at the edges are open to the side.' }] },
     ] },
     { title: 'Switches: points', kind: 'train', switches: true, fields: [
       { key: 'mechStyle', label: 'Mechanism', choices: [
@@ -266,7 +268,7 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
     ] },
     { title: 'LEGO fit', fields: [
       { key: 'studFit', label: 'Stud fit, mm', step: 0.01, min: -0.3, max: 0.5, help: 'Added to the 4.8 mm studs. Bigger: bricks grip tighter.' },
-      { key: 'antistudFit', label: 'Anti-stud fit, mm', step: 0.01, min: -0.3, max: 0.5, help: 'Makes the tubes underneath looser. Bigger: grips the baseplate less.' },
+      { key: 'antistudFit', label: 'Anti-stud fit, mm', step: 0.01, min: -0.3, max: 0.5, help: 'Makes the tubes underneath looser (with Square cells, the nubs in them). Bigger: grips the baseplate less.' },
     ] },
     { title: 'Monorail', kind: 'monorail', fields: [
       { key: 'monoEndStuds', label: 'Studs at the ends', choices: [
