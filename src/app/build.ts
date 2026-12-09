@@ -93,6 +93,8 @@ export interface Piece {
   bedTurn?: number;
   /** (monorail points) where its set is (the toe's pose), which hand, and which moving part it is (the base and the deck: none): geom/monoswitch.ts's pointsMove says how each moves */
   monoPoints?: { P: Pose; hand: 1 | -1; part?: 'slide' | 'wheel' | 'link' | 'lever' | 'linkb' | 'tootha' | 'toothb'; /** the branch in the points' own frame (a right-hand set's), which the second link and the branch's tooth follow */ branch?: Route };
+  /** (a monorail beam part) the stretch of its beam it is: the beam (monobuild.ts monoChains' index) and where along it, mm (a loop's: up to twice round) */
+  monoBeam?: { chain: number; a: number; b: number };
   /** (a test-print kit's part) its coupon's name, which its own name starts with (buildKit) */
   kit?: string;
   /** (a bought track piece, track only) where a 2 x 2 of studs goes up into it from below: its sleepers' middles and its two ends (half of it in the next piece's end), each square to the track there */

@@ -72,7 +72,7 @@ describe('settings groups', () => {
     expect(unusedWhy(GROUPS.find((g) => g.id === 'points')!, designFacts(train, undefined))).toBeUndefined();
     expect(unusedWhy(GROUPS.find((g) => g.id === 'track')!, f)).toBeUndefined();
     const marked = view(train, '', false).filter((g) => g.unused).map((g) => g.group.id);
-    expect(marked).toEqual(['points', 'bank', 'buffer', 'mono', 'monosup']);
+    expect(marked).toEqual(['points', 'bank', 'buffer', 'mono', 'monobank', 'monosup']);
     // (a monorail-only design has no use for the train track groups; an empty design marks nothing)
     const mono = { ...base(), routes: [{ ...base().routes[0], system: 'monorail' as const }] } as Design;
     expect(view(mono).filter((g) => g.unused).map((g) => g.group.id)).toContain('ballast');

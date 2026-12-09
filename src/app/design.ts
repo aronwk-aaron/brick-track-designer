@@ -277,6 +277,8 @@ export interface PieceOptions {
   monoSupportAntistud?: boolean; monoSupportBaseStuds?: boolean; monoSupportSolid?: boolean;
   /** A ramp's joint over a support: 'axles' (default), the ends keep their axle holes, the support stands under the beam (a plate or two short of LEGO's); 'noaxles', those two ends without axle holes, the support's pad up in the beam, LEGO's height; 'apart', ramps never cut over a support (the cut moved off it), every support mid-part. */
   monoRampJoint?: 'axles' | 'noaxles' | 'apart';
+  /** Monorail curves banked: the tilt in degrees (0: level), and the least length of each eased ramp from level to it, studs (monobuild.ts monoBankZones). A monorail curve's own `bank` is its own tilt, over this one. */
+  monoBank?: number; monoBankRampStuds?: number;
   /** Banked curves: the shortest ramp from level to the full bank, studs (curves.scad's superelevation_ramp_studs), lengthened to keep the outer rail's climb within 1 in bankClimb; ramps on the straights either side ('straight') or inside the curve ('curve', as curves.scad's pieces). */
   bankRampStuds?: number; bankClimb?: number; bankRampAt?: 'straight' | 'curve';
   /** No two studs on a part closer than a stud's pitch, 8 mm (geom/studpitch.ts): the ones that would be are left out, the ballast's rows spaced along their own line. Off (default): only never touching. */
@@ -400,7 +402,7 @@ export const OPTION_DEFAULTS: PieceOptions = {
   bufferStyle: 'frame', bufferPostPlates: 8, bufferBeamBottom: 2, bufferBeamTop: 12, bufferPinHoles: true,
   trackBallast: 'together', trackFitTol: 0.2, labelText: '', labelSize: true, labelGauge: false, labelParts: true,
   monoEndStuds: 'side', monoAxleHoles: true, monoLegoAntistud: false, monoAxleLengthStuds: 2, monoHoleFit: 0.1, monoLabels: 'name', monoSwitchFit: 0.3,
-  monoSupportStuds: 0, monoSupportBricks: 5, monoSupportPlates: 0, monoSupportBaseXStuds: 4, monoSupportBaseYStuds: 4, monoSupportAntistud: true, monoSupportBaseStuds: true, monoSupportSolid: false, bankRampStuds: 40, bankClimb: 100, bankRampAt: 'straight',
+  monoSupportStuds: 0, monoSupportBricks: 5, monoSupportPlates: 0, monoSupportBaseXStuds: 4, monoSupportBaseYStuds: 4, monoSupportAntistud: true, monoSupportBaseStuds: true, monoSupportSolid: false, monoBank: 0, monoBankRampStuds: 20, bankRampStuds: 40, bankClimb: 100, bankRampAt: 'straight',
 };
 
 /** A route made train track or monorail (its card's System): a monorail has no buffer stops, so its ends are ordinary again. */
@@ -477,6 +479,8 @@ export function toRoutes(d: Design): Route[] {
 
 /** The longest bank (degrees), as curves.scad's superelevation_angle. */
 export const BANK_MAX = 10;
+/** The most a monorail curve tilts (degrees): past 10 a train comes off (settings.ts says so). */
+export const MONO_BANK_MAX = 20;
 /** A level stretch at a route's end before a ramp: the end connector (curves.scad's bank_flat_end), mm. */
 const BANK_FLAT_END = 8;
 /** The ramp's shape: smoothstep (3t^2 - 2t^3), so the outer rail's slope is 0 at both ends of the ramp (no kink) and at most 1.5 x its mean in the middle. */
@@ -499,14 +503,17 @@ export const BANK_EASE_PEAK = 1.5;
  * level stretch for its connector) unless the curve there says it stays
  * banked; two curves banked the same way the same amount run on with no ramp;
  * a reverse curve's bank eases through level across the change. Monorail
- * routes are left alone.
+ * routes' tilt is worked out with their parts (monobuild.ts).
  */
 /** A track's own bank ramp settings (DRoute.own), the ones it has. */
 const bankOwn = (r: DRoute) => (r.own ? Object.fromEntries(BANK_KEYS.filter((k) => r.own![k] !== undefined).map((k) => [k, r.own![k]])) : {});
 export function bankRolls(d: Design, r: DRoute): { rolls: (Roll | undefined)[]; warnings: string[] } {
   const segs = r.segs, n = segs.length, warnings: string[] = [];
   const v = segs.map((sg) => (sg.kind === 'curve' && sg.bank ? Math.sign(sg.angle) * Math.min(Math.max(sg.bank, 0), BANK_MAX) : 0));
-  if (isMono(r) || !v.some((x) => x !== 0)) return { rolls: segs.map(() => undefined), warnings }; // (monorail: never banked)
+  // (monorail: its curves' tilt is the design's (Settings, Monorail), worked out with its parts (monobuild.ts); a curve with
+  // a tilt of its own carries it as a roll, the same all along it, for that to read: 0 is level)
+  if (isMono(r)) return { rolls: segs.map((sg) => (sg.kind === 'curve' && sg.bank !== undefined ? [[0, Math.sign(sg.angle) * Math.min(Math.max(sg.bank, 0), MONO_BANK_MAX)] as [number, number]] : undefined)), warnings };
+  if (!v.some((x) => x !== 0)) return { rolls: segs.map(() => undefined), warnings };
   // (its own ramp settings over the design's: a track's banks are its own, whatever it's one part with)
   const o = { ...OPTION_DEFAULTS, ...d.options, ...bankOwn(r) };
   const L = segs.map((sg) => (sg.kind === 'straight' ? sg.studs * STUD : (Math.abs(sg.angle) * Math.PI * sg.radius * STUD) / 180));
