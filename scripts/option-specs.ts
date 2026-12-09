@@ -91,7 +91,7 @@ export const SPECS: OptionSpec[] = [
   // Underside
   { key: 'bottomStyle', values: ['antistud', 'float'], base: D([st(16)], { ballast: 'ballast' }), cam: under },
   { key: 'undersideGrid', values: ['baseplate', 'track'], base: D([st(12, { heading: 17 })]), cam: { dir: '0.5,-0.6,-1', r: 230, at: (ps) => { const b = box(ps); return [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, 0]; } } },
-  { key: 'grip', values: ['edges', 'all', 'cells'], base: D([st(16)], { undersideGrid: 'baseplate', sleepers: 'bed' }), cam: under },
+  { key: 'grip', values: ['edges', 'all', 'cells'], base: D([st(6)], { undersideGrid: 'baseplate', sleepers: 'bed' }), cam: under },
   // Switches: points
   { key: 'mechStyle', values: ['plates', 'tines'], base: D(sw), cam: toe },
   { key: 'pointBlades', values: ['2', '1'], base: D(sw), cam: toe },
