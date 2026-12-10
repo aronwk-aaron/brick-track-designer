@@ -147,11 +147,11 @@ export const PINNED: Record<string, Record<string, Pin>> = {
     'monorail-support3': { hang: { area: 48, where: '-4.0..4.0 -3.6..3.6 22.0..40.7' }, why: 'unheld by height (mm2 at z): 43 at 40.7, 2 at 22.1, 1 at 22.0' },
   },
   'test-print coupon: fits': {
-    'fit1-stud0.08-tube0.16-track1': { hang: { area: 62, where: '-23.2..22.7 -11.4..11.2 2.0..3.5' }, why: 'unheld by height (mm2 at z): 29 at 2.4, 25 at 3.5, 7 at 2.0' },
-    'fit2-stud0.13-tube0.11-track1': { hang: { area: 62, where: '-23.2..22.7 -11.4..11.2 2.0..3.5' }, why: 'unheld by height (mm2 at z): 29 at 2.4, 25 at 3.5, 7 at 2.0' },
-    'fit3-stud0.18-tube0.06-track1': { hang: { area: 62, where: '-23.2..22.7 -11.4..11.2 2.0..3.5' }, why: 'unheld by height (mm2 at z): 29 at 2.4, 25 at 3.5, 7 at 2.0' },
-    'fit4-stud0.23-tube0.01-track1': { hang: { area: 62, where: '-23.2..22.7 -11.4..11.2 2.0..3.5' }, why: 'unheld by height (mm2 at z): 29 at 2.4, 25 at 3.5, 7 at 2.0' },
-    'fit5-stud0.28-tube-0.04-track1': { hang: { area: 62, where: '-23.2..22.7 -11.4..11.2 2.0..3.5' }, why: 'unheld by height (mm2 at z): 29 at 2.4, 25 at 3.5, 7 at 2.0' },
+    'fit1-stud0.08-tube0.01-track1': { hang: { area: 46.1, where: '-23.2..22.7 -10.8..11.2 2.4..3.5' }, why: 'unheld by height (mm2 at z): 25 at 3.5, 21 at 2.4' },
+    'fit2-stud0.13-tube-0.04-track1': { hang: { area: 46.1, where: '-23.2..22.7 -10.8..11.2 2.4..3.5' }, why: 'unheld by height (mm2 at z): 25 at 3.5, 21 at 2.4' },
+    'fit3-stud0.18-tube-0.09-track1': { hang: { area: 46.1, where: '-23.2..22.7 -10.8..11.2 2.4..3.5' }, why: 'unheld by height (mm2 at z): 25 at 3.5, 21 at 2.4' },
+    'fit4-stud0.23-tube-0.14-track1': { hang: { area: 46.1, where: '-23.2..22.7 -10.8..11.2 2.4..3.5' }, why: 'unheld by height (mm2 at z): 25 at 3.5, 21 at 2.4' },
+    'fit5-stud0.28-tube-0.19-track1': { hang: { area: 46.1, where: '-23.2..22.7 -10.8..11.2 2.4..3.5' }, why: 'unheld by height (mm2 at z): 25 at 3.5, 21 at 2.4' },
   },
   'double slip': {
     // (2026-11-12: the levers in housings at the corners, hollow underneath as the arms: more anti-stud roof at 2.0; no islands now)

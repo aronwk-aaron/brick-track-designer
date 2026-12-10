@@ -64,7 +64,7 @@ const pairs = (ps: Pt[], lim: number, what: string, name: string) => {
 /** A part's studs, tubes and pins (o: the stud's width and fit, the anti-stud fit, it was built with). */
 export function studsOf(w: Wasm, p: Piece, o: { studD: number; studFit: number; antistudFit?: number }) {
   const P = p.positions, mesh = new w.Mesh({ numProp: 3, vertProperties: new Float32Array(P), triVerts: new Uint32Array(P.length / 3).map((_, i) => i) }); mesh.merge();
-  const m = new w.Manifold(mesh), z0 = m.boundingBox().min[2], fit = o.antistudFit ?? -0.09;
+  const m = new w.Manifold(mesh), z0 = m.boundingBox().min[2], fit = o.antistudFit ?? 0.06;
   // (the flat tops: faces looking straight up, a stud's top or more of them at one height)
   const tops = new Map<number, number>();
   for (let j = 0; j < P.length; j += 9) {
@@ -116,7 +116,7 @@ export function studFaults(w: Wasm, pieces: Piece[], optsOf: (p: Piece) => { stu
     if (p.lego || !/track|switch-base|ballast|deck|lid|bracket/.test(p.name)) continue;
     const o = optsOf(p), s = studsOf(w, p, o);
     for (const level of s.studs) out.push(...pairs(level, studApart(o.studD) - SLACK, 'studs', p.name));
-    const tubeD = TUBE_OD - (o.antistudFit ?? -0.09), pinD = STUD - o.studD - (o.antistudFit ?? -0.09);
+    const tubeD = TUBE_OD - (o.antistudFit ?? 0.06), pinD = STUD - o.studD - (o.antistudFit ?? 0.06);
     out.push(...pairs(s.tubes, tubeD + GAP, 'tubes', p.name), ...pairs(s.pins, pinD + GAP, 'pins', p.name));
     // (nor a single row's pin and a tube: a tube in the hollow beside a short piece's row stood 4 mm from a pin, one lump)
     out.push(...across(s.pins, s.tubes, (pinD + tubeD) / 2 + GAP, 'a pin and a tube', p.name));
