@@ -179,7 +179,7 @@ export const SPECS: OptionSpec[] = [
   { key: 'labelParts', values: [true, false], base: D(bend, { ...label, splitTrack: 'bed', printBedX: 200, printBedY: 200, labelText: 'YARD' }), pick: /^track1$/, cam: underClose },
   // LEGO fit (close on a stud and the tubes underneath)
   { key: 'studFit', values: [0.18, 0.5], base: D([st(4)], { ballast: 'ballast', legoTrack: 'print', sleepers: 'bed' }), cam: { dir: '0.3,-1,0.6', r: 45, at: (ps) => { const b = box(ps); return [b[3] - 6, b[1] + 6, b[5] - 1]; } } },
-  { key: 'antistudFit', values: [0.06, 0.4], base: D([st(4)], { ballast: 'ballast', legoTrack: 'print' }), cam: { dir: '0.3,-0.6,-1', r: 70, at: (ps) => mid(ps) } },
+  { key: 'antistudFit', values: [-0.09, 0.4], base: D([st(4)], { ballast: 'ballast', legoTrack: 'print' }), cam: { dir: '0.3,-0.6,-1', r: 70, at: (ps) => mid(ps) } },
   // Monorail
   { key: 'monoEndStuds', values: ['side', 'top', 'none'], base: D([mono(8)]), cam: { dir: '1,-1,0.8', r: 100, at: () => [0, 4, 7] } },
   { key: 'monoAxleHoles', values: [true, false], base: D([mono(8)]), cam: { dir: '0.6,-1,0.4', r: 90, at: () => [0, 0, 7] } },

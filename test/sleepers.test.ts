@@ -119,7 +119,7 @@ describe('rail tongues at cuts', { timeout: 120000 }, () => {
 describe('LEGO fit', { timeout: 120000 }, () => {
   it('a bigger stud fit makes the studs bigger; the default is as before', async () => {
     const w = await kernel(), d = straight(16);
-    const v0 = buildDesign(w, d).info.volume, vDef = buildDesign(w, { ...d, options: { studFit: 0.18, antistudFit: 0.06 } }).info.volume;
+    const v0 = buildDesign(w, d).info.volume, vDef = buildDesign(w, { ...d, options: { studFit: 0.18, antistudFit: -0.09 } }).info.volume;
     expect(vDef).toBeCloseTo(v0, 3);
     expect(buildDesign(w, { ...d, options: { studFit: 0.3 } }).info.volume).toBeGreaterThan(v0 + 1);
     // (a looser anti-stud fit: thinner tubes, less plastic)

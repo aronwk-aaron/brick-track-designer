@@ -9,22 +9,22 @@ import { poseToWorld, worldToPose } from '../route/route';
 import { clipNear, T, type CS, type Man, type Scad } from './scad';
 import { STUD, type Track } from './track';
 
-export const BOTTOM_WALL = 1.39, TUBE_OD = 6.51, TUBE_ID = 4.8, ANTISTUD_FIT = 0.06, POST_D = 3;
+export const BOTTOM_WALL = 1.39, TUBE_OD = 6.51, TUBE_ID = 4.8, ANTISTUD_FIT = -0.09, POST_D = 3;
 /** How the underside grips the baseplate's studs: tubes along the edges and every 4 studs, a tube at every corner, or a square cell for each stud. */
 export type Grip = 'edges' | 'all' | 'cells';
 /**
  * (grip 'cells') Each stud's square cell, CELL across, centred on it; a nub in
  * the middle of each side NUB_W wide, its face NUB_FACE from the stud's
- * centre (with the anti-stud fit as it is by default: more fit, further out,
- * a looser grip); the walls between two cells 8 - CELL thick. A wall left
+ * centre at an anti-stud fit of NUB_FIT (the reference part's; more fit, further
+ * out, a looser grip, by half the fit each side, as the tubes); the walls between two cells 8 - CELL thick. A wall left
  * thinner than CELL_WALL beside a cell is taken out with it, and a stub of
  * wall on its own smaller than CELL_STUB mm2 (thinBeside).
  */
-export const CELL = 5.6, NUB_W = 0.8, NUB_FACE = 2.5, CELL_WALL = 0.8, CELL_STUB = 20;
+export const CELL = 5.6, NUB_W = 0.8, NUB_FACE = 2.5, NUB_FIT = 0.06, CELL_WALL = 0.8, CELL_STUB = 20;
 
 /** (grip 'cells') A stud's cell, in plan: at the origin, square to x and y (cellGrid). */
 export function cellShape(s: Scad, fit: number): CS {
-  const W = s.w, h = CELL / 2, face = NUB_FACE + (fit - ANTISTUD_FIT) / 2, sq = W.CrossSection.square([CELL, CELL], true);
+  const W = s.w, h = CELL / 2, face = NUB_FACE + (fit - NUB_FIT) / 2, sq = W.CrossSection.square([CELL, CELL], true);
   if (face >= h - 0.01) return sq;
   const nub = W.CrossSection.square([h + 0.1 - face, NUB_W]).translate([face, -NUB_W / 2]);
   return sq.subtract(W.CrossSection.union([0, 90, 180, 270].map((a) => nub.rotate(a))));

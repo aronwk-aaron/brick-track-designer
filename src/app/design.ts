@@ -397,7 +397,7 @@ export function readDesign(v: unknown): Design {
 export const OPTION_DEFAULTS: PieceOptions = {
   throwSide: 'auto', threeWayLevers: 2, leverOffset: 8, pointThrow: 3, pointClearance: 0.3, springPreload: 1, springThickness: 0.9, springLength: 40,
   flangeway: 3, flangewayDepth: 3, checkRailLen: 30, checkRailW: 1, checkRailFlare: 1.5, printBedX: 256, printBedY: 256, baseplate: 0, baseplateX: 0, baseplateY: 0, ballast: 'none', bottomStyle: 'antistud', joint: 'lego', pointsModule: 'built-in', endSupports: true, tongueRails: 'all', grip: 'edges', pointsPieces: 1, pointBlades: 2, throwStyle: 'built-in', mechStyle: 'plates', curveStuds: 'follow',
-  throwAction: 'detent', leverHousing: 'arm', slipLevers: 'corner', slipCuts: 'none', bladeStyle: 'sprung', bladeLip: 'pin', sleepers: 'sleepers', undersideGrid: 'baseplate', cutParts: 'yes', splitTrack: 'lengths', pieceLengthStuds: 16, studsAtCuts: 'off', legoTrack: 'lego', axleStuds: 2, sleeperWidthStuds: 2, sleeperGapStuds: 2, studFit: 0.18, antistudFit: 0.06,
+  throwAction: 'detent', leverHousing: 'arm', slipLevers: 'corner', slipCuts: 'none', bladeStyle: 'sprung', bladeLip: 'pin', sleepers: 'sleepers', undersideGrid: 'baseplate', cutParts: 'yes', splitTrack: 'lengths', pieceLengthStuds: 16, studsAtCuts: 'off', legoTrack: 'lego', axleStuds: 2, sleeperWidthStuds: 2, sleeperGapStuds: 2, studFit: 0.18, antistudFit: -0.09,
   bladeDiscD: 14, throwBallast: false, pathSquare: false, jointCuts: false, axleHoles: false, pegOnBallast: false,
   bufferStyle: 'frame', bufferPostPlates: 8, bufferBeamBottom: 2, bufferBeamTop: 12, bufferPinHoles: true,
   trackBallast: 'together', trackFitTol: 0.2, labelText: '', labelSize: true, labelGauge: false, labelParts: true,
@@ -869,7 +869,7 @@ const pointsCoupon = (id: string, x: number): Design['routes'] => [
   { name: `${id} branch`, x, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 17.4576 }] },
 ];
 /** The fit ladder (Test print 1): stud fit and anti-stud fit, loosest to tightest, the default in the middle. */
-export const FIT_LADDER: [stud: number, antistud: number][] = [[0.08, 0.16], [0.13, 0.11], [0.18, 0.06], [0.23, 0.01], [0.28, -0.04]];
+export const FIT_LADDER: [stud: number, antistud: number][] = [[0.08, 0.01], [0.13, -0.04], [0.18, -0.09], [0.23, -0.14], [0.28, -0.19]];
 /**
  * The LEGO tolerance ladders (Test print 10): the stud fit alone, then the anti-stud fit alone, each loosest to tightest
  * with the default in the middle and the other fit left at its default. Seven rungs 0.05 mm apart: a 0.4 mm nozzle on a
@@ -877,7 +877,7 @@ export const FIT_LADDER: [stud: number, antistud: number][] = [[0.08, 0.16], [0.
  * reach the 0.15 mm that printers and plastics differ by (PLA against PETG, a little over- or under-extrusion).
  */
 export const STUD_LADDER = [0.03, 0.08, 0.13, 0.18, 0.23, 0.28, 0.33];
-export const ANTISTUD_LADDER = [0.21, 0.16, 0.11, 0.06, 0.01, -0.04, -0.09];
+export const ANTISTUD_LADDER = [0.06, 0.01, -0.04, -0.09, -0.14, -0.19, -0.24];
 /** A tolerance coupon's place (Test print 10): four across, 7 studs apart, the rows 6 apart; the anti-stud ladder two rows down. */
 const tolAt = (ladder: number, k: number) => ({ x: 7 * (k % 4), y: -6 * (2 * ladder + Math.floor(k / 4)) });
 /** The seat ladder (Test print 6): Track fit in the seat, mm, tightest to loosest, the default (0.2) in the middle. */

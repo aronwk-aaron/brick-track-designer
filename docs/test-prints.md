@@ -17,7 +17,7 @@ fill in the form at the bottom and send it back: each answer changes one setting
 | **7: clearance round the points** (ladder) | 3 points coupons as in 4, Clearance 0.2, 0.3, 0.4 mm | 73 cm³, 90 g | 5 h | Which clearance lets the moving parts move without slop: Clearance |
 | **8: flangeway width** (ladder) | 3 small 90° crossings, Flangeway width 2.5, 3, 3.5 mm | 39 cm³, 48 g | 2½ h | Which width lets your wheels through a crossing: Flangeway width |
 | **9: monorail hole fit** (ladder) | 5 four-stud monorail straights, Hole fit 0, 0.05, 0.1, 0.15, 0.2 mm | 40 cm³, 49 g | 2½ h | Which hole fit takes a LEGO axle and anti-studs right: Hole fit |
-| **10: LEGO tolerance** (two ladders) | 14 narrow-gauge four-stud straights (6 × 4 studs): 7 with Stud fit 0.03 to 0.33 mm, 7 with Anti-stud fit 0.21 to -0.09 mm, the other fit as today | 63 cm³, 78 g (5.6 g each) | 4¼ h | Which stud fit and which anti-stud fit are right with real LEGO, each on its own: Stud fit, Anti-stud fit |
+| **10: LEGO tolerance** (two ladders) | 14 narrow-gauge four-stud straights (6 × 4 studs): 7 with Stud fit 0.03 to 0.33 mm, 7 with Anti-stud fit 0.06 to -0.24 mm, the other fit as today | 63 cm³, 78 g (5.6 g each) | 4¼ h | Which stud fit and which anti-stud fit are right with real LEGO, each on its own: Stud fit, Anti-stud fit |
 
 The first five: 196 cm³ in all, about 245 g of PLA and 13 hours (grams are the parts' solid volume, so an upper figure; hours a guess
 at 15 cm³ an hour). Three plates on a 256 mm bed: **plate 1** = templates 1, 2 and 5; **plate 2** = template 3;
@@ -64,7 +64,7 @@ on purpose: leave them in.
    | Ribs | 1 | 2 | 3 | 4 | 5 |
    |---|---|---|---|---|---|
    | Stud fit, mm | 0.08 | 0.13 | 0.18 | 0.23 | 0.28 |
-   | Anti-stud fit, mm | 0.16 | 0.11 | 0.06 | 0.01 | -0.04 |
+   | Anti-stud fit, mm | 0.01 | -0.04 | -0.09 | -0.14 | -0.19 |
 
    Underside: press each on a baseplate. Top: press a 2 × 4 brick on each one's studs. The two are judged apart.
    (These undersides are single rows: channels with a pin between each two studs. For the tubes, print 10.)
@@ -85,7 +85,7 @@ on purpose: leave them in.
    | Ribs | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
    |---|---|---|---|---|---|---|---|
    | Stud fit, mm (ribs on one side) | 0.03 | 0.08 | 0.13 | 0.18 | 0.23 | 0.28 | 0.33 |
-   | Anti-stud fit, mm (ribs on both sides) | 0.21 | 0.16 | 0.11 | 0.06 | 0.01 | -0.04 | -0.09 |
+   | Anti-stud fit, mm (ribs on both sides) | 0.06 | 0.01 | -0.04 | -0.09 | -0.14 | -0.19 | -0.24 |
 
    The anti-stud ladder: press each on a baseplate, then pull it off. Right is LEGO's own grip: it goes on with a
    thumb and stays on when the plate is turned over and shaken. Try it twice: once square on the plate, so the tube
@@ -171,7 +171,7 @@ Anything else: ________________
 
 | Answer | Setting (Settings panel) | Now |
 |---|---|---|
-| 1, underside | Anti-stud fit, mm | 0.06 |
+| 1, underside | Anti-stud fit, mm | -0.09 |
 | 1, studs | Stud fit, mm | 0.18 |
 | 2 | Parts join with (peg and clip, or dovetails); the peg's and clip's sizes if neither holds | Rail tongues + peg and clip |
 | 3, rubbing or climbing | Flangeway width and depth, mm; Check rail width, mm | 3, 3; 1 |
@@ -185,7 +185,7 @@ Anything else: ________________
 | 8 | Flangeway width, mm (ribs 1 to 3 = 2.5, 3, 3.5) | 3 |
 | 9 | Hole fit, mm (the monorail section) | 0.1 |
 | 10, stud ladder | Stud fit, mm (ribs 1 to 7 = 0.03, 0.08, 0.13, 0.18, 0.23, 0.28, 0.33) | 0.18 |
-| 10, anti-stud ladder | Anti-stud fit, mm (ribs 1 to 7 = 0.21, 0.16, 0.11, 0.06, 0.01, -0.04, -0.09) | 0.06 |
+| 10, anti-stud ladder | Anti-stud fit, mm (ribs 1 to 7 = 0.06, 0.01, -0.04, -0.09, -0.14, -0.19, -0.24) | -0.09 |
 | 6 | Supports under rail ends; the sprung blades' gaps | on |
 
 ## Round two (not in this kit)

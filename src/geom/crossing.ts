@@ -10,7 +10,7 @@ import { handForward, handS, hasRoll, hostedEnds, poseToWorld, railPoint, routeL
 import { solve, type Solution, type SolverOptions, SOLVER_DEFAULTS } from '../route/solver';
 import { clipNear, Scad, T, R, type CS, type Man, type Vec2 } from './scad';
 import { type Bank, bankPoint, sweepRoute, trackBank } from './sweep';
-import { connectorKeep, connectorUnderside, type Grip, hollowGrid, rowUnderside, sleeperUnderside } from './underside';
+import { ANTISTUD_FIT, connectorKeep, connectorUnderside, type Grip, hollowGrid, rowUnderside, sleeperUnderside } from './underside';
 import { type ExtraBuilt, extraRails } from './extrarails';
 import { laySleepers, localSleepers, shapedSleeper } from './handsleepers';
 import { DEFAULTS, PLATE_H, RAIL_PROFILE, scadParity, STUD, Track, type TrackOptions } from './track';
@@ -1077,7 +1077,7 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
   // the roof up without touching the studs, so it is easy to pull off ('all':
   // a tube at every corner). No socket for a stud of its own anywhere: every
   // stud under the piece is in a hollow (underside.ts).
-  const WALL = 1.39, TUBE_OD = 6.51 - (o.antistudFit ?? 0.06), TUBE_ID = 4.8;
+  const WALL = 1.39, TUBE_OD = 6.51 - (o.antistudFit ?? ANTISTUD_FIT), TUBE_ID = 4.8;
   const hwOf = (i: number) => lenOf[i] / 2 - WALL;
   // each route's bed, less the rim, cut square to each end's frame (on a
   // curve a cut across the bed at one arc length isn't square to the end)

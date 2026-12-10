@@ -95,7 +95,7 @@ LEGO studs and tubes need a fit tuned to your printer. Two numbers do it (Settin
 | Setting | Today | Bigger means |
 |---|---|---|
 | Stud fit, mm | 0.18 | Studs bigger: bricks grip tighter. |
-| Anti-stud fit, mm | 0.06 | Tubes underneath looser: grips the baseplate less. |
+| Anti-stud fit, mm | -0.09 | Tubes underneath looser: grips the baseplate less. |
 
 The **test prints** (Templates › Test prints) are five small coupons that find them, and check the joints, a
 switch and the seat for bought track. [docs/test-prints.md](test-prints.md) says what to print, in what order, how
@@ -311,7 +311,7 @@ parts.
 
 | What you see | Try (Settings) |
 |---|---|
-| Track is too hard to press onto the baseplate | Anti-stud fit, mm: **bigger** (0.06 today; the test print's ribs 1 to 5 run 0.16 to -0.04) |
+| Track is too hard to press onto the baseplate | Anti-stud fit, mm: **bigger** (-0.09 today; the test print's ribs 1 to 5 run 0.01 to -0.19) |
 | Track is loose on the baseplate | Anti-stud fit, mm: smaller |
 | A brick is too tight on the track's studs | Stud fit, mm: smaller (0.18 today) |
 | A brick is loose on the studs | Stud fit, mm: bigger |
