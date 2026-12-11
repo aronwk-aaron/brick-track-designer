@@ -56,7 +56,7 @@ describe('ties past the frog', { timeout: 900000 }, () => {
     for (const s of route.routeTieList[1]) expect(s).toBeGreaterThan(route.frogs[0].sj);
   });
   it('built: the branch\'s ties past the frog are square to the branch, no long tie under it there; one solid; the default as it was', async () => {
-    const saved = { ...OPTION_DEFAULTS }; Object.assign(OPTION_DEFAULTS, APP);
+    const saved = { ...OPTION_DEFAULTS }; Object.assign(OPTION_DEFAULTS, APP, { antistudFit: 0.06 }); // (the fit it was measured at)
     try {
       const w = await kernel();
       clearBuildCache();
