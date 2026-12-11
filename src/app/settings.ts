@@ -1,6 +1,6 @@
 // The settings: every one's label, help, choices (each with what it does and its drawback), range and default, and when
 // it can't be changed now (another setting rules it out) and why. The settings panel draws them; a test checks each one.
-import { type Design, isMono, MONO_BANK_MAX, OPTION_DEFAULTS, type PieceOptions } from './design';
+import { COUPON_COUNT, COUPON_STEP, type Design, hasCoupons, isMono, MONO_BANK_MAX, OPTION_DEFAULTS, type PieceOptions, setCoupons } from './design';
 
 /** What the options panel needs to know to show only what applies. */
 export interface OptCtx { o: PieceOptions; ballast: boolean; fdb: boolean; switches: boolean | undefined }
@@ -32,6 +32,12 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
     def: (OPTION_DEFAULTS[key] as number) / 8,
     get: () => Math.round((((d().options?.[key] as number | undefined) ?? (OPTION_DEFAULTS[key] as number)) / 8) * 100) / 100,
     set: (v) => { d().options = { ...d().options, [key]: Number(v) * 8 }; },
+  });
+  /** A fit coupons' setting (Test print 11): kept in the options, the coupons set out again from them when it changes; locked in a design with no coupons. */
+  const coupon = (key: 'couponStudFit' | 'couponAntistudFit' | 'couponStep' | 'couponCount', def: () => number): Pick<OptField, 'get' | 'set' | 'def' | 'off' | 'rerender'> => ({
+    def: def(), rerender: true, get: () => d().options?.[key] ?? def(),
+    set: (v) => { d().options = { ...d().options, [key]: Number(v) }; if (hasCoupons(d())) setCoupons(d()); },
+    off: () => (hasCoupons(d()) ? undefined : 'only for fit coupons: Templates › Test prints › Test print 11'),
   });
   /** (settings for the blades-on-top mechanism only) */
   const onlyPlates = (c: OptCtx) => (c.fdb ? undefined : 'only with Mechanism: Blades on top, on pins');
@@ -269,6 +275,17 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
     { title: 'LEGO fit', fields: [
       { key: 'studFit', label: 'Stud fit, mm', step: 0.01, min: -0.3, max: 0.5, help: 'Added to the 4.8 mm studs. Bigger: bricks grip tighter.' },
       { key: 'antistudFit', label: 'Anti-stud fit, mm', step: 0.01, min: -0.3, max: 0.5, help: 'Makes the tubes underneath looser (with Square cells, the nubs in them). Bigger: grips the baseplate less.' },
+      // (the fit coupons, Test print 11: each sets the coupons out again, design.ts setCoupons)
+      { key: 'couponStudFit', label: 'Middle coupon\'s stud fit, mm', step: 0.01, min: -0.3, max: 0.5, ...coupon('couponStudFit', () => OPTION_DEFAULTS.studFit),
+        help: 'The stud fit of the middle coupon. The coupons before it are looser, a step each; the ones after it tighter. As it comes: Stud fit\'s default.' },
+      { key: 'couponAntistudFit', label: 'Middle coupon\'s anti-stud fit, mm', step: 0.01, min: -0.3, max: 0.5, ...coupon('couponAntistudFit', () => OPTION_DEFAULTS.antistudFit),
+        help: 'The anti-stud fit of the middle coupon. The coupons before it are looser (a bigger fit), a step each; the ones after it tighter. As it comes: Anti-stud fit\'s default.' },
+      { key: 'couponStep', label: 'Step between coupons, mm', step: 0.01, min: 0.01, max: 0.1, ...coupon('couponStep', () => COUPON_STEP),
+        help: 'How much both fits change from one coupon to the next. 0.05 is about what a 0.4 mm nozzle can repeat.' },
+      { key: 'couponCount', label: 'Coupons', numeric: true, ...coupon('couponCount', () => COUPON_COUNT), choices: [
+        { v: '5', t: '5', tip: 'Two each side of the middle: 0.1 mm either way at the default step.', con: 'A narrower range: the right fit may be past its ends.' },
+        { v: '7', t: '7', tip: 'Three each side of the middle: 0.15 mm either way at the default step. Fits a 256 mm bed in one row.' },
+        { v: '9', t: '9', tip: 'Four each side of the middle: 0.2 mm either way at the default step.', con: 'More to print; two rows on a 256 mm bed.' }] },
     ] },
     { title: 'Monorail', kind: 'monorail', fields: [
       { key: 'monoEndStuds', label: 'Studs at the ends', choices: [
