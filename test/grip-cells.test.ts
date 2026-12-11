@@ -17,7 +17,7 @@ const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
 async function piece(name: string, more: Record<string, unknown> = {}) {
   const w = await kernel(), s = new Scad(w), routes = toRoutes(TEMPLATES[name]);
   return buildScope(() => {
-    const m = crossingPiece(s, routes, { ...CROSSING_DEFAULTS, grip: 'cells', ...more });
+    const m = crossingPiece(s, routes, { ...CROSSING_DEFAULTS, grip: 'cells', antistudFit: 0.06, ...more }); // (at a fit with no tube pressing a stud: tighter, the tubes' grip is meant to)
     const b = m.boundingBox(), z0 = b.min[2], p0 = routePose(routes[0], 0), h = (p0[2] * Math.PI) / 180, studs = [];
     for (let i = -80; i <= 80; i++) for (let j = -80; j <= 80; j++) {
       const lx = 4 + 8 * i, ly = 4 + 8 * j, x = p0[0] + lx * Math.cos(h) - ly * Math.sin(h), y = p0[1] + lx * Math.sin(h) + ly * Math.cos(h);
@@ -45,7 +45,7 @@ describe("underside grip 'cells'", { timeout: 300000 }, () => {
       expect(r.first).toBeGreaterThan(0.9);
     });
 
-  it('the nubs reach to 2.5 mm from the stud by default, further out with more anti-stud fit', async () => {
+  it('the nubs reach to 2.5 mm from the stud at the reference fit (0.06), further out with more anti-stud fit', async () => {
     const s = new Scad(await kernel());
     // (along x through the middle of a side: the nub's face where the cell's hollow starts)
     const reach = (fit: number) => { const b = cellShape(s, fit).intersect(s.w.CrossSection.square([10, 0.2], true)).bounds(); return b.max[0]; };

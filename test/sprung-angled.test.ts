@@ -21,7 +21,7 @@ describe('sprung blades at an angle to the stud grid', { timeout: 300000 }, () =
     it(`${name}: sprung still, on thinner plates, the slider over the studs`, async () => {
     const w = await kernel(), d = { ...TEMPLATES[tpl], routes: turned(tpl, h) } as Design;
     clearBuildCache();
-    const b = buildDesign(w, { ...d, options: { ...APP, ...d.options, legoTrack: 'print', ballast: 'none', bladeStyle: 'sprung', undersideGrid: 'baseplate', throwStyle: 'built-in', printBedX: 500, printBedY: 500 } } as Design);
+    const b = buildDesign(w, { ...d, options: { ...APP, ...d.options, antistudFit: 0.06, legoTrack: 'print', ballast: 'none', bladeStyle: 'sprung', undersideGrid: 'baseplate', throwStyle: 'built-in', printBedX: 500, printBedY: 500 } } as Design);
     const man = (P: Float32Array) => { const mesh = new w.Mesh({ numProp: 3, vertProperties: new Float32Array(P), triVerts: new Uint32Array(P.length / 3).map((_, i) => i) }); mesh.merge(); return new w.Manifold(mesh); };
     const blades = b.pieces.filter((p) => /points\d*-[ab]$/.test(p.name)), thr = b.pieces.filter((p) => /throw$/.test(p.name));
     const track = w.Manifold.union(b.pieces.filter((p) => !/points|throw|lever|bracket/.test(p.name)).map((p) => man(p.positions)));
