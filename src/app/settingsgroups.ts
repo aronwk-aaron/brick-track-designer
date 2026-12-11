@@ -1,24 +1,25 @@
 // The settings panel's groups: which settings belong together (by what they are about), in a fixed order, what shows
 // in each (a feature that's off is its switch alone), which groups the design doesn't use, and what's away from its
 // default. Pure: the panel (main.ts) only draws what this says. The settings themselves are in settings.ts.
-import { type Design, isMono, OPTION_DEFAULTS, type PieceOptions } from './design';
+import { type Design, hasCoupons, isMono, OPTION_DEFAULTS, type PieceOptions, setCoupons } from './design';
 import type { OptCtx, OptField, OptSection } from './settings';
 
 /** What the design has, for marking the groups it doesn't use. */
-export interface Facts { tracks: boolean; train: boolean; mono: boolean; switches: boolean | undefined; banked: boolean; buffers: boolean }
+export interface Facts { tracks: boolean; train: boolean; mono: boolean; switches: boolean | undefined; banked: boolean; buffers: boolean; /** fit coupons (Test print 11) */ coupons?: boolean }
 export function designFacts(d: Design, switches: boolean | undefined): Facts {
   const routes = d.routes.filter((r) => r.segs.length);
   return {
     tracks: routes.length > 0, train: routes.some((r) => !isMono(r)), mono: routes.some(isMono), switches,
     banked: d.routes.some((r) => !isMono(r) && r.segs.some((sg) => sg.kind === 'curve' && (sg.bank ?? 0) > 0)),
     buffers: d.routes.some((r) => r.startEnd === 'buffer' || r.endEnd === 'buffer'),
+    coupons: hasCoupons(d),
   };
 }
 
 export interface Group {
   id: string; title: string;
   /** the design must have this for the group to apply: set before drawing, it's still a design default */
-  needs?: 'train' | 'mono' | 'switches' | 'banked' | 'buffers';
+  needs?: 'train' | 'mono' | 'switches' | 'banked' | 'buffers' | 'coupons';
   /** the settings in it, in order; a heading over the one it names */
   keys: string[]; subs?: Record<string, string>;
 }
@@ -42,16 +43,18 @@ export const GROUPS: Group[] = [
   { id: 'mono', title: 'Monorail', needs: 'mono', subs: { monoSwitchFit: 'Points' }, keys: ['monoEndStuds', 'monoAxleHoles', 'monoAxleLengthStuds', 'monoHoleFit', 'monoLegoAntistud', 'monoLabels', 'monoSwitchFit'] },
   { id: 'monobank', title: 'Monorail banked curves', needs: 'mono', keys: ['monoBank', 'monoBankRampStuds'] },
   { id: 'monosup', title: 'Monorail supports', needs: 'mono', keys: ['monoSupportStuds', 'monoSupportBricks', 'monoSupportPlates', 'monoSupportBaseXStuds', 'monoSupportBaseYStuds', 'monoSupportAntistud', 'monoSupportBaseStuds', 'monoSupportSolid', 'monoRampJoint'] },
+  // (the fit coupons of Test print 11: their ladder)
+  { id: 'coupons', title: 'Fit coupons', needs: 'coupons', keys: ['couponStudFit', 'couponAntistudFit', 'couponStep', 'couponCount'] },
 ];
 
 const UNUSED: Record<NonNullable<Group['needs']>, string> = {
   train: 'no train track in this design', mono: 'no monorail in this design', switches: 'no switches in this design yet',
-  banked: 'no curve is banked in this design', buffers: 'no route ends in a buffer stop',
+  banked: 'no curve is banked in this design', buffers: 'no route ends in a buffer stop', coupons: 'no fit coupons in this design (Templates › Test prints › Test print 11)',
 };
 /** Why the group doesn't apply to this design (undefined: it does, or the design is empty). */
 export function unusedWhy(g: Group, f: Facts): string | undefined {
   if (!g.needs || !f.tracks) return undefined;
-  const has = g.needs === 'switches' ? f.switches !== false : g.needs === 'train' ? f.train : g.needs === 'mono' ? f.mono : g.needs === 'banked' ? f.banked : f.buffers;
+  const has = g.needs === 'switches' ? f.switches !== false : g.needs === 'train' ? f.train : g.needs === 'mono' ? f.mono : g.needs === 'banked' ? f.banked : g.needs === 'coupons' ? !!f.coupons : f.buffers;
   return has ? undefined : UNUSED[g.needs];
 }
 
@@ -121,6 +124,8 @@ export function resetFields(d: Design, fields: OptField[]) {
   const o = { ...d.options } as Record<string, unknown>;
   for (const f of fields) { if (f.key === 'gaugeStuds') f.set?.(f.def ?? 4); else delete o[f.key]; }
   d.options = o as Design['options'];
+  // (the fit coupons are set out from their settings: again, from the defaults)
+  if (hasCoupons(d) && fields.some((f) => f.key.startsWith('coupon'))) setCoupons(d);
 }
 /** The settings of a group, in its order. */
 export const groupFields = (form: OptSection[], g: Group): OptField[] => g.keys.flatMap((k) => form.flatMap((s) => s.fields).filter((f) => f.key === k));

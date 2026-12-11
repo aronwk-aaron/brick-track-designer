@@ -328,6 +328,23 @@
   "-0.09",
   "0.4"
  ],
+ "couponStudFit": [
+  "0.18",
+  "0.3"
+ ],
+ "couponAntistudFit": [
+  "-0.09",
+  "0.1"
+ ],
+ "couponStep": [
+  "0.05",
+  "0.1"
+ ],
+ "couponCount": [
+  "7",
+  "5",
+  "9"
+ ],
  "monoEndStuds": [
   "side",
   "top",
