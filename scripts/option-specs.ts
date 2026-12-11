@@ -180,11 +180,11 @@ export const SPECS: OptionSpec[] = [
   // LEGO fit (close on a stud and the tubes underneath)
   { key: 'studFit', values: [0.18, 0.5], base: D([st(4)], { ballast: 'ballast', legoTrack: 'print', sleepers: 'bed' }), cam: { dir: '0.3,-1,0.6', r: 45, at: (ps) => { const b = box(ps); return [b[3] - 6, b[1] + 6, b[5] - 1]; } } },
   { key: 'antistudFit', values: [-0.09, 0.4], base: D([st(4)], { ballast: 'ballast', legoTrack: 'print' }), cam: { dir: '0.3,-0.6,-1', r: 70, at: (ps) => mid(ps) } },
-  // Fit coupons (Test print 11: the row from above; underneath for the anti-stud fit)
-  { key: 'couponStudFit', values: [0.18, 0.3], base: TEMPLATES['Test print 11: fit coupons'], cam: above },
-  { key: 'couponAntistudFit', values: [-0.09, 0.1], base: TEMPLATES['Test print 11: fit coupons'], cam: under },
-  { key: 'couponStep', values: [0.05, 0.1], base: TEMPLATES['Test print 11: fit coupons'], cam: above },
-  { key: 'couponCount', values: [7, 5, 9], base: TEMPLATES['Test print 11: fit coupons'], cam: above },
+  // Fit coupons (the Simple fit test: the row from above; underneath for the anti-stud fit)
+  { key: 'couponStudFit', values: [0.18, 0.3], base: TEMPLATES['Simple fit test'], cam: above },
+  { key: 'couponAntistudFit', values: [-0.09, 0.1], base: TEMPLATES['Simple fit test'], cam: under },
+  { key: 'couponStep', values: [0.05, 0.1], base: TEMPLATES['Simple fit test'], cam: above },
+  { key: 'couponCount', values: [7, 5, 9], base: TEMPLATES['Simple fit test'], cam: above },
   // Monorail
   { key: 'monoEndStuds', values: ['side', 'top', 'none'], base: D([mono(8)]), cam: { dir: '1,-1,0.8', r: 100, at: () => [0, 4, 7] } },
   { key: 'monoAxleHoles', values: [true, false], base: D([mono(8)]), cam: { dir: '0.6,-1,0.4', r: 90, at: () => [0, 0, 7] } },
