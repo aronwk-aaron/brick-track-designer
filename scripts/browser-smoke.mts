@@ -130,7 +130,7 @@ try {
   check(await ballast() === ballast0, 'Ctrl+Z works with the focus in the setting just changed');
   // the settings in groups: each header says what's changed and has its own reset; a group the design can't use says so
   await page.fill('#settings-search', '');
-  check(await page.locator('#options summary').count() === 15, `the settings are in 15 groups (${await page.locator('#options summary').count()})`);
+  check(await page.locator('#options summary').count() === 16, `the settings are in 16 groups (${await page.locator('#options summary').count()})`);
   check(await page.locator('#options summary', { hasText: 'Monorail' }).first().innerText().then((t) => /not used in this design/.test(t)), 'a design with no monorail marks Monorail "not used in this design"');
   await page.locator('#options summary', { hasText: 'Sleepers and ballast' }).click(); await page.locator('#options label.field', { has: page.locator('span', { hasText: /^Ballast layers\s*i?$/ }) }).locator('select').selectOption('buddy'); await page.waitForTimeout(200);
   check(await page.locator('#options summary', { hasText: 'Sleepers and ballast' }).locator('.chg').innerText().then((t) => /1 changed/.test(t)), 'a changed setting is counted in its group header');
