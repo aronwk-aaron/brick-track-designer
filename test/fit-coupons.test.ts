@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { kernel } from '../src/geom/kernel';
 import { buildDesign, clearBuildCache } from '../src/app/build';
-import { COUPON_COUNTS, couponLadder, type Design, hasCoupons, OPTION_DEFAULTS, type PieceOptions, readDesign, setCoupons, TEMPLATES } from '../src/app/design';
+import { COUPON_COUNTS, COUPON_LONG, couponLadder, couponText, type Design, hasCoupons, OPTION_DEFAULTS, type PieceOptions, readDesign, setCoupons, TEMPLATES } from '../src/app/design';
 import { stlReadme } from '../src/app/exports';
 import { optionForm } from '../src/app/settings';
 import { designFacts, groupView } from '../src/app/settingsgroups';
@@ -51,7 +51,8 @@ describe('fit coupons (the Simple fit test)', { timeout: 300000 }, () => {
       // (a count that isn't offered: seven; a step out of range: held to 0.01 to 0.1)
       expect(couponLadder({ couponCount: 6 }).length).toBe(7);
       expect(couponLadder({ couponStep: 5 })[4][0] - couponLadder({ couponStep: 5 })[3][0]).toBeCloseTo(0.1, 9);
-      expect(setCoupons(structuredClone(TEMPLATES['Simple fit test'])).kit!.map((k) => k.mark)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+      expect(COUPON_LONG).toBe(COUPON_L + COUPON_TAB);
+      expect(couponText(0.18)).toBe('.18'); expect(couponText(-0.09)).toBe('-.09'); expect(couponText(0)).toBe('0');
     } finally { Object.assign(OPTION_DEFAULTS, saved); }
   });
 
@@ -106,14 +107,14 @@ describe('fit coupons (the Simple fit test)', { timeout: 300000 }, () => {
           const m = solid(w, p.positions)!;
           expect(m, `${p.name} is a closed solid`).toBeTruthy();
           expect(m.decompose().length, `${p.name}: one body`).toBe(1);
-          // (3 x 4 studs with its tab, a plate and its studs high, the text on the tab lower than the studs; about 2 g)
+          // (3 x 5 studs with its 2-stud tab, a plate and its studs high, the text on the tab lower than the studs; under 3 g)
           const bb = m.boundingBox(), size = [0, 1, 2].map((c) => bb.max[c] - bb.min[c]);
           expect(size[0]).toBeCloseTo(Wd, 3); expect(size[1]).toBeCloseTo(L, 3); expect(size[2]).toBeCloseTo(5, 3);
-          expect(m.volume() * 1.24 / 1000, `${p.name}: grams`).toBeLessThan(2.4);
+          expect(m.volume() * 1.24 / 1000, `${p.name}: grams`).toBeLessThan(3);
           if (i === 3) process.stdout.write(`FIT-COUPONS\t${p.name}\t${m.volume().toFixed(0)} mm3\t${(m.volume() * 1.24 / 1000).toFixed(2)} g\t${size.map((v) => v.toFixed(1)).join(' x ')} mm\n`);
-          // (the number: on the tab above the plate's top, 0.6 mm of it, big (a 5.2 mm digit, fattened), and nothing there on the next coupon's)
+          // (the values: on the tab above the plate's top, 0.6 mm of it, big (two lines, fattened), and nothing there on the next coupon's)
           const studsA = 9 * 12 * Math.sin(Math.PI / 12) * ((4.8 + fits.studFit) / 2) ** 2;
-          expect(m.slice(3.2 + COUPON_TEXT_H / 2).area() - studsA, `${p.name}: text`).toBeGreaterThan(8);
+          expect(m.slice(3.2 + COUPON_TEXT_H / 2).area() - studsA, `${p.name}: text`).toBeGreaterThan(40);
           expect(m.slice(3.2 + COUPON_TEXT_H + 0.05).area()).toBeCloseTo(studsA, 1);
           // (the walls: the outer one as thick as the track's; the tab's hollow between its own two)
           const low = m.slice(1), x0 = bb.min[0], y0 = bb.min[1];
@@ -170,10 +171,10 @@ describe('fit coupons (the Simple fit test)', { timeout: 300000 }, () => {
         arena(w, () => {
           const m = solid(w, p.positions)!, bb = m.boundingBox();
           expect(m.decompose().length).toBe(1);
-          // (nine cells and the tab's hollow: holes in the slice half way up the hollow; each cell's nubs nearer at a tighter fit)
+          // (nine cells and the tab's two hollows: holes in the slice half way up the hollow; each cell's nubs nearer at a tighter fit)
           const low = m.slice(1);
-          expect(low.toPolygons().length).toBe(1 + COUPON_W * COUPON_L + 1);
-          const hole = (COUPON_W * 8 * (COUPON_L + COUPON_TAB) * 8 - low.area() - (COUPON_W * 8 - 2 * BOTTOM_WALL) * (COUPON_TAB * 8 - 2 * COUPON_TAB_WALL)) / (COUPON_W * COUPON_L);
+          expect(low.toPolygons().length).toBe(1 + COUPON_W * COUPON_L + COUPON_TAB);
+          const hole = (COUPON_W * 8 * (COUPON_L + COUPON_TAB) * 8 - low.area() - (COUPON_W * 8 - 2 * BOTTOM_WALL) * COUPON_TAB * (8 - 2 * COUPON_TAB_WALL)) / (COUPON_W * COUPON_L);
           expect(hole).toBeLessThan(CELL * CELL);
           expect(bb.max[2] - bb.min[2]).toBeCloseTo(5, 3);
           return [hole];

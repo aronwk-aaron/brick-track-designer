@@ -18,7 +18,7 @@ fill in the form at the bottom and send it back: each answer changes one setting
 | **8: flangeway width** (ladder) | 3 small 90° crossings, Flangeway width 2.5, 3, 3.5 mm | 39 cm³, 48 g | 2½ h | Which width lets your wheels through a crossing: Flangeway width |
 | **9: monorail hole fit** (ladder) | 5 four-stud monorail straights, Hole fit 0, 0.05, 0.1, 0.15, 0.2 mm | 40 cm³, 49 g | 2½ h | Which hole fit takes a LEGO axle and anti-studs right: Hole fit |
 | **10: LEGO tolerance** (two ladders) | 14 narrow-gauge four-stud straights (6 × 4 studs): 7 with Stud fit 0.03 to 0.33 mm, 7 with Anti-stud fit 0.06 to -0.24 mm, the other fit as today | 63 cm³, 78 g (5.6 g each) | 4¼ h | Which stud fit and which anti-stud fit are right with real LEGO, each on its own: Stud fit, Anti-stud fit |
-| **Simple fit test** (ladder; the quick fit test) | 7 small plates, 3 × 4 studs each (3 × 3 of studs and a tab with its number on it): Stud fit 0.03 to 0.33 mm on top, Anti-stud fit 0.06 to -0.24 mm underneath; no rails, no sleepers | 13 cm³, 16 g (2.3 g each) | 1 h | Which stud fit and which anti-stud fit are right with real LEGO: Stud fit, Anti-stud fit |
+| **Simple fit test** (ladder; the quick fit test) | 7 small plates, 3 × 5 studs each (3 × 3 of studs and a 2-stud tab with its two values on it, big enough to print cleanly): Stud fit 0.03 to 0.33 mm on top, Anti-stud fit 0.06 to -0.24 mm underneath; no rails, no sleepers | 16 cm³, 20 g (2.8 g each) | 1 h | Which stud fit and which anti-stud fit are right with real LEGO: Stud fit, Anti-stud fit |
 
 The first five: 196 cm³ in all, about 245 g of PLA and 13 hours (grams are the parts' solid volume, so an upper figure; hours a guess
 at 15 cm³ an hour). Three plates on a 256 mm bed: **plate 1** = templates 1, 2 and 5; **plate 2** = template 3;
@@ -47,7 +47,7 @@ or under-extrusion). If the first or last rung is still the best, the right valu
 
 **Reading a ladder.** In 1, 6, 7, 8 and 10 each part has ribs (small upright ribs on the side of a sleeper's end, or of the ballast's): the rung's number, 1 to 3, 5 or 7, the first rung one rib. In 10, ribs on one side only are the stud ladder, ribs on both sides the anti-stud ladder. The middle rung is today's setting. The part's file name says the value too (`seat2-fit0.2-…`) and the zip's README.txt lists each. Template 9 has no ribs (a monorail beam has no room): its value is engraved underneath, `H0.1`. Try every rung, and report the rung that is right. If it is the first or the last, the right value may be past it: say so.
 
-**Reading the coupons** (11). No ribs: each coupon's tab (the end without studs, to hold it by) has its number on it, 1 to 5, 7 or 9, one big raised digit that prints cleanly. The template's notes, the file names and README.txt say each number's values (with the defaults, 4 is Stud fit 0.18 mm and Anti-stud fit -0.09 mm). The coupons lie in a row, loosest (smallest studs, smallest tubes and pins) to tightest; the middle one is the middle values. Top and underside are judged apart: the best stud fit and the best anti-stud fit may be on different coupons. The file names say the values too (`fit4-stud0.18-anti-0.09-coupon`), and README.txt lists them.
+**Reading the coupons** (11). No ribs: each coupon's tab (the end without studs, to hold it by) has its two values on it in big raised text, a line a stud, without the nought before the point: `S.18` is Stud fit 0.18 mm, `A-.09` is Anti-stud fit -0.09 mm. The coupons lie in a row, loosest (smallest studs, smallest tubes and pins) to tightest; the middle one is the middle values. Top and underside are judged apart: the best stud fit and the best anti-stud fit may be on different coupons. The file names say the values too (`fit4-stud0.18-anti-0.09-coupon`), and README.txt lists them.
 
 For each: pick the template, wait for it to build, press STL. The zip's files are named for the coupon and its values,
 and its README.txt lists them.
@@ -110,7 +110,7 @@ on purpose: leave them in.
     own grip: on with a thumb, stays on when the plate is turned over and shaken. Try it square on the plate (the
     tubes and the pins all hold), then with only its single row on the plate's edge (the pins alone), then with only
     its two-wide side on (the tubes alone). Top: press a 2 × 3 plate or brick on its studs, then pull it off; right is
-    the same. Note the number on the tab of the best one for each.
+    the same. Note the values on the tab of the best one for each.
 
 Then, for 3 and 4: roll a wheelset (and a bogie, and your longest-wheelbase loco) by hand through every route, both
 ways, points set each way. For trailing: set the points against the wheels and push through from the heel end.
@@ -183,11 +183,11 @@ Printer: ________  Material: ________  Layer: ____ mm
                                       [ ]1 [ ]2 [ ]3 [ ]4 [ ]5 [ ]6 [ ]7   [ ] none (all too loose / all too tight)
    Measured stud diameter on stud coupon 4: ____ mm (drawn 4.98)
 
-11. SIMPLE FIT TEST (the fit coupons; the number on the tab; middle coupon = stud 0.18, anti-stud -0.09 unless changed)
+11. SIMPLE FIT TEST (the fit coupons; the values on the tab; middle coupon = S.18, A-.09 unless changed)
    Middle values printed: S____ A____   Step: ____ mm
-   A plate on its studs, right grip is coupon number:           ____   [ ] none (all too loose / all too tight)
-   On a baseplate, all of it, right grip is coupon number:      ____   [ ] none (all too loose / all too tight)
-   On a baseplate, the single row only (pins), right grip is number:  ____   [ ] none (all too loose / all too tight)
+   A plate on its studs, right grip is the coupon marked:        S____   [ ] none (all too loose / all too tight)
+   On a baseplate, all of it, right grip is the coupon marked:   A____   [ ] none (all too loose / all too tight)
+   On a baseplate, the single row only (pins), right grip:       A____   [ ] none (all too loose / all too tight)
    On a baseplate, the two-wide side only (tubes), right grip:   A____   [ ] none (all too loose / all too tight)
 
 Anything else: ________________

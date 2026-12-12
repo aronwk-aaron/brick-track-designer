@@ -894,6 +894,10 @@ export const FLANGEWAY_LADDER = [2.5, 3, 3.5];
 export const HOLE_LADDER = [0, 0.05, 0.1, 0.15, 0.2];
 /** The fit coupons (the Simple fit test): the step between two coupons' fits (mm), how many coupons, and the numbers it may be. */
 export const COUPON_STEP = 0.05, COUPON_COUNT = 7, COUPON_COUNTS = [5, 7, 9];
+/** A coupon's length, studs: its studs and its tab (geom/coupon.ts COUPON_L + COUPON_TAB; not imported here, the app's design code staying clear of the geometry). */
+export const COUPON_LONG = 5;
+/** A fit as a coupon's tab says it: no nought before the point (0.18: ".18", -0.09: "-.09"). */
+export const couponText = (v: number) => String(v).replace(/^(-?)0\./, '$1.');
 /**
  * The fit coupons' ladder for these settings: each coupon's stud fit and anti-stud fit, loosest to tightest (studs
  * bigger, tubes and pins bigger), the middle coupon at the middle values, the others a step apart.
@@ -907,7 +911,7 @@ export function couponLadder(o: Partial<PieceOptions> = {}): [stud: number, anti
 export const hasCoupons = (d: Design) => !!d.kit?.some((k) => k.coupon);
 /**
  * The design's fit coupons set out again from its settings (couponLadder), in place: a route each (a coupon's length,
- * where it lies) and its kit part (its two fits, its name, its number for the tab). In rows from where the first one was
+ * where it lies) and its kit part (its two fits, its name, what its tab says). In rows from where the first one was
  * (at: where, with none yet), 4 studs apart, as many in a row as the print bed is wide; other routes and kit parts are
  * left alone.
  */
@@ -915,9 +919,9 @@ export function setCoupons(d: Design, at: { x: number; y: number } = { x: 0, y: 
   const old = new Set((d.kit ?? []).filter((k) => k.coupon).flatMap((k) => k.routes)), first = d.routes.find((r) => old.has(r.name)) ?? at;
   const ladder = couponLadder(d.options), n = ladder.length, bed = d.options?.printBedX ?? OPTION_DEFAULTS.printBedX;
   const rows = Math.ceil(n / Math.max(1, Math.floor((bed - 10 - 24) / 32) + 1)), per = Math.ceil(n / rows);
-  d.routes = [...d.routes.filter((r) => !old.has(r.name)), ...ladder.map((_, k) => ({ name: `Coupon ${k + 1}`, x: first.x + 4 * (k % per), y: first.y - 5 * Math.floor(k / per), heading: 0, segs: [{ kind: 'straight' as const, studs: 4 }] }))];
-  d.kit = [...(d.kit ?? []).filter((k) => !k.coupon), ...ladder.map(([studFit, antistudFit], k): KitPart => ({ name: `fit${k + 1}-stud${studFit}-anti${antistudFit}`, routes: [`Coupon ${k + 1}`], options: { studFit, antistudFit }, coupon: true, mark: k + 1,
-    note: `${k + 1} on its tab: stud fit ${studFit} mm, anti-stud fit ${antistudFit} mm${k === (n - 1) / 2 ? ' (the middle values)' : k === 0 ? ' (loosest)' : k === n - 1 ? ' (tightest)' : ''}` }))];
+  d.routes = [...d.routes.filter((r) => !old.has(r.name)), ...ladder.map((_, k) => ({ name: `Coupon ${k + 1}`, x: first.x + 4 * (k % per), y: first.y - (COUPON_LONG + 1) * Math.floor(k / per), heading: 0, segs: [{ kind: 'straight' as const, studs: COUPON_LONG }] }))];
+  d.kit = [...(d.kit ?? []).filter((k) => !k.coupon), ...ladder.map(([studFit, antistudFit], k): KitPart => ({ name: `fit${k + 1}-stud${studFit}-anti${antistudFit}`, routes: [`Coupon ${k + 1}`], options: { studFit, antistudFit }, coupon: true,
+    note: `S${couponText(studFit)} over A${couponText(antistudFit)} on its tab: stud fit ${studFit} mm, anti-stud fit ${antistudFit} mm${k === (n - 1) / 2 ? ' (the middle values)' : k === 0 ? ' (loosest)' : k === n - 1 ? ' (tightest)' : ''}` }))];
   return d;
 }
 /** The note for a rung: which of how many, and where the default is. */
@@ -993,7 +997,7 @@ export const TEMPLATES: Record<string, Design> = {
         note: `${k + 1} rib${k ? 's' : ''} on both sides: anti-stud fit ${antistudFit} mm${k === 3 ? " (today's setting)" : k === 0 ? ' (loosest)' : k === 6 ? ' (tightest)' : ''}; stud fit as today` })),
     ] },
   // (fit coupons: small plates, no track, each a rung of the stud ladder on top and the same rung of the anti-stud
-  // ladder underneath, its number on its tab. Set out from the settings (Settings: Fit coupons; setCoupons), so the
+  // ladder underneath, its two values on its tab. Set out from the settings (Settings: Fit coupons; setCoupons), so the
   // ladder is centred where it's wanted. The narrow gauge only so each is drawn its own width on the plan)
   'Simple fit test': setCoupons({ version: 1, gaugeStuds: 2, name: 'simple-fit-test', options: { legoTrack: 'print' }, routes: [] }),
   '90° crossing': { version: 1, gaugeStuds: 4, routes: [

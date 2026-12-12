@@ -43,7 +43,7 @@ import { cutOnKerfs, cutOnPaths, type HandPath, type HandPathDone, type KerfCut,
 import { findStuds, wholeStuds, studsLeft, type Stud } from '../geom/studs';
 import { dualEndMismatches } from './routeedits';
 import { dualBranches } from './dualbranch';
-import { bankRolls, type Design, OPTION_DEFAULTS, type PieceOptions, type Trackwork, bufferEnds, isMono, routeGaugeStuds, toRoutes, upgradeDesign } from './design';
+import { bankRolls, couponText, type Design, OPTION_DEFAULTS, type PieceOptions, type Trackwork, bufferEnds, isMono, routeGaugeStuds, toRoutes, upgradeDesign } from './design';
 import { labelCut, labelCutAt, labelLines, type LabelPlace } from '../geom/labels';
 import type { LabelItem } from './labelitems';
 import { pegEnds, squareWarnings } from './connectors';
@@ -507,7 +507,7 @@ function buildKit(w: Wasm, design: Design, report: (what: string, frac: number) 
     // (a coupon has no cut paths: they're drawn across the design's own track, not a test print's)
     const sub: Design = { ...plain, routes: g.routes, ...(g.k?.options && { options: { ...plain.options, ...g.k.options } }), ...(g.k && { expert: undefined }) };
     try {
-      const r = g.k?.coupon ? buildCoupon(w, sub, (ov) => { earlies[i] = ov as Record<string, unknown[]>; early?.(merged()); }, { ...opts, mark: g.k.mark }) : buildAll(w, sub, (what, f) => report(g.k ? `${g.k.name}: ${what}` : what, (i + f) / groups.length), (ov) => { earlies[i] = ov as Record<string, unknown[]>; early?.(merged()); }, { ...opts, mark: g.k?.mark, markBoth: g.k?.markBoth });
+      const r = g.k?.coupon ? buildCoupon(w, sub, (ov) => { earlies[i] = ov as Record<string, unknown[]>; early?.(merged()); }, opts) : buildAll(w, sub, (what, f) => report(g.k ? `${g.k.name}: ${what}` : what, (i + f) / groups.length), (ov) => { earlies[i] = ov as Record<string, unknown[]>; early?.(merged()); }, { ...opts, mark: g.k?.mark, markBoth: g.k?.markBoth });
       built.push(g.k ? { ...r, pieces: r.pieces.map((p) => ({ ...p, name: `${g.k!.name}-${p.name}`, kit: g.k!.name })), info: { ...r.info, warnings: r.info.warnings.map((wn) => `${g.k!.name}: ${wn}`) } } : r);
     } catch (e) { if (e !== PLAN_ONLY) throw e; }
   });
@@ -521,7 +521,7 @@ function buildKit(w: Wasm, design: Design, report: (what: string, frac: number) 
 /**
  * A fit coupon (a kit's part that's no track: KitPart.coupon, geom/coupon.ts): a small plate at the start of each of
  * its routes, lying along it, with the design's stud fit and anti-stud fit (the coupon's own, by then) and its grip;
- * its number (the kit part's mark) on its tab. One part, its file as it prints: studs up. No trackwork on the plan.
+ * the two fits on its tab. One part, its file as it prints: studs up. No trackwork on the plan.
  */
 function buildCoupon(w: Wasm, design: Design, early: (overlay: unknown) => void, opts: BuildOpts): ReturnType<typeof buildTrain> {
   const overlay: Overlay = { grooves: [], checkRails: [], crossings: [], splits: [], grips: [], items: [], issues: [] };
@@ -531,7 +531,7 @@ function buildCoupon(w: Wasm, design: Design, early: (overlay: unknown) => void,
   const t0 = performance.now(), o = { ...OPTION_DEFAULTS, ...design.options }, scad = new Scad(w);
   const baked = arena(w, () => {
     const track = new Track(scad, { ...TRACK_DEFAULTS, gaugeStuds: design.gaugeStuds, studFit: o.studFit, antistudFit: o.antistudFit });
-    const local = fitCoupon(scad, track, o.grip, String(opts.mark ?? design.routes[0]?.name.match(/\d+$/)?.[0] ?? ''));
+    const local = fitCoupon(scad, track, o.grip, [`S${couponText(o.studFit)}`, `A${couponText(o.antistudFit)}`]);
     return toRoutes(design).filter((rt) => rt.segments.length).map((rt) => {
       const m = place(local, routePose(rt, 0));
       return { positions: meshPositions(m.getMesh()), stl: stlBytes(local.getMesh(), true), volume: m.volume(), box: m.boundingBox() };
