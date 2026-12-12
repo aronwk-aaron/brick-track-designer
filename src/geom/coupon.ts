@@ -1,4 +1,4 @@
-// A fit coupon (the Simple fit test): a small plate to try a stud fit and an anti-stud fit against real LEGO, with nothing
+// A fit coupon (Test print 11): a small plate to try a stud fit and an anti-stud fit against real LEGO, with nothing
 // of its own but its outline and its two values on its tab. Its studs are the track's (Track.stud, as a sleeper's posts), and
 // its underside is the track's own (underside.ts): a sleeper's hollow two studs wide with its tubes, beside a single
 // row's channel with its pins, the wall between them as between a sleeper and a row; with the Square cells grip, a cell
