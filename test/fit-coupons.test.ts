@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { kernel } from '../src/geom/kernel';
 import { buildDesign, clearBuildCache } from '../src/app/build';
-import { COUPON_COUNTS, couponLadder, couponText, type Design, hasCoupons, OPTION_DEFAULTS, type PieceOptions, readDesign, setCoupons, TEMPLATES } from '../src/app/design';
+import { COUPON_COUNTS, couponLadder, type Design, hasCoupons, OPTION_DEFAULTS, type PieceOptions, readDesign, setCoupons, TEMPLATES } from '../src/app/design';
 import { stlReadme } from '../src/app/exports';
 import { optionForm } from '../src/app/settings';
 import { designFacts, groupView } from '../src/app/settingsgroups';
@@ -51,7 +51,7 @@ describe('fit coupons (the Simple fit test)', { timeout: 300000 }, () => {
       // (a count that isn't offered: seven; a step out of range: held to 0.01 to 0.1)
       expect(couponLadder({ couponCount: 6 }).length).toBe(7);
       expect(couponLadder({ couponStep: 5 })[4][0] - couponLadder({ couponStep: 5 })[3][0]).toBeCloseTo(0.1, 9);
-      expect(couponText(0.18)).toBe('.18'); expect(couponText(-0.09)).toBe('-.09'); expect(couponText(0)).toBe('0');
+      expect(setCoupons(structuredClone(TEMPLATES['Simple fit test'])).kit!.map((k) => k.mark)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     } finally { Object.assign(OPTION_DEFAULTS, saved); }
   });
 
@@ -111,9 +111,9 @@ describe('fit coupons (the Simple fit test)', { timeout: 300000 }, () => {
           expect(size[0]).toBeCloseTo(Wd, 3); expect(size[1]).toBeCloseTo(L, 3); expect(size[2]).toBeCloseTo(5, 3);
           expect(m.volume() * 1.24 / 1000, `${p.name}: grams`).toBeLessThan(2.4);
           if (i === 3) process.stdout.write(`FIT-COUPONS\t${p.name}\t${m.volume().toFixed(0)} mm3\t${(m.volume() * 1.24 / 1000).toFixed(2)} g\t${size.map((v) => v.toFixed(1)).join(' x ')} mm\n`);
-          // (the text: something on the tab above the plate's top, 0.4 mm of it, and nothing there on the next coupon's)
+          // (the number: on the tab above the plate's top, 0.6 mm of it, big (a 5.2 mm digit, fattened), and nothing there on the next coupon's)
           const studsA = 9 * 12 * Math.sin(Math.PI / 12) * ((4.8 + fits.studFit) / 2) ** 2;
-          expect(m.slice(3.2 + COUPON_TEXT_H / 2).area() - studsA, `${p.name}: text`).toBeGreaterThan(5);
+          expect(m.slice(3.2 + COUPON_TEXT_H / 2).area() - studsA, `${p.name}: text`).toBeGreaterThan(8);
           expect(m.slice(3.2 + COUPON_TEXT_H + 0.05).area()).toBeCloseTo(studsA, 1);
           // (the walls: the outer one as thick as the track's; the tab's hollow between its own two)
           const low = m.slice(1), x0 = bb.min[0], y0 = bb.min[1];
@@ -126,7 +126,8 @@ describe('fit coupons (the Simple fit test)', { timeout: 300000 }, () => {
         }, () => []);
         // (studs on top at its stud fit: 3 x 3; tubes down the middle of the two-wide hollow and pins along the row, at its anti-stud fit)
         const st = studsOf(w, p, fits);
-        expect(st.studs.flat().length, `${p.name}: studs`).toBe(COUPON_W * COUPON_L);
+        // (seen from each flat top big enough: the studs' own, and the number's on the tab, the same nine from either)
+        expect(st.studs.length && st.studs.every((c) => c.length === COUPON_W * COUPON_L), `${p.name}: studs`).toBeTruthy();
         expect(st.tubes.length, `${p.name}: tubes`).toBe(COUPON_L - 1);
         expect(st.pins.length, `${p.name}: pins`).toBe(COUPON_L - 1);
         // (and not at the next rung's: the tubes and pins follow the fit)
@@ -164,7 +165,7 @@ describe('fit coupons (the Simple fit test)', { timeout: 300000 }, () => {
       b.pieces.forEach((p, i) => {
         const fits = { studD: 4.8, studFit: d.kit![i].options!.studFit!, antistudFit: d.kit![i].options!.antistudFit! };
         const st = studsOf(w, p, fits);
-        expect(st.studs.flat().length).toBe(COUPON_W * COUPON_L);
+        expect(st.studs.length && st.studs.every((c) => c.length === COUPON_W * COUPON_L)).toBeTruthy();
         expect(st.tubes.length + st.pins.length, 'no tubes or pins').toBe(0);
         arena(w, () => {
           const m = solid(w, p.positions)!, bb = m.boundingBox();

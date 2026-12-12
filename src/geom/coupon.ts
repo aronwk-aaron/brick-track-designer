@@ -1,5 +1,5 @@
 // A fit coupon (the Simple fit test): a small plate to try a stud fit and an anti-stud fit against real LEGO, with nothing
-// of its own but its outline and the text on its tab. Its studs are the track's (Track.stud, as a sleeper's posts), and
+// of its own but its outline and the number on its tab. Its studs are the track's (Track.stud, as a sleeper's posts), and
 // its underside is the track's own (underside.ts): a sleeper's hollow two studs wide with its tubes, beside a single
 // row's channel with its pins, the wall between them as between a sleeper and a row; with the Square cells grip, a cell
 // for each stud. The same depth and the same walls, so a fit that's right on a coupon is right on track.
@@ -15,20 +15,24 @@ export const COUPON_W = 3, COUPON_L = 3, COUPON_TAB = 1;
  * other, clear of a baseplate's studs by 0.35 each side (it holds none), and its roof a bridge that short.
  */
 export const COUPON_TAB_WALL = 1.25;
-/** The text on the tab: this far up from its top (mm), its capitals this tall (mm). */
-export const COUPON_TEXT_H = 0.4, COUPON_CAP = 2.6;
+/**
+ * The number on the tab: this far up from its top (mm, three 0.2 mm layers), this tall (mm: most of the tab), and its
+ * strokes this much fatter each side than the font's (mm), so each is about 1.2 mm wide: big and plain enough for a
+ * 0.4 mm nozzle to print cleanly (small two-line text didn't).
+ */
+export const COUPON_TEXT_H = 0.6, COUPON_CAP = 5.2, COUPON_BOLD = 0.2;
 
 /**
  * The coupon, in its own frame: across x about 0, along y from 0, its tab at the far end, lying on z 0 as it prints
  * (studs up, the open underside on the bed). t: the track with its fits; grip: the design's (cells: a square cell for
- * each stud); lines: the tab's two lines of text, the first the nearer its end.
+ * each stud); label: the coupon's number, on its tab.
  */
-export function fitCoupon(s: Scad, t: Track, grip: Grip | undefined, lines: [string, string]): Man {
+export function fitCoupon(s: Scad, t: Track, grip: Grip | undefined, label: string): Man {
   const W = s.w, c = t.c, hw = (COUPON_W * STUD) / 2, L = COUPON_L * STUD, tab = COUPON_TAB * STUD, cavH = t.o.studH + 0.2;
   const studs: Man[] = [];
   for (let i = 0; i < COUPON_W; i++) for (let j = 0; j < COUPON_L; j++) studs.push(T(t.stud(c.postD, c.postH), [-hw + 4 + i * STUD, 4 + j * STUD, PLATE_H - 0.2]));
-  // (the text: raised on the tab, across it)
-  const text = lines.flatMap((txt, k) => { const o = textOutline(W, txt, COUPON_CAP); return o ? [o.translate([0, L + tab * (k ? 0.27 : 0.73)])] : []; });
+  // (the number: raised on the tab, in its middle, its strokes fattened)
+  const o = textOutline(W, label, COUPON_CAP), text = o ? [o.offset(COUPON_BOLD, 'Round').translate([0, L + tab / 2])] : [];
   const body = s.union([T(s.cube([2 * hw, L + tab, PLATE_H]), [-hw, 0, 0]), ...studs, text.length ? T(s.extrude(W.CrossSection.union(text), COUPON_TEXT_H + 0.01), [0, 0, PLATE_H - 0.01]) : undefined]);
   // (underneath, the track's own: along y here, so each turned a quarter. Two studs wide on the left, the row on the right)
   const under = grip === 'cells'
