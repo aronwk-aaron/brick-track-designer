@@ -1,4 +1,4 @@
-// The fit coupons (design.ts: Test print 11; geom/coupon.ts): a row of small plates, each a rung of the stud ladder on
+// The fit coupons (design.ts: the Simple fit test; geom/coupon.ts): a row of small plates, each a rung of the stud ladder on
 // top and the same rung of the anti-stud ladder underneath. The ladder is what the settings say (its middle values, its
 // step, how many); each coupon builds, is one body, has its studs, tubes and pins at its own fits, is named for them, and
 // prints as it lies with nothing hanging or floating (printable.shared.ts's check, nothing pinned).
@@ -17,7 +17,7 @@ import { HANG, lookAt } from './printable.shared';
 import { studFaults, studsOf } from './studs-apart.shared';
 
 const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
-const NAME = 'Test print 11: fit coupons';
+const NAME = 'Simple fit test';
 /** With the app's own defaults, as the app builds it. */
 async function asApp<T>(f: (w: Awaited<ReturnType<typeof kernel>>) => T): Promise<T> {
   const saved = { ...OPTION_DEFAULTS };
@@ -26,7 +26,7 @@ async function asApp<T>(f: (w: Awaited<ReturnType<typeof kernel>>) => T): Promis
 }
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 
-describe('fit coupons (Test print 11)', { timeout: 300000 }, () => {
+describe('fit coupons (the Simple fit test)', { timeout: 300000 }, () => {
   it('the ladder: centred on the middle values, a step apart, loosest first, 5, 7 or 9 coupons', () => {
     const saved = { ...OPTION_DEFAULTS };
     Object.assign(OPTION_DEFAULTS, APP);
@@ -82,7 +82,7 @@ describe('fit coupons (Test print 11)', { timeout: 300000 }, () => {
     expect(back.kit).toEqual(cur.kit); expect(hasCoupons(back)).toBe(true);
     // (a design without coupons: the settings are locked, saying why, and their group is marked unused)
     cur = { version: 1, gaugeStuds: 4, routes: [{ name: 'A', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 8 }] }] };
-    expect(field('couponCount').off!({} as never)).toMatch(/Test print 11/);
+    expect(field('couponCount').off!({} as never)).toMatch(/Simple fit test/);
     const o = { ...OPTION_DEFAULTS } as PieceOptions, ctx = { o, ballast: false, fdb: true, switches: false };
     expect(groupView(form, ctx, designFacts(cur, false)).find((g) => g.group.id === 'coupons')!.unused).toMatch(/no fit coupons/);
     cur = structuredClone(TEMPLATES[NAME]);
@@ -148,8 +148,8 @@ describe('fit coupons (Test print 11)', { timeout: 300000 }, () => {
       expect(() => buildDesign(w, structuredClone(TEMPLATES[NAME]), undefined, (ov) => { early = ov as typeof early; }, { planOnly: true })).toThrow();
       expect(early!.items).toEqual([]);
       // (the zip's README lists each coupon with its values)
-      const readme = stlReadme(b.pieces, 'test-11-fit-coupons', kit);
-      for (const k of kit) { expect(readme).toContain(`${k.name}: `); expect(readme).toContain(`test-11-fit-coupons-${k.name}-coupon.stl`); }
+      const readme = stlReadme(b.pieces, 'simple-fit-test', kit);
+      for (const k of kit) { expect(readme).toContain(`${k.name}: `); expect(readme).toContain(`simple-fit-test-${k.name}-coupon.stl`); }
       expect(readme).toContain('stud fit 0.18 mm, anti-stud fit -0.09 mm (the middle values)');
     });
   });

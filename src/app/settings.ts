@@ -33,11 +33,11 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
     get: () => Math.round((((d().options?.[key] as number | undefined) ?? (OPTION_DEFAULTS[key] as number)) / 8) * 100) / 100,
     set: (v) => { d().options = { ...d().options, [key]: Number(v) * 8 }; },
   });
-  /** A fit coupons' setting (Test print 11): kept in the options, the coupons set out again from them when it changes; locked in a design with no coupons. */
+  /** A fit coupons' setting (the Simple fit test): kept in the options, the coupons set out again from them when it changes; locked in a design with no coupons. */
   const coupon = (key: 'couponStudFit' | 'couponAntistudFit' | 'couponStep' | 'couponCount', def: () => number): Pick<OptField, 'get' | 'set' | 'def' | 'off' | 'rerender'> => ({
     def: def(), rerender: true, get: () => d().options?.[key] ?? def(),
     set: (v) => { d().options = { ...d().options, [key]: Number(v) }; if (hasCoupons(d())) setCoupons(d()); },
-    off: () => (hasCoupons(d()) ? undefined : 'only for fit coupons: Templates › Test prints › Test print 11'),
+    off: () => (hasCoupons(d()) ? undefined : 'only for fit coupons: Templates › Test prints › Simple fit test'),
   });
   /** (settings for the blades-on-top mechanism only) */
   const onlyPlates = (c: OptCtx) => (c.fdb ? undefined : 'only with Mechanism: Blades on top, on pins');
@@ -275,7 +275,7 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
     { title: 'LEGO fit', fields: [
       { key: 'studFit', label: 'Stud fit, mm', step: 0.01, min: -0.3, max: 0.5, help: 'Added to the 4.8 mm studs. Bigger: bricks grip tighter.' },
       { key: 'antistudFit', label: 'Anti-stud fit, mm', step: 0.01, min: -0.3, max: 0.5, help: 'Makes the tubes underneath looser (with Square cells, the nubs in them). Bigger: grips the baseplate less.' },
-      // (the fit coupons, Test print 11: each sets the coupons out again, design.ts setCoupons)
+      // (the fit coupons, the Simple fit test: each sets the coupons out again, design.ts setCoupons)
       { key: 'couponStudFit', label: 'Middle coupon\'s stud fit, mm', step: 0.01, min: -0.3, max: 0.5, ...coupon('couponStudFit', () => OPTION_DEFAULTS.studFit),
         help: 'The stud fit of the middle coupon. The coupons before it are looser, a step each; the ones after it tighter. As it comes: Stud fit\'s default.' },
       { key: 'couponAntistudFit', label: 'Middle coupon\'s anti-stud fit, mm', step: 0.01, min: -0.3, max: 0.5, ...coupon('couponAntistudFit', () => OPTION_DEFAULTS.antistudFit),

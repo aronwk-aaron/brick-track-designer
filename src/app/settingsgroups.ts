@@ -5,7 +5,7 @@ import { type Design, hasCoupons, isMono, OPTION_DEFAULTS, type PieceOptions, se
 import type { OptCtx, OptField, OptSection } from './settings';
 
 /** What the design has, for marking the groups it doesn't use. */
-export interface Facts { tracks: boolean; train: boolean; mono: boolean; switches: boolean | undefined; banked: boolean; buffers: boolean; /** fit coupons (Test print 11) */ coupons?: boolean }
+export interface Facts { tracks: boolean; train: boolean; mono: boolean; switches: boolean | undefined; banked: boolean; buffers: boolean; /** fit coupons (the Simple fit test) */ coupons?: boolean }
 export function designFacts(d: Design, switches: boolean | undefined): Facts {
   const routes = d.routes.filter((r) => r.segs.length);
   return {
@@ -43,13 +43,13 @@ export const GROUPS: Group[] = [
   { id: 'mono', title: 'Monorail', needs: 'mono', subs: { monoSwitchFit: 'Points' }, keys: ['monoEndStuds', 'monoAxleHoles', 'monoAxleLengthStuds', 'monoHoleFit', 'monoLegoAntistud', 'monoLabels', 'monoSwitchFit'] },
   { id: 'monobank', title: 'Monorail banked curves', needs: 'mono', keys: ['monoBank', 'monoBankRampStuds'] },
   { id: 'monosup', title: 'Monorail supports', needs: 'mono', keys: ['monoSupportStuds', 'monoSupportBricks', 'monoSupportPlates', 'monoSupportBaseXStuds', 'monoSupportBaseYStuds', 'monoSupportAntistud', 'monoSupportBaseStuds', 'monoSupportSolid', 'monoRampJoint'] },
-  // (the fit coupons of Test print 11: their ladder)
+  // (the fit coupons of the Simple fit test: their ladder)
   { id: 'coupons', title: 'Fit coupons', needs: 'coupons', keys: ['couponStudFit', 'couponAntistudFit', 'couponStep', 'couponCount'] },
 ];
 
 const UNUSED: Record<NonNullable<Group['needs']>, string> = {
   train: 'no train track in this design', mono: 'no monorail in this design', switches: 'no switches in this design yet',
-  banked: 'no curve is banked in this design', buffers: 'no route ends in a buffer stop', coupons: 'no fit coupons in this design (Templates › Test prints › Test print 11)',
+  banked: 'no curve is banked in this design', buffers: 'no route ends in a buffer stop', coupons: 'no fit coupons in this design (Templates › Test prints › Simple fit test)',
 };
 /** Why the group doesn't apply to this design (undefined: it does, or the design is empty). */
 export function unusedWhy(g: Group, f: Facts): string | undefined {

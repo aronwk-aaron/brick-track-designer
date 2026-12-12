@@ -1,7 +1,7 @@
 # Test prints: what to print, and what to report
 
 Nothing in the switch has been printed since it was last changed, and the fit numbers come from one straight printed
-in October. This kit is eleven templates (Templates › Test prints): five that check the whole, five fit ladders, and the fit coupons (11), the quick test of the two LEGO fits: print those first. Print them, try them with real track and wheels,
+in October. This kit is eleven templates (Templates › Test prints): five that check the whole, five fit ladders, and the Simple fit test (small fit coupons), the quick test of the two LEGO fits: print those first. Print them, try them with real track and wheels,
 fill in the form at the bottom and send it back: each answer changes one setting's default.
 
 ## What to print
@@ -18,7 +18,7 @@ fill in the form at the bottom and send it back: each answer changes one setting
 | **8: flangeway width** (ladder) | 3 small 90° crossings, Flangeway width 2.5, 3, 3.5 mm | 39 cm³, 48 g | 2½ h | Which width lets your wheels through a crossing: Flangeway width |
 | **9: monorail hole fit** (ladder) | 5 four-stud monorail straights, Hole fit 0, 0.05, 0.1, 0.15, 0.2 mm | 40 cm³, 49 g | 2½ h | Which hole fit takes a LEGO axle and anti-studs right: Hole fit |
 | **10: LEGO tolerance** (two ladders) | 14 narrow-gauge four-stud straights (6 × 4 studs): 7 with Stud fit 0.03 to 0.33 mm, 7 with Anti-stud fit 0.06 to -0.24 mm, the other fit as today | 63 cm³, 78 g (5.6 g each) | 4¼ h | Which stud fit and which anti-stud fit are right with real LEGO, each on its own: Stud fit, Anti-stud fit |
-| **11: fit coupons** (ladder; the quick fit test) | 7 small plates, 3 × 4 studs each (3 × 3 of studs and a tab with its two values on it): Stud fit 0.03 to 0.33 mm on top, Anti-stud fit 0.06 to -0.24 mm underneath; no rails, no sleepers | 13 cm³, 16 g (2.3 g each) | 1 h | Which stud fit and which anti-stud fit are right with real LEGO: Stud fit, Anti-stud fit |
+| **Simple fit test** (ladder; the quick fit test) | 7 small plates, 3 × 4 studs each (3 × 3 of studs and a tab with its two values on it): Stud fit 0.03 to 0.33 mm on top, Anti-stud fit 0.06 to -0.24 mm underneath; no rails, no sleepers | 13 cm³, 16 g (2.3 g each) | 1 h | Which stud fit and which anti-stud fit are right with real LEGO: Stud fit, Anti-stud fit |
 
 The first five: 196 cm³ in all, about 245 g of PLA and 13 hours (grams are the parts' solid volume, so an upper figure; hours a guess
 at 15 cm³ an hour). Three plates on a 256 mm bed: **plate 1** = templates 1, 2 and 5; **plate 2** = template 3;
@@ -30,7 +30,7 @@ tubes. Template 10 moves one fit at a time and has every kind of grip on each co
 rails, a single row with its pins at each end, and a sleeper's hollow with a whole tube in it. Its 14 coupons fit one
 256 mm bed as they come (217 × 190 mm with their break-out supports). If you print one of the two, print 10.
 
-**Template 11 is the quick fit test: print it first.** It asks what 1 and 10 ask with a fifth of the plastic, for none
+**The Simple fit test is the quick one: print it first.** It asks what 1 and 10 ask with a fifth of the plastic, for none
 of it goes on rails and sleepers. Each coupon is a small plate with studs on top at its stud fit, and underneath the
 track's own undersides at its anti-stud fit: a hollow two studs wide with its tubes, beside a single row with its pins,
 the wall between them as under track (with Grip on the baseplate: Square cells, a cell for each stud instead). The
@@ -183,7 +183,7 @@ Printer: ________  Material: ________  Layer: ____ mm
                                       [ ]1 [ ]2 [ ]3 [ ]4 [ ]5 [ ]6 [ ]7   [ ] none (all too loose / all too tight)
    Measured stud diameter on stud coupon 4: ____ mm (drawn 4.98)
 
-11. FIT COUPONS (template 11; the values on the tab; middle coupon = S.18, A-.09 unless changed)
+11. SIMPLE FIT TEST (the fit coupons; the values on the tab; middle coupon = S.18, A-.09 unless changed)
    Middle values printed: S____ A____   Step: ____ mm
    A plate on its studs, right grip is the coupon marked:        S____   [ ] none (all too loose / all too tight)
    On a baseplate, all of it, right grip is the coupon marked:   A____   [ ] none (all too loose / all too tight)
