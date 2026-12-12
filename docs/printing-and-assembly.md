@@ -101,7 +101,7 @@ The **test prints** (Templates › Test prints) are five small coupons that find
 switch and the seat for bought track. [docs/test-prints.md](test-prints.md) says what to print, in what order, how
 to put each together, and has the form to fill in. Print them before a whole layout. The first one is five
 two-stud straights with 1 to 5 ribs on a sleeper end: the number of ribs that fits your baseplate and bricks
-says what to set. The quickest way to the two fits is **Simple fit test**: seven small plates (20 g in
+says what to set. The quickest way to the two fits is **Test print 11: fit coupons**: seven small plates (20 g in
 all), each with its stud fit and anti-stud fit in raised text on its tab (`S.18`, `A-.09`). Settings › Fit coupons
 sets the middle coupon's two values (the defaults above), the step between coupons (0.05 mm; 0.01 to 0.1) and how many
 there are (5, 7 or 9; 7).
