@@ -894,6 +894,8 @@ export const FLANGEWAY_LADDER = [2.5, 3, 3.5];
 export const HOLE_LADDER = [0, 0.05, 0.1, 0.15, 0.2];
 /** The fit coupons (the Simple fit test): the step between two coupons' fits (mm), how many coupons, and the numbers it may be. */
 export const COUPON_STEP = 0.05, COUPON_COUNT = 7, COUPON_COUNTS = [5, 7, 9];
+/** A coupon's length, studs: its studs and its tab (geom/coupon.ts COUPON_L + COUPON_TAB; not imported here, the app's design code staying clear of the geometry). */
+export const COUPON_LONG = 5;
 /** A fit as a coupon's tab says it: no nought before the point (0.18: ".18", -0.09: "-.09"). */
 export const couponText = (v: number) => String(v).replace(/^(-?)0\./, '$1.');
 /**
@@ -917,7 +919,7 @@ export function setCoupons(d: Design, at: { x: number; y: number } = { x: 0, y: 
   const old = new Set((d.kit ?? []).filter((k) => k.coupon).flatMap((k) => k.routes)), first = d.routes.find((r) => old.has(r.name)) ?? at;
   const ladder = couponLadder(d.options), n = ladder.length, bed = d.options?.printBedX ?? OPTION_DEFAULTS.printBedX;
   const rows = Math.ceil(n / Math.max(1, Math.floor((bed - 10 - 24) / 32) + 1)), per = Math.ceil(n / rows);
-  d.routes = [...d.routes.filter((r) => !old.has(r.name)), ...ladder.map((_, k) => ({ name: `Coupon ${k + 1}`, x: first.x + 4 * (k % per), y: first.y - 5 * Math.floor(k / per), heading: 0, segs: [{ kind: 'straight' as const, studs: 4 }] }))];
+  d.routes = [...d.routes.filter((r) => !old.has(r.name)), ...ladder.map((_, k) => ({ name: `Coupon ${k + 1}`, x: first.x + 4 * (k % per), y: first.y - (COUPON_LONG + 1) * Math.floor(k / per), heading: 0, segs: [{ kind: 'straight' as const, studs: COUPON_LONG }] }))];
   d.kit = [...(d.kit ?? []).filter((k) => !k.coupon), ...ladder.map(([studFit, antistudFit], k): KitPart => ({ name: `fit${k + 1}-stud${studFit}-anti${antistudFit}`, routes: [`Coupon ${k + 1}`], options: { studFit, antistudFit }, coupon: true,
     note: `S${couponText(studFit)} over A${couponText(antistudFit)} on its tab: stud fit ${studFit} mm, anti-stud fit ${antistudFit} mm${k === (n - 1) / 2 ? ' (the middle values)' : k === 0 ? ' (loosest)' : k === n - 1 ? ' (tightest)' : ''}` }))];
   return d;
