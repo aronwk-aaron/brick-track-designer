@@ -401,7 +401,7 @@ export function readDesign(v: unknown): Design {
 export const OPTION_DEFAULTS: PieceOptions = {
   throwSide: 'auto', threeWayLevers: 2, leverOffset: 8, pointThrow: 3, pointClearance: 0.3, springPreload: 1, springThickness: 0.9, springLength: 40,
   flangeway: 3, flangewayDepth: 3, checkRailLen: 30, checkRailW: 1, checkRailFlare: 1.5, printBedX: 256, printBedY: 256, baseplate: 0, baseplateX: 0, baseplateY: 0, ballast: 'none', bottomStyle: 'antistud', joint: 'lego', pointsModule: 'built-in', endSupports: true, tongueRails: 'all', grip: 'edges', pointsPieces: 1, pointBlades: 2, throwStyle: 'built-in', mechStyle: 'plates', curveStuds: 'follow',
-  throwAction: 'detent', leverHousing: 'arm', slipLevers: 'corner', slipCuts: 'none', bladeStyle: 'sprung', bladeLip: 'pin', sleepers: 'sleepers', undersideGrid: 'baseplate', cutParts: 'yes', splitTrack: 'lengths', pieceLengthStuds: 16, studsAtCuts: 'off', legoTrack: 'lego', axleStuds: 2, sleeperWidthStuds: 2, sleeperGapStuds: 2, studFit: 0.18, antistudFit: -0.09,
+  throwAction: 'detent', leverHousing: 'arm', slipLevers: 'straight', slipCuts: 'none', bladeStyle: 'sprung', bladeLip: 'pin', sleepers: 'sleepers', undersideGrid: 'baseplate', cutParts: 'yes', splitTrack: 'lengths', pieceLengthStuds: 16, studsAtCuts: 'off', legoTrack: 'lego', axleStuds: 2, sleeperWidthStuds: 2, sleeperGapStuds: 2, studFit: 0.18, antistudFit: -0.09,
   bladeDiscD: 14, throwBallast: false, pathSquare: false, jointCuts: false, axleHoles: false, pegOnBallast: false,
   bufferStyle: 'frame', bufferPostPlates: 8, bufferBeamBottom: 2, bufferBeamTop: 12, bufferPinHoles: true,
   trackBallast: 'together', trackFitTol: 0.2, labelText: '', labelSize: true, labelGauge: false, labelParts: true,
@@ -607,17 +607,6 @@ const sin = (d: number) => Math.sin((d * Math.PI) / 180), cos = (d: number) => M
 const tan = (d: number) => sin(d) / cos(d);
 /** (a double slip's R40 slip road at 22.5 degrees, tangent to both tracks) how far before the crossing it leaves one track, studs */
 const SLIP_LEAD = 40 * sin(22.5) - (40 * (1 - cos(22.5))) / tan(22.5);
-/** Levers set by hand (Design.trackwork.throw), each by its points' toe (studs) and its side, in the points' own frame (looking the way the routes part). */
-const leversAt = (sets: [number, number, 'left' | 'right'][], more: Omit<NonNullable<Trackwork['throw']>[string], 'side'> = {}): NonNullable<Trackwork['throw']> =>
-  Object.fromEntries(sets.map(([x, y, side]) => [`${Math.round(x * STUD)},${Math.round(y * STUD)}`, { side, ...more }]));
-/**
- * (a double slip as Aaron's reference photo has it) Where each set's lever's housing is, studs along its points from
- * where its routes part: at its own outer corner, 5.5 studs in from its track's end (the reference's housings are 3.5
- * to 8 in), beyond its points, a tie-rod out to it from the slider (switch/base.ts rodPart). from: how far the routes
- * part from the track's end (studs).
- */
-const CORNER_LEVER = 5.5;
-const cornerLever = (from: number) => CORNER_LEVER - from;
 /** A reference slip's points and levers set by hand (Design.trackwork): each set by its toe's key (mm), with its lever's side (in the points' own frame, looking the way the routes part): the lever 7 studs from its track's centre line (3 past the sleepers' ends), as the reference's; and the points' own edits (toe, heel, single). */
 const slipWork = (sets: Record<string, 'left' | 'right'>, points: (key: string) => NonNullable<Trackwork['points']>[string], leverAt?: number): Trackwork => ({
   points: Object.fromEntries(Object.keys(sets).map((k) => [k, points(k)])),
@@ -640,7 +629,7 @@ function r104Diagonal(turn: 1 | -1): DSeg[] {
 function r104Slip(hand: 1 | -1): Design {
   // (the R104 switch's branch: 22.5 degrees of R104 and 0.218 studs straight end 40 on and 8 over)
   const lead = 0.218121;
-  return { version: 1, gaugeStuds: 4, options: { legoTrack: 'print', pointBlades: 1, slipLevers: 'reference', slipCuts: 'reference' }, routes: [
+  return { version: 1, gaugeStuds: 4, options: { legoTrack: 'print', pointBlades: 1, slipCuts: 'reference' }, routes: [
     { name: 'Straight', x: 0, y: -20, heading: 0, segs: [{ kind: 'straight', studs: 40 }] },
     { name: 'Diagonal', x: 8 * hand, y: -20, heading: 22.5 * hand, segs: [{ kind: 'straight', studs: lead }, { kind: 'curve', radius: 208, angle: -0.754152 * hand }, { kind: 'straight', studs: 37.169679 }, { kind: 'curve', radius: 208, angle: 0.754152 * hand }, { kind: 'straight', studs: lead }] },
     { name: 'Slip A', x: 0, y: -20, heading: 0, segs: [{ kind: 'curve', radius: 104, angle: 22.5 * hand }, { kind: 'straight', studs: lead }] },
@@ -679,6 +668,7 @@ export function slipCrossover(): Design {
   const diagonal = (name: string, x: number, h: 1 | -1): DRoute => ({ name, x, y: -20, heading: 22.5 * h, segs: [{ kind: 'straight', studs: lead }, ...run(h), { kind: 'straight', studs: 2 * lead }, ...run(h), { kind: 'straight', studs: lead }] });
   const tracks: DRoute[] = [0, 16].map((x, k) => ({ name: `T${k + 1}`, x, y: -20, heading: 0, segs: [{ kind: 'straight', studs: 80 }] }));
   // (its sections as the reference's (slipCuts): each slip's middle cut out, right across both tracks; between them the inner ends, both tracks' in one)
+  // (its levers as the reference's (slipLevers 'reference'): straight out, the X centre's sets have no room on either side)
   return { version: 1, gaugeStuds: 4, options: { legoTrack: 'print', pointBlades: 1, slipLevers: 'reference', slipCuts: 'reference' }, routes: [...tracks, diagonal('D1', -8, -1), diagonal('D2', 24, 1),
     ...slipRoads('D1-T1', [0, 0], -1), ...slipRoads('D1-T2', [16, 40], -1), ...slipRoads('D2-T2', [16, 0], 1), ...slipRoads('D2-T1', [0, 40], 1)] };
 }
@@ -712,7 +702,7 @@ export function slipMonster(): Design {
   // along the first one's joints)
   const c2 = [...half(-24).slice(0, -2), [-24, Y - 2], [-12, Y - 2], [-12, Y]] as [number, number][];
   const cuts = [{ id: 'c1', pts: [...half(-8), ...mirrorY(half(-8)).reverse()] }, { id: 'c2', pts: c2 }, { id: 'c3', pts: mirrorY(half(-24)) }];
-  // (its levers as the reference's (slipLevers))
+  // (its levers as the reference's (slipLevers 'reference'): straight out, the X centres' sets have no room on either side)
   return { version: 1, gaugeStuds: 4, options: { legoTrack: 'print', pointBlades: 1, threeWayLevers: 2, splitTrack: 'lengths', slipLevers: 'reference', slipCuts: 'reference' }, routes: [...tracks, ...side(1, 'R'), ...side(-1, 'L'),
     ...slipRoads('QR-T1', [0, 0], 1), ...slipRoads('PR-T1', [0, 40], -1), ...slipRoads('QL-T3', [-32, 0], -1), ...slipRoads('PL-T3', [-32, 40], 1)],
     expert: { cutPaths: cuts } };
@@ -1018,11 +1008,9 @@ export const TEMPLATES: Record<string, Design> = {
   // both near the crossing's end, are staggered, one nearer its toes (network.ts). Not nail switches, as it was: the
   // middle points are too close for their springs, each set's lying where the next set's blade plate is)
   'Double slip (22.5°)': { version: 1, gaugeStuds: 4, options: { pointBlades: 1 },
-    // (each set's lever in a housing at its own outer corner, as Aaron's reference photo has them: a tie-rod out to it
-    // from the slider (Trackwork.throw leverAt), 2 studs past the sleepers' ends: further, the diagonal track's arms,
-    // sloping, reach across its middle, where it's cut in two for the print bed)
-    trackwork: { throw: leversAt([[0, -SLIP_LEAD, 'left'], [SLIP_LEAD * sin(22.5), -SLIP_LEAD * cos(22.5), 'right'], [0, SLIP_LEAD, 'left'], [-SLIP_LEAD * sin(22.5), SLIP_LEAD * cos(22.5), 'right']],
-      { leverOffset: 16, leverAt: cornerLever(20 - SLIP_LEAD) }) }, routes: [
+    // (each set's lever beside its own throw bar, outside, as any switch's (slipLevers 'straight', the default): Aaron,
+    // 2026-12-15, no housings out at the corners, no tie-rods)
+    routes: [
       { name: 'A', x: 0, y: -20, heading: 0, segs: [{ kind: 'straight', studs: 40 }] },
       { name: 'B', x: 20 * tan(22.5), y: -20, heading: 22.5, segs: [{ kind: 'straight', studs: 40 / cos(22.5) }] },
       { name: 'A to B', x: 0, y: -SLIP_LEAD, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 22.5 }] },
