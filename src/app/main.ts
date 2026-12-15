@@ -1757,9 +1757,11 @@ function updateExports() {
     'parts-open': 'The parts list: what to buy (plain track as LEGO straights and R40 curves or BrickTracks curves, the straights\' ballast as LEGO plates) and what to print',
     'print-easyprint': 'Send the parts to EasyPrint, Prusa\'s slicer on the web, to slice and print them (this uploads them to Prusa; you sign in there)',
     'print-prusaslicer': 'Open the parts in PrusaSlicer on this computer (this uploads them to Prusa, which hands them to PrusaSlicer)',
+    'print-orcaslicer': 'Open the parts in OrcaSlicer on this computer (this uploads them to Prusa for half an hour, and OrcaSlicer downloads them from there)',
+    'print-bambustudio': 'Open the parts in Bambu Studio on this computer (this uploads them to Prusa for half an hour, and Bambu Studio downloads them from there)',
     'export-layout': 'Download a parts library for the layout designer (a zip): one part per printed track part, each with its picture and connection points, and a set of them all as designed. Help says how to load it',
   };
-  for (const id of ['export-stl', 'print-easyprint', 'print-prusaslicer', 'export-layout', 'export-lego', 'parts-open']) {
+  for (const id of ['export-stl', 'print-easyprint', 'print-prusaslicer', 'print-orcaslicer', 'print-bambustudio', 'export-layout', 'export-lego', 'parts-open']) {
     const b = $<HTMLButtonElement>(id), none = id === 'export-lego' ? !legoParts(pieces).length : id === 'export-stl' || id.startsWith('print-') ? !pieces.some((p) => !p.lego) : false;
     b.disabled = !!why || none;
     b.title = why ? `${why}` : none ? (id === 'export-lego' ? 'No LEGO parts: every piece is printed (Settings: Bought track)' : 'Nothing to print: every piece is LEGO\'s own') : tips[id];
@@ -2425,23 +2427,33 @@ $('print-easyprint').addEventListener('click', () => {
   field('file', file); field('file_source_name', 'Brick Track Designer'); field('file_source_url', APP_URL);
   document.body.appendChild(form); form.submit(); form.remove();
 });
-// (PrusaSlicer is for Windows, macOS and Linux only: not offered on a phone or tablet)
+// (the desktop slicers are for Windows, macOS and Linux only: not offered on a phone or tablet)
 const desktop = !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) && !(/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-$('print-prusaslicer').hidden = !desktop;
-$('print-prusaslicer').addEventListener('click', async () => {
-  const file = sliceFile();
-  if (!file) return;
-  const info = infoEl.textContent ?? '';
-  setStatus(info, 'Sending the parts to PrusaSlicer…', false, true);
-  try {
-    const body = new FormData(); body.append('file', file); body.append('file_source_name', 'Brick Track Designer'); body.append('file_source_url', APP_URL);
-    const r = await fetch(PRUSA_IMPORT, { method: 'POST', headers: { Accept: 'application/json' }, body });
-    const j = await r.json() as { prusaslicer_url?: string; error?: string; details?: string };
-    if (!r.ok || !j.prusaslicer_url) throw new Error(j.error ? `${j.error}${j.details ? ` (${j.details})` : ''}` : `HTTP ${r.status}`);
-    const a = document.createElement('a'); a.href = j.prusaslicer_url; a.click();
-    setStatus(info);
-  } catch (err) { setStatus(info, `Couldn't send the parts to PrusaSlicer: ${err instanceof Error ? err.message : err}`); }
-});
+// A desktop slicer: the parts uploaded to Prusa's import (kept there half an hour), then the slicer's own link opened,
+// which downloads them from there. PrusaSlicer's link is the import's own (its handler takes only Prusa's hosts);
+// OrcaSlicer's and Bambu Studio's are their open?file= links, as Printables' and MakerWorld's buttons use.
+const SLICERS: [id: string, name: string, link: (j: { file_url: string; prusaslicer_url: string }) => string][] = [
+  ['print-prusaslicer', 'PrusaSlicer', (j) => j.prusaslicer_url],
+  ['print-orcaslicer', 'OrcaSlicer', (j) => `orcaslicer://open?file=${encodeURIComponent(j.file_url)}`],
+  ['print-bambustudio', 'Bambu Studio', (j) => `bambustudio://open?file=${encodeURIComponent(j.file_url)}`],
+];
+for (const [id, name, link] of SLICERS) {
+  $(id).hidden = !desktop;
+  $(id).addEventListener('click', async () => {
+    const file = sliceFile();
+    if (!file) return;
+    const info = infoEl.textContent ?? '';
+    setStatus(info, `Sending the parts to ${name}…`, false, true);
+    try {
+      const body = new FormData(); body.append('file', file); body.append('file_source_name', 'Brick Track Designer'); body.append('file_source_url', APP_URL);
+      const r = await fetch(PRUSA_IMPORT, { method: 'POST', headers: { Accept: 'application/json' }, body });
+      const j = await r.json() as { file_url?: string; prusaslicer_url?: string; error?: string; details?: string };
+      if (!r.ok || !j.file_url || !j.prusaslicer_url) throw new Error(j.error ? `${j.error}${j.details ? ` (${j.details})` : ''}` : `HTTP ${r.status}`);
+      const a = document.createElement('a'); a.href = link({ file_url: j.file_url, prusaslicer_url: j.prusaslicer_url }); a.click();
+      setStatus(info);
+    } catch (err) { setStatus(info, `Couldn't send the parts to ${name}: ${err instanceof Error ? err.message : err}`); }
+  });
+}
 // The LEGO parts the design uses instead of printing (plain straights as LEGO track, their ballast as plates): a list,
 // and a BrickLink wanted list to upload, in a zip.
 $('export-lego').addEventListener('click', () => {
