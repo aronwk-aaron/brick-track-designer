@@ -1535,7 +1535,7 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
         ear = s.difference(ear, [
           cylY(2.4 + 2 * c, 10, 24, [v.leverX, ey, pz]),
           ...dents.map((a) => cylY(1.4, 10, 12, [v.leverX + g.leverBumpR * sind(a), ey, g.leverPz + g.leverBumpR * cosd(a)])),
-          ...(dents.length && (dents.length > 2 ? dx : 2 * dx) < 1.4 + 0.4 ? [cube([2 * dx, 10, 0.7], [v.leverX - dx, ey - 5, dz])] : []),
+          ...(dents.length && (dents.length > 2 ? dx : 2 * dx) < 1.4 ? [cube([2 * dx, 10, 0.7], [v.leverX - dx, ey - 5, dz])] : []),
         ]);
       out.push(ear);
       if (sg < 0) {

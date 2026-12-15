@@ -31,9 +31,6 @@
 // ballast's step (x 36 to 38.5, y 2009.5 to 2037, up to 0.9 high; not to be seen from above or below), left by the kernel
 // where the track, the ballast and the steps' studs were joined in one union; joined in two steps (crossing.ts
 // ballastPiece) it's solid there. Its box, and every other part's volume and box, as they were.)
-// (2026-12-15: the levers' detent holes, where their two run into each other (a short lever travel), flat across the
-// top, so the point between them doesn't start in mid air (switch/base.ts ears): track6, 7, 12 to 15, 18 to 21, 24 and
-// 25 lose 0.9 to 2.9 mm3 each, from their levers' brackets. No lever, throw or box moved.)
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { kernel } from '../src/geom/kernel';
