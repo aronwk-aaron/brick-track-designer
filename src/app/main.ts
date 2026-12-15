@@ -15,7 +15,7 @@ import { layoutParts } from './layoutparts';
 import { freeStart, type LaidFrom, PALETTE, partDesign, placePart } from './palette';
 import { BuildRunner, dropsBuild, planOnlyFor, type WorkerPort } from './buildrun';
 import { History, loadHistory, saveHistory } from './history';
-import { fileBase as fileBaseOf, partsDownload, plainKind, printedKinds, sliceDownload, stlDownload, turnedText } from './exports';
+import { fileBase as fileBaseOf, partsDownload, plainKind, printedKinds, sliceDownload, stlDownload, threeMfDownload, turnedText } from './exports';
 import { clamp, LIMITS, radiusRange, type Range, rangeText } from './limits';
 import { dualEndMismatches, mirrorRoute, reseatOnDual, reversedRoute } from './routeedits';
 import { TabStore, unsaved } from './session';
@@ -1753,6 +1753,7 @@ function updateExports() {
   const why = building ? 'Wait for the build to finish' : !pieces.length ? 'Nothing built yet' : stale ? 'The 3D view is out of date: rebuild first' : '';
   const tips: Record<string, string> = {
     'export-stl': 'Download the parts for printing as STL (a zip when there are several)',
+    'export-3mf': 'Download the parts for printing as one 3MF, for any slicer: packed onto beds of the print bed\'s size (Settings), a big part alone on its bed, small ones together (OrcaSlicer and Bambu Studio open each bed as its own plate)',
     'export-lego': 'Download the parts to buy (a CSV, and a BrickLink wanted list of the LEGO ones): plain track as LEGO straights and R40 curves or BrickTracks curves, switches as LEGO\'s or BrickTracks\', the straights\' ballast as LEGO plates',
     'parts-open': 'The parts list: what to buy (plain track as LEGO straights and R40 curves or BrickTracks curves, the straights\' ballast as LEGO plates) and what to print',
     'print-easyprint': 'Send the parts to EasyPrint, Prusa\'s slicer on the web, to slice and print them (this uploads them to Prusa; you sign in there)',
@@ -1761,8 +1762,8 @@ function updateExports() {
     'print-bambustudio': 'Open the parts in Bambu Studio on this computer (this uploads them to Prusa for half an hour, and Bambu Studio downloads them from there)',
     'export-layout': 'Download a parts library for the layout designer (a zip): one part per printed track part, each with its picture and connection points, and a set of them all as designed. Help says how to load it',
   };
-  for (const id of ['export-stl', 'print-easyprint', 'print-prusaslicer', 'print-orcaslicer', 'print-bambustudio', 'export-layout', 'export-lego', 'parts-open']) {
-    const b = $<HTMLButtonElement>(id), none = id === 'export-lego' ? !legoParts(pieces).length : id === 'export-stl' || id.startsWith('print-') ? !pieces.some((p) => !p.lego) : false;
+  for (const id of ['export-stl', 'export-3mf', 'print-easyprint', 'print-prusaslicer', 'print-orcaslicer', 'print-bambustudio', 'export-layout', 'export-lego', 'parts-open']) {
+    const b = $<HTMLButtonElement>(id), none = id === 'export-lego' ? !legoParts(pieces).length : id === 'export-stl' || id === 'export-3mf' || id.startsWith('print-') ? !pieces.some((p) => !p.lego) : false;
     b.disabled = !!why || none;
     b.title = why ? `${why}` : none ? (id === 'export-lego' ? 'No LEGO parts: every piece is printed (Settings: Bought track)' : 'Nothing to print: every piece is LEGO\'s own') : tips[id];
   }
@@ -2404,6 +2405,14 @@ $('export-stl').addEventListener('click', () => {
   const d = stlDownload(pieces, fileBase(), design.kit);
   if (d) download(new Blob([d.data as BlobPart], { type: d.type }), d.name);
 });
+// The parts as one 3MF: packed onto the print bed's size (Settings), a big part alone on its bed, small ones together.
+const bedSize = (): [number, number] => { const o = { ...OPTION_DEFAULTS, ...design.options } as PieceOptions; return [o.printBedX, o.printBedY]; };
+$('export-3mf').addEventListener('click', () => {
+  if (!pieces.length || building || stale) return;
+  if (!design.name && !askName()) return;
+  const d = threeMfDownload(pieces, fileBase(), bedSize());
+  if (d) download(new Blob([d.data as BlobPart], { type: d.type }), d.name);
+});
 // The parts to a slicer through Prusa's import (slicer.printables.com/developers/import): one STL, or a 3MF of them
 // all. EasyPrint: a form posted to a new tab, which lands in EasyPrint with them loaded. PrusaSlicer: uploaded first,
 // then its link (prusaslicer://) opened. Only on these clicks does anything leave the browser.
@@ -2411,7 +2420,7 @@ const PRUSA_IMPORT = 'https://slicer.printables.com/import';
 const APP_URL = 'https://aronwk-aaron.github.io/brick-track-designer/';
 function sliceFile(): File | undefined {
   if (!pieces.length || building || stale) return undefined;
-  const d = sliceDownload(pieces, fileBase());
+  const d = sliceDownload(pieces, fileBase(), bedSize());
   return d && new File([d.data as BlobPart], d.name, { type: d.type });
 }
 $('print-easyprint').addEventListener('click', () => {
