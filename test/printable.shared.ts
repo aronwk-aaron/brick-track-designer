@@ -155,7 +155,8 @@ export const PINNED: Record<string, Record<string, Pin>> = {
     'fit5-stud0.28-tube-0.19-track1': { hang: { area: 46.1, where: '-23.2..22.7 -10.8..11.2 2.4..3.5' }, why: 'unheld by height (mm2 at z): 25 at 3.5, 21 at 2.4' },
   },
   'double slip': {
-    // (2026-11-12: the levers in housings at the corners, hollow underneath as the arms: more anti-stud roof at 2.0; no islands now)
+    // (2026-11-12: the levers in housings at the corners, hollow underneath as the arms: more anti-stud roof at 2.0. 2026-12-15: each
+    // lever beside its throw bar, as any switch's; the detent holes, close on its short travel, flat across their top: no islands)
     'track1': { hang: { area: 2901, where: '-85.6..81.3 -87.4..82.4 2.0..22.8' }, why: 'unheld by height (mm2 at z): 2804 at 2.0, 49 at 6.0, 25 at 3.5' },
     'track2': { hang: { area: 2825, where: '-81.3..85.6 -82.4..87.4 2.0..22.8' }, why: 'unheld by height (mm2 at z): 2722 at 2.0, 49 at 6.0, 28 at 3.5' },
   },

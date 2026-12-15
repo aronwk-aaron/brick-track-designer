@@ -1526,10 +1526,16 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
         cylY(7, g.leverEarT, 32, [v.leverX, ey, pz]),
         ...(v.stand ? [] : [cylY(2 * g.leverBumpR * sind(v.leverAng) + 3.4, g.leverEarT, 32, [v.leverX, ey, g.leverPz + g.leverBumpR])]),
       ]);
+      // (the detent dimples' holes: where they run into each other (a short lever travel: a slip's short blades, its throw
+      // bar near their pivot), the point left between them at the top would start in mid air, so the top's flat across
+      // them (the waist below, that the lever's bump clicks past, kept))
+      const dents = !leverDetent(v) ? [] : v.three && !v.three.own ? [-v.leverAng, 0, v.leverAng] : [-v.leverAng, v.leverAng];
+      const dx = g.leverBumpR * sind(v.leverAng), dz = g.leverPz + g.leverBumpR * cosd(v.leverAng);
       if (sg > 0)
         ear = s.difference(ear, [
           cylY(2.4 + 2 * c, 10, 24, [v.leverX, ey, pz]),
-          ...(!leverDetent(v) ? [] : (v.three && !v.three.own ? [-v.leverAng, 0, v.leverAng] : [-v.leverAng, v.leverAng]).map((a) => cylY(1.4, 10, 12, [v.leverX + g.leverBumpR * sind(a), ey, g.leverPz + g.leverBumpR * cosd(a)]))),
+          ...dents.map((a) => cylY(1.4, 10, 12, [v.leverX + g.leverBumpR * sind(a), ey, g.leverPz + g.leverBumpR * cosd(a)])),
+          ...(dents.length && (dents.length > 2 ? dx : 2 * dx) < 1.4 + 0.4 ? [cube([2 * dx, 10, 0.7], [v.leverX - dx, ey - 5, dz])] : []),
         ]);
       out.push(ear);
       if (sg < 0) {
