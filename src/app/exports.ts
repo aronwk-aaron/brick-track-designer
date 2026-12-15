@@ -1,5 +1,6 @@
 // The downloads, as files (no page here): the parts to print as STL (one file, or a zip of them), and the parts to
 // buy as a list (CSV) with a BrickLink wanted list (XML) of the LEGO ones.
+import { threeMf } from '../geom/threemf';
 import { zip } from '../geom/zip';
 import { type LegoPart, legoParts } from './build';
 
@@ -22,6 +23,14 @@ export function stlDownload(pieces: Part[], base: string, kit?: Coupon[]): Downl
   if (!printed.length) return undefined;
   if (printed.length === 1) return { name: `${base}.stl`, type: 'model/stl', data: printed[0].stl };
   return { name: `${base}.zip`, type: 'application/zip', data: zip([...printed.map((p) => ({ name: `${base}-${p.name}.stl`, data: p.stl })), { name: 'README.txt', data: new TextEncoder().encode(stlReadme(pieces, base, kit)) }]) };
+}
+
+/** The parts to print as one file for a slicer (EasyPrint, PrusaSlicer): one piece, its STL; several, a 3MF of them set out side by side. Undefined with none. */
+export function sliceDownload(pieces: Part[], base: string): Download | undefined {
+  const printed = pieces.filter((p) => !p.lego);
+  if (!printed.length) return undefined;
+  if (printed.length === 1) return { name: `${base}.stl`, type: 'model/stl', data: printed[0].stl };
+  return { name: `${base}.3mf`, type: 'model/3mf', data: threeMf(printed.map((p) => ({ name: `${base}-${p.name}`, stl: p.stl }))) };
 }
 
 /** A part's kind (printedKinds: its name without the numbers, nor its kit coupon's name). */

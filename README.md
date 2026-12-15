@@ -9,7 +9,8 @@ How it was planned, as written at the time (not kept up to date with the app): [
 
 Live at **https://aronwk-aaron.github.io/brick-track-designer/** (GitHub Pages: `.github/workflows/pages.yml`
 publishes the newest commit on `main` that CI has passed, never one that failed). It runs entirely in the browser:
-the geometry kernel is WebAssembly, and nothing is uploaded anywhere.
+the geometry kernel is WebAssembly, and nothing is uploaded anywhere, unless you send the parts to a slicer
+(Print: EasyPrint or PrusaSlicer, through Prusa's import).
 
 ```
 pnpm install
