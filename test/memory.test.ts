@@ -28,7 +28,10 @@ describe('the kernel\'s memory over many builds', { timeout: 900000 }, () => {
     // (the first round's the biggest build's worth, and the cache's; the rest may add one step of growing, no more:
     // 35 builds left behind took 2.5 GB)
     expect(after[4], `MB after each round: ${after.map((v) => v.toFixed(0)).join(', ')}`).toBeLessThan(after[0] * 1.3 + 64);
-    expect(after[4]).toBeLessThan(1200);
+    // (2026-12-15: 1300, was 1200. The double slips' levers straight out by their throw bars (slipLevers 'straight'):
+    // the 45° slip's biggest build a little bigger, and the kernel's memory one step up in the fifth round, 1152 to 1259
+    // MB (flat through the first four, as on main at 1153))
+    expect(after[4]).toBeLessThan(1300);
     clearBuildCache();
     // (and the same designs come out the same after all that: nothing still wanted was deleted)
     const a = buildDesign(w, structuredClone(TEMPLATES['Wye switch']));
