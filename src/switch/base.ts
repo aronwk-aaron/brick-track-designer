@@ -20,7 +20,7 @@ import { StudPlaces } from '../geom/studs';
 import { rowGaps, studGap } from '../geom/studpitch';
 import { support } from '../geom/supports';
 import { type P2, SNAP, snapGeo, type SnapGeo, snapHalf } from './snap';
-import { SPRUNG_SLIDER, type FdbBladeLayout, sprungLow, squareGrid, HEAD_HW, type Notch, pointsSet, type PointsSetValues, STAND, SWITCH_DEFAULTS, type SwitchParams, switchGlobals } from './context';
+import { BT_TAB, SPRUNG_SLIDER, type FdbBladeLayout, sprungLow, squareGrid, HEAD_HW, type Notch, pointsSet, type PointsSetValues, STAND, SWITCH_DEFAULTS, type SwitchParams, switchGlobals } from './context';
 
 export interface BaseParams extends SwitchParams {
   flangeway: number;        // 3
@@ -207,6 +207,17 @@ export function thirdRailAt(rt: Route, s: number, gaugeStuds: number): number | 
 /** A true three-way's routes (straight, left, right) and half its one slider's travel; own: a lever to each blade instead (SetSpec's blade), each set one blade's. */
 interface ThreeWay { S: Route; L: Route; R: Route; half: number; own?: boolean }
 type SetLike = PointsSetValues & { three?: ThreeWay };
+/**
+ * (throwBt) Where BrickTracks' stand's eyes are, the slider at rest: each side's, in the sleeper end's middle row by the
+ * stock rail, on the first stud column clear of the rail's foot (as their R104 base "A": the stand's first column of
+ * studs over it, its two outer rows on the sleeper end's studs).
+ */
+function btEyes(v: SetLike, G: number): Pt[] {
+  return ([-1, 1] as const).map((d) => {
+    const rt = d > 0 ? v.ra : v.rb, x = railPoint(rt, routeSOf(rt, [0, v.throwY]), d * G)[0];
+    return [d * (Math.ceil((d * x + 3.9 + 0.5 - 4) / STUD - 1e-6) * STUD + 4), v.throwY];
+  });
+}
 /** How many throws a blade swings open by: a three-way's on one slider twice (the middle has both closed, each end one open: the other's post goes on); with a lever to each blade, once. */
 const swingsOf = (v: { three?: { own?: boolean } }) => (v.three && !v.three.own ? 2 : 1);
 /** A blade plate's width. */
@@ -1024,6 +1035,8 @@ export function switchPlan(routes: Route[], specs: SetSpec[], p: BaseParams = BA
   const clampAsked = p.mechStyle === 'plates' && p.throwAction === 'snap';
   if (clampAsked) for (const v of sets as SetLike[]) if (!v.three) v.snap = snapPlace(v, p);
   for (const v of sets as SetLike[]) {
+    // (BrickTracks' stand: a nail switch's slider, no spring, run out both sides to the stand's eyes)
+    if (p.throwBt && p.mechStyle === 'plates' && !v.three) { v.nail = true; v.bt = true; v.stand = false; continue; }
     if (p.throwNail && p.mechStyle === 'plates' && (!v.three || v.three.own)) { v.nail = true; v.stand = false; continue; }
     const xIn = v.throwStockX + v.throwDir * 2 * 3.9, xOut = v.leverX + v.throwDir * 10;
     v.under = fRails.length > 0 && railIn(fRails, Math.min(xIn, xOut), Math.max(xIn, xOut), v.throwY - 3, v.throwY + 3);
@@ -1560,7 +1573,9 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   /** (the plate-style throw) the studs on the arm the bracket sits on: two rows of three round the lever, clear of its slot. */
   const bracketStuds = (v: SetV) => [-1, 0, 1].flatMap((i) => [-1, 1].map((j): [number, number] => [v.leverX + i * STUD, v.throwY + j * STUD]));
   const throwArm = (v: SetV) => {
-    if (v.nail) return s.union([]); // (a nail switch: no arm, no lever)
+    // (a nail switch: no arm, no lever. BrickTracks' stand's: the two studs either side of each eye the stand sits on)
+    if (v.bt) return s.union(btEyes(v, G).flatMap((e) => [-STUD, STUD].map((dy) => T(t.stud(), [e[0], e[1] + dy, bedTop - 0.01]))));
+    if (v.nail) return s.union([]);
     // (the arm's end out to the next stud line, so it sits square on the studs)
     const xIn = v.throwStockX, xEnd = v.leverX + v.throwDir * 10, parts: Man[] = [];
     const xOut = scadParity() ? xEnd : v.throwDir * Math.ceil((v.throwDir * xEnd) / STUD - 1e-6) * STUD;
@@ -1910,6 +1925,8 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
     // (a nail switch: under the points only, its posts' and the over-centre spring's post's travel)
     if (v.nail) {
       const xn = nailXs(v), lo = Math.min(...xn) - v.leverTravel - 4, hi = Math.max(...xn) + v.leverTravel + 4;
+      // (BrickTracks' stand's: out to each eye, its travel either way and its ring round it)
+      if (v.bt) return W.CrossSection.union([sq([hi - lo, rodW + 2 * (c + m)], [lo, v.throwY - rodW / 2 - c - m]), ...btEyes(v, G).map((e) => btEyeRoom(v, e, m))]);
       return sq([hi - lo, rodW + 2 * (c + m)], [lo, v.throwY - rodW / 2 - c - m]);
     }
     const xs = [...fdbPostAt(v).map((q) => q[0]), ...snapXs(v), ...(ocOn(v) ? [ocGeo(v).P[0]] : []), fx(v), ...fdbMouth(v), ...(split(v) ? [fdbSplit(v, p).a, fdbSplit(v, p).b] : [])];
@@ -1918,6 +1935,17 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
     const lo = v.throwDir > 0 ? x0 : a, hi = v.throwDir > 0 ? a : x1;
     return sq([hi - lo, rodW + 2 * (c + m)], [lo, v.throwY - rodW / 2 - c - m]);
   };
+  /** (throwBt) Room for an eye and the bar to it: from the slider's posts' side out past the eye's travel either way (a little off the far end's). */
+  // (the slider slides in along it from one end, its far eye first: as wide as an eye all along)
+  const btEyeRoom = (v: SetV, e: Pt, m: number) => {
+    const r = BT_TAB.eyeD / 2 + c + m, T2 = v.leverTravel + 1, x0 = Math.min(0, e[0] - BT_TAB.eyeX - c - m - T2), x1 = Math.max(0, e[0] + BT_TAB.eyeX + c + m + T2);
+    return sq([x1 - x0, 2 * r], [x0, v.throwY - r]);
+  };
+  /** (throwBt) The stand's way down to each eye: open from above over its travel, out through the bed's side. */
+  const btNotch = (v: SetV) => s.union(btEyes(v, G).map((e) => {
+    const r = BT_TAB.eyeD / 2 + c, T2 = v.leverTravel + 1, d = Math.sign(e[0]), x0 = e[0] - d * (r + T2), x1 = e[0] + d * 40;
+    return cube([Math.abs(x1 - x0), 2 * r, 30], [Math.min(x0, x1), v.throwY - r, g.layerTop - 0.01]);
+  }));
   /** The posts' groove up through the bed's top, from their travel out to the lever's opening. */
   const fdbGroove = (v: SetV) => {
     // (the slider in two parts: open only where the posts' piece goes in, at the points, as wide as the bar; up past the posts' tops)
@@ -1938,7 +1966,7 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   /** Cut from the bed: the slider's tunnel (floored) and its posts' groove. */
   // (undercut false: without the prototype blades' undercut, for the lips over their fronts: in front of the plates, where no blade goes)
   const fdbPockets = (v: SetV, undercut = true) => s.union([T(s.extrude(fdbSlot2d(v, 0), g.layerTop + c - fdbFloor()), [0, 0, fdbFloor()]), fdbGroove(v),
-    ...(ocOn(v) ? [ocPocket(v)] : []), ...(snapOn(v) ? [snapPocket(v)] : []), ...(protoOn && undercut ? [protoUndercut(v)] : [])]);
+    ...(ocOn(v) ? [ocPocket(v)] : []), ...(snapOn(v) ? [snapPocket(v)] : []), ...(protoOn && undercut ? [protoUndercut(v)] : []), ...(v.bt ? [btNotch(v)] : [])]);
   /** The slider bar: posts up into the blades, the fork for the lever's tip at its end. */
   const fdbSlider = (v: SetV) => {
     const z0 = g.layerZ0, z1 = g.layerTop;
@@ -1946,6 +1974,15 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
       // (a nail switch: the bar under the points only, its posts and the over-centre spring's post on it; no fork)
       const xn = nailXs(v), band = sq([1000, rodW], [-500, v.throwY - rodW / 2]);
       const posts = fdbPostAt(v).map((q) => T(s.extrude(fdbPost2d(q, 0).intersect(band), postTop - z1 + 0.01), [0, 0, z1 - 0.01]));
+      // (BrickTracks' stand's: the bar on out to each eye, as wide as the eyes all along (it prints on its side: an eye
+      // wider than the bar left the bar hanging between them), each eye's hole upright for the stand's peg, a square
+      // on its corner round the peg (printed on its side, a round hole's top hangs; a diamond's faces are at 45))
+      if (v.bt) {
+        const [e0, e1] = btEyes(v, G), hole = (p.btEyeHole ?? BT_TAB.hole) / 2 * Math.SQRT2, hw = BT_TAB.eyeD / 2;
+        const wide = sq([1000, 2 * hw], [-500, v.throwY - hw]), postsW = fdbPostAt(v).map((q) => T(s.extrude(fdbPost2d(q, 0).intersect(wide), postTop - z1 + 0.01), [0, 0, z1 - 0.01]));
+        const bar = s.union([cube([e1[0] - e0[0] + 2 * BT_TAB.eyeX, 2 * hw, z1 - z0], [e0[0] - BT_TAB.eyeX, v.throwY - hw, z0]), ...postsW]);
+        return s.difference(bar, [e0, e1].map((e) => T(s.extrude(new W.CrossSection([[[e[0] - hole, e[1]], [e[0], e[1] - hole], [e[0] + hole, e[1]], [e[0], e[1] + hole]]]), z1 - z0 + 2), [0, 0, z0 - 1])));
+      }
       return s.union([cube([Math.max(...xn) - Math.min(...xn) + 6, rodW, z1 - z0], [Math.min(...xn) - 3, v.throwY - rodW / 2, z0]), ...posts, ...fdbSliderExtra(v)]);
     }
     // (the bar as far as the over-centre spring's post, or the snap clamp's: with one moving blade it's past that blade's)
@@ -2063,7 +2100,7 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   const rodPrint = (v: SetV) => { const m = rodPart(v), bb = m.boundingBox(); return T(m, [-(bb.min[0] + bb.max[0]) / 2, -(bb.min[1] + bb.max[1]) / 2, -bb.min[2]]); };
   /** The channel through the arm for the slider's fork and the lever. */
   const fdbChannel = (v: SetV) => {
-    if (v.nail) return s.union([T(s.extrude(fdbSlot2d(v, 0), g.layerTop + c - fdbFloor()), [0, 0, fdbFloor()]), fdbGroove(v)]);
+    if (v.nail) return s.union([T(s.extrude(fdbSlot2d(v, 0), g.layerTop + c - fdbFloor()), [0, 0, fdbFloor()]), fdbGroove(v), ...(v.bt ? [btNotch(v)] : [])]);
     // (wide enough for the slider to go down through, as well as the lever's tip)
     const wf = leverT() + 2 * c, [g0, g1] = fdbMouth(v);
     // (and the posts' groove: the arm's top is over it too)
@@ -2185,7 +2222,7 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   // their pins than it's squeezed, and squeezed harder its own bending and the rings' friction would outdo its push
   // (switch/snap.ts). Left as it is, loose and harmless, for the designs that chose it and for nail switches; the
   // settings say so.)
-  const ocOn = (v: SetV) => fdb && (p.throwAction === 'overcentre' || (v.nail && !p.nailNoSpring)) && !v.three && !v.stand && !v.snap;
+  const ocOn = (v: SetV) => fdb && (p.throwAction === 'overcentre' || (v.nail && !p.nailNoSpring && !v.bt)) && !v.three && !v.stand && !v.snap;
   /** (a nail switch) where along the throw its slider has things on it: its posts, and the over-centre spring's. */
   const nailXs = (v: SetV) => [...fdbPostAt(v).map((q) => q[0]), ...(ocOn(v) ? [ocGeo(v).P[0]] : []), ...snapXs(v)];
   /** The post's hole in the middle ring: round its teardrop, which turns a little in it. */

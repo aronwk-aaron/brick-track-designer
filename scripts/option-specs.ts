@@ -115,7 +115,9 @@ export const SPECS: OptionSpec[] = [
   { key: 'springLength', values: [5, 8], base: D(sw, { mechStyle: 'tines' }), cam: tinesUnder },
   { key: 'bladeDiscD', values: [14, 22], base: D(sw, { mechStyle: 'tines' }), cam: tinesUnder },
   // Switches: throw
-  { key: 'throwStyle', values: ['built-in', 'bracket', 'stand', 'nail'], base: D(sw), cam: throwCam },
+  { key: 'throwStyle', values: ['built-in', 'bracket', 'stand', 'nail', 'bricktracks'], base: D(sw), cam: throwCam },
+  // (the BrickTracks stand's eyes, both sides, from above)
+  { key: 'btEyeHole', values: [3.3, 3.8], base: D(sw, { throwStyle: 'bricktracks' }), cam: { dir: '0.15,-0.5,1', r: 150, at: () => [0, 28, 4] } },
   // (the cross-bar: from above the throw, both ends of the bar in view)
   { key: 'leverHousing', values: ['arm', 'crossbar'], base: D(sw), cam: { dir: '0.1,-0.6,1', r: 190, at: () => [0, 26, 6] } },
   // (each lever set by hand how far along it is: its slider not moved along to clear the next set's, so each pair's meet)

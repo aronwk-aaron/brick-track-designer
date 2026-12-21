@@ -192,7 +192,9 @@ export interface PieceOptions {
   /** The studs on the sleepers: on the baseplate's grid, or in rows following the track (as the OpenSCAD curves). */
   curveStuds?: 'grid' | 'follow';
   /** The throw: 'bracket' (the plate-style: the lever on its own 3 x 3 stud bracket, on studs on the arm), 'built-in' (the ears part of the arm) or 'stand' (a switch stand, a ground throw as Caboose Industries': a handle swung over on an eccentric, locked at each end; plate-style points). */
-  throwStyle?: 'bracket' | 'built-in' | 'stand' | 'nail';
+  throwStyle?: 'bracket' | 'built-in' | 'stand' | 'nail' | 'bricktracks';
+  /** (Throw: BrickTracks switch stand) The eye's hole the stand's peg goes in, across, mm (left out: 3.3). */
+  btEyeHole?: number;
   /** (blades on top, the lever built in) The lever's housing: the arm out to the lever ('arm', default), or a cross-bar 16 studs long with a 4 x 3 stud block at each end, the lever in the block on its side ('crossbar', as the reference range's). */
   leverHousing?: 'arm' | 'crossbar';
   /** (blades on top) A double slip's levers, where they're worked out: in a housing at each corner, 5.5 studs in from where the roads part ('corner', default), or where the reference's are ('reference': 3 studs past the acute frog, 7 studs out, on the nearest half stud). */
@@ -402,7 +404,7 @@ export function readDesign(v: unknown): Design {
 }
 export const OPTION_DEFAULTS: PieceOptions = {
   throwSide: 'auto', threeWayLevers: 2, leverOffset: 8, pointThrow: 3, pointClearance: 0.3, springPreload: 1, springThickness: 0.9, springLength: 40,
-  flangeway: 3, flangewayDepth: 3, checkRailLen: 30, checkRailW: 1, checkRailFlare: 1.5, printBedX: 256, printBedY: 256, baseplate: 0, baseplateX: 0, baseplateY: 0, ballast: 'none', bottomStyle: 'antistud', joint: 'lego', pointsModule: 'built-in', endSupports: true, tongueRails: 'all', grip: 'edges', pointsPieces: 1, pointBlades: 2, throwStyle: 'built-in', mechStyle: 'plates', curveStuds: 'follow',
+  flangeway: 3, flangewayDepth: 3, checkRailLen: 30, checkRailW: 1, checkRailFlare: 1.5, printBedX: 256, printBedY: 256, baseplate: 0, baseplateX: 0, baseplateY: 0, ballast: 'none', bottomStyle: 'antistud', joint: 'lego', pointsModule: 'built-in', endSupports: true, tongueRails: 'all', grip: 'edges', pointsPieces: 1, pointBlades: 2, throwStyle: 'built-in', btEyeHole: 3.3, mechStyle: 'plates', curveStuds: 'follow',
   throwAction: 'detent', leverHousing: 'arm', slipLevers: 'straight', slipCuts: 'none', bladeStyle: 'sprung', bladeLip: 'pin', sleepers: 'sleepers', undersideGrid: 'baseplate', cutParts: 'yes', splitTrack: 'lengths', pieceLengthStuds: 16, studsAtCuts: 'off', legoTrack: 'lego', axleStuds: 2, sleeperWidthStuds: 2, sleeperGapStuds: 2, studFit: 0.18, antistudFit: -0.09,
   bladeDiscD: 14, throwBallast: false, pathSquare: false, jointCuts: false, axleHoles: false, pegOnBallast: false,
   bufferStyle: 'frame', bufferPostPlates: 8, bufferBeamBottom: 2, bufferBeamTop: 12, bufferPinHoles: true,
