@@ -98,6 +98,10 @@
   "long",
   "route"
  ],
+ "diamondBed": [
+  "solid",
+  "ties"
+ ],
  "springPreload": [
   "0",
   "3"

@@ -209,6 +209,8 @@ export interface PieceOptions {
   bladeLip?: 'pin' | 'front';
   /** The ties where a switch's routes part, past the frog: long ties square to the first route across them all ('long', or left out), or each route's own, square to it, cut short of the other's ('route'). */
   tiesPastFrog?: 'long' | 'route';
+  /** Track on sleepers: where two tracks cross at an angle of 50 degrees or less (a double crossover's diamond), a solid bed under the crossing ('solid', or left out), or the long ties on through it, as a real diamond's ('ties'). */
+  diamondBed?: 'solid' | 'ties';
   /** The points' mechanism: 'tines' (switch.scad's: under the bed, from below) or 'plates' (each blade on a plate on top of the bed on a pin, a slider bar through the bed; the blades go in from above). */
   mechStyle?: 'tines' | 'plates';
   /** Ballast under the track: none, ballast, or ballast with the wider buddy layer under it. */

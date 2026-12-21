@@ -132,6 +132,10 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
         { v: 'long', t: 'Long ties, square to the straight', tip: 'Long ties under all the routes, square to the first one, until the routes are far enough apart for whole sleepers of their own.' },
         { v: 'route', t: 'Square to each route', tip: 'Long ties only to the frog and just past it, while the rails are too close together. After that each route has its own ties, square to it, cut short in whole studs so they stop midway to the other route.',
           con: 'More, shorter ties, and a wider gap in the ties where they change direction. On a short switch the branch can end before its own ties fit: then little or nothing changes.' }] },
+      { key: 'diamondBed', label: 'Diamond crossings', def: 'solid', get: () => d().options?.diamondBed ?? 'solid', set: (v) => { d().options = { ...d().options, diamondBed: v === 'ties' ? 'ties' : 'solid' }; },
+        help: 'What\'s under a crossing of two tracks at 50° or less, such as a double crossover\'s diamond, on sleepers. Steeper crossings are always on a solid bed.', choices: [
+        { v: 'solid', t: 'Solid bed', tip: 'A solid bed under the crossing, its arms on sleepers (as LEGO\'s crossing).' },
+        { v: 'ties', t: 'Long ties through it', tip: 'The long ties carry on under the crossing, as a real double crossover\'s diamond.', con: 'Check rails over a gap get a bit of bed under them.' }] },
     ] },
     { title: 'Switches: tines mechanism', kind: 'train', switches: true, fields: [
       { key: 'pointsPieces', label: 'Points printed as', numeric: true, off: onlyTines, choices: [

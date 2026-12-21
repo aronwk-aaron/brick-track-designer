@@ -65,6 +65,41 @@ export const BRICKTRACKS_SWITCH: SwitchKind = {
   extras: [[-80, -24, 24, 48], [24, 80, 24, 48]],
 };
 
+/** The polygons cut off past y (each clipped to y <= ymax: Sutherland–Hodgman against one half-plane, fine for a concave outline). */
+function clipBelow(polys: [number, number][][], ymax: number): [number, number][][] {
+  return polys.map((poly) => {
+    const out: [number, number][] = [];
+    poly.forEach((p, k) => {
+      const q = poly[(k + 1) % poly.length], pin = p[1] <= ymax, qin = q[1] <= ymax;
+      if (pin) out.push(p);
+      if (pin !== qin) { const t = (ymax - p[1]) / (q[1] - p[1]); out.push([p[0] + t * (q[0] - p[0]), ymax]); }
+    });
+    return out;
+  }).filter((poly) => poly.length >= 3);
+}
+
+/**
+ * BrickTracks' R104 switch's base "A", studs along from the toe: the points, the first of the switch's two pieces (base
+ * "B", the frog, the other 16 studs). Measured from BrickTracks' kit pictures (their parts laid out beside an 8-stud
+ * straight), not from the part: 24 of the 40, the joint between their sleepers.
+ */
+export const BT_BASE_A_STUDS = 24;
+
+/**
+ * BrickTracks' R104 switch's base "A" alone (their switch is two pieces: base "A", the points, 24 studs; base "B", the
+ * frog, 16 more): bought where it's drawn as a piece of its own (its two legs routes of their own, 24 studs, the routes
+ * on from them printed: as MackBricks' double crossover segments for it are), so the points are bought and the rest of
+ * the switch printed. Its legs: 24 studs straight, and the branch's R104 curve as far as 24 studs on.
+ */
+export const BRICKTRACKS_SWITCH_BASE_A: SwitchKind = {
+  left: { part: 'BrickTracks R104 switch base A left', name: 'BrickTracks R104 switch, left, base "A" only (in their R104 switch track kit; its base "B" printed)', qty: 1, shop: 'bricktracks' },
+  right: { part: 'BrickTracks R104 switch base A right', name: 'BrickTracks R104 switch, right, base "A" only (in their R104 switch track kit; its base "B" printed)', qty: 1, shop: 'bricktracks' },
+  straight: BT_BASE_A_STUDS * 8,
+  branch: [{ kind: 'arc', radius: 104 * 8, angle: (Math.asin(BT_BASE_A_STUDS / 104) * 180) / Math.PI }],
+  underside: clipBelow(BRICKTRACKS_SWITCH_FOOTPRINT, BT_BASE_A_STUDS * 8),
+  extras: BRICKTRACKS_SWITCH.extras,
+};
+
 /** A bought switch in a design: what it is, and its two legs from the toe (heading away from it). */
 export interface BoughtSwitch {
   kind: SwitchKind; hand: 'left' | 'right'; part: LegoPart;
@@ -99,7 +134,7 @@ function same(leg: Route, ref: Route) {
  * far the base reaches each side of a centre line), and not overlapping another.
  */
 export function findBoughtSwitches(routes: Route[], splits: Split[], kinds: SwitchKind[], half: number): BoughtSwitch[] {
-  const found: BoughtSwitch[] = [];
+  const candidates: BoughtSwitch[][] = [];
   for (const sp of splits) {
     const [i, j] = sp.routes, Lj = routeLength(routes[j]);
     // (the legs from the toe: on from it as drawn, or for a merge, back from it)
@@ -112,6 +147,8 @@ export function findBoughtSwitches(routes: Route[], splits: Split[], kinds: Swit
       return [subRoute(routes[r], s, s + len), [r, s, s + len]];
     };
     const sJ = sp.merge ? Lj : 0;
+    // (each kind whose legs match, in order: the first that has nothing else on it is bought (below))
+    const hits: BoughtSwitch[] = [];
     for (const kind of kinds) {
       let hit: BoughtSwitch | undefined;
       for (const hand of ['left', 'right'] as const) {
@@ -127,9 +164,12 @@ export function findBoughtSwitches(routes: Route[], splits: Split[], kinds: Swit
         if (hit) break;
       }
       if (!hit) continue;
-      found.push(hit);
-      break;
+      // (BrickTracks' base "A" alone only where it's drawn as a piece of its own: each leg ending where its route does,
+      // another route on from there as the whole switch's legs go (the printed rest of it, cut there at the joints))
+      if (kind === BRICKTRACKS_SWITCH_BASE_A && !baseADrawn(routes, hit)) continue;
+      hits.push(hit);
     }
+    if (hits.length) candidates.push(hits);
   }
   // (nothing else on it: another track's centre line nearer a leg's than two bases' reach, beside it (not just meeting
   // it at the toe, nor running on from its ends, where the tracks part), and none overlapping another)
@@ -156,6 +196,9 @@ export function findBoughtSwitches(routes: Route[], splits: Split[], kinds: Swit
     }
     return false;
   });
+  // (each split's first kind with nothing else on it)
+  const found: BoughtSwitch[] = [];
+  for (const hits of candidates) { const ok = hits.find((h) => !clash(h)); if (ok) found.push(ok); }
   // (its ends on the routes where their pieces join, if that's within a hair: forced points' legs meet a route a hair off,
   // and a sliver of track left over there is no piece of anything)
   // (and each leg moved with them, to lie between those joints: the track on from each of its ends meets it there, not
@@ -170,7 +213,17 @@ export function findBoughtSwitches(routes: Route[], splits: Split[], kinds: Swit
     }) as [Route, Route];
   }
   const overlaps = (a: BoughtSwitch, b: BoughtSwitch) => a.covers.some(([r, s0, s1]) => b.covers.some(([r2, t0, t1]) => r === r2 && s0 < t1 - 1e-6 && t0 < s1 - 1e-6));
-  return found.filter((b) => !clash(b) && !found.some((c) => c !== b && overlaps(b, c)));
+  return found.filter((b) => !found.some((c) => c !== b && overlaps(b, c)));
+}
+
+/** Is this base "A" drawn as a piece of its own: each leg its whole route (to that route's end), a route on from each end. */
+function baseADrawn(routes: Route[], b: BoughtSwitch): boolean {
+  return b.covers.every(([r, s0, s1]) => {
+    const L = routeLength(routes[r]), endS = b.merge ? s0 : s1;
+    if (Math.abs(endS - (b.merge ? 0 : L)) > 0.6) return false;
+    const e = routePose(routes[r], endS);
+    return routes.some((rt, k) => k !== r && [routePose(rt, 0), routePose(rt, routeLength(rt))].some((f) => Math.hypot(f[0] - e[0], f[1] - e[1]) < 0.6));
+  });
 }
 
 /** s, moved onto the joint between two of the route's segments (or its end) if one is within 0.6 mm. */
