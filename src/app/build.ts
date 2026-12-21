@@ -53,7 +53,7 @@ import { buildMonorail, clearMonoCache } from './monobuild';
 import { tableAt, tableOf, tableOutline, type Table } from './tables';
 import { buildScope, clearSolids, jobScope, SolidCache } from './solidcache';
 import { carriedOn } from './carryon';
-import { BRICKTRACKS_SWITCH, BT_LEAD, type BoughtSwitch, cutOut, findBoughtSwitches, footprint, LEGO_SWITCH } from './boughtswitch';
+import { BRICKTRACKS_SWITCH, BRICKTRACKS_SWITCH_BASE_A, BT_BASE_A_STUDS, BT_LEAD, type BoughtSwitch, cutOut, findBoughtSwitches, footprint, LEGO_SWITCH } from './boughtswitch';
 
 /** An item of trackwork the hand edits apply to: a check rail, a flangeway cut, a points set. */
 export interface TrackworkItem {
@@ -1074,12 +1074,16 @@ function solveTrackwork(w: Wasm, design: Design, o: PieceOptions, step: (what: s
   const gridPose: Pose = routes.length === 1 && L0 - STUD < STUD - ROW_CLEAR ? [...poseToWorld(mid0, [0, -STUD / 2]), mid0[2]] as Pose : routePose(routes[0], 0);
   // (only track at LEGO's gauge, 4 studs: the design's, or a route's own)
   const isStd = (rt: Route) => (rt.gauge ?? gauge) === 40;
-  const kinds = o.splitTrack === 'lengths' && routes.some(isStd) ? ({ lego: [LEGO_SWITCH, BRICKTRACKS_SWITCH], 'lego-only': [LEGO_SWITCH], print: [] }[o.legoTrack ?? 'lego'] ?? []) : [];
+  const kinds = o.splitTrack === 'lengths' && routes.some(isStd) ? ({ lego: [LEGO_SWITCH, BRICKTRACKS_SWITCH, BRICKTRACKS_SWITCH_BASE_A], 'lego-only': [LEGO_SWITCH], print: [] }[o.legoTrack ?? 'lego'] ?? []) : [];
   let bought: BoughtSwitch[] = [], boughtIds = new Set<string>();
   if (kinds.length && sol.splits.length) {
     const sl = 40 + 24, half = (o.ballast === 'buddy' ? sl + 32 : o.ballast === 'ballast' ? sl + 16 : sl) / 2;
     bought = findBoughtSwitches(routes, sol.splits.filter((sp) => sp.routes.every((ri) => isStd(routes[ri]))), kinds, half);
-    if (bought.length) { boughtIds = new Set(bought.flatMap((bs) => bs.covers.map((c) => routes[c[0]].id))); routes = cutOut(routes, bought); sol = solve(routes, solverOpts, splitEdits); }
+    // (BrickTracks' base "A" alone, drawn as pieces of their own (its legs whole routes, cut where they join the rest: Cut
+    // where tracks join in trackwork): its switch stays in the routes, worked out and built as printed points, the parts
+    // of it where the base stands left out (dropInBaseA), the bought base "A" in their place)
+    const whole = bought.filter((bs) => bs.kind !== BRICKTRACKS_SWITCH_BASE_A);
+    if (whole.length) { boughtIds = new Set(whole.flatMap((bs) => bs.covers.map((c) => routes[c[0]].id))); routes = cutOut(routes, whole); sol = solve(routes, solverOpts, splitEdits); }
   }
   // (the joints met exactly, now the trackwork's worked out (route/meet.ts): each points set's routes moved as one, so
   // its toe and spans go with them, and a frog with the route it's on. A bought switch's track stays, as it's placed)
@@ -2275,7 +2279,10 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
     // (a cut across several joints beside each other, a switch's tracks each joined to the next piece's: by any of them)
     const jcs = (b.jointCuts ?? []).filter((c) => [c.at, ...(c.more ?? [])].some((at) => at[0] >= sb[0] && at[0] <= sb[2] && at[1] >= sb[1] && at[1] <= sb[3]
       && new Set(ps.filter(([pi, a, b2]) => [a, b2].some((sv) => { const q = routePose(all[pi], sv); return Math.hypot(q[0] - at[0], q[1] - at[1]) < 1; })).map(([pi]) => pi)).size > 1));
-    const sk = `sec:${JSON.stringify({ rts, cChecks, m: mine.map((x) => [x.key, x.inner, x.bladeCuts.map(([i]) => i)]), copt, g: b.grooveCuts.length || b.grooveKeeps.length ? b.grooveEdits : 0, di: [...secInner],
+    // (a bought base "A" beside it, its ends as bought: what of the section reaches into it taken away, so its ends
+    // are shaped round the bought one's, as the next piece's end goes in a bought switch's)
+    const baseAs = b.boughtSw.filter((bs) => bs.kind === BRICKTRACKS_SWITCH_BASE_A && (() => { const r = routesBox(bs.legs, 64); return r[0] <= sb[2] && r[2] >= sb[0] && r[1] <= sb[3] && r[3] >= sb[1]; })());
+    const sk = `sec:${JSON.stringify({ rts, cChecks, ...(baseAs.length > 0 && { ba: baseAs.map((bs) => bs.legs) }), m: mine.map((x) => [x.key, x.inner, x.bladeCuts.map(([i]) => i)]), copt, g: b.grooveCuts.length || b.grooveKeeps.length ? b.grooveEdits : 0, di: [...secInner],
       gp: gridPose, bp, bxy: [o.baseplateX, o.baseplateY], joint: o.joint, ...(apart && { seat: o.trackFitTol ?? 0.2, seated, bb: o.boughtBallast }), ...(o.ballast !== 'none' && (b.boughtSw.length || seated) && { sw: groundKey(b, routesBox(rts, bandHalf + 64), seated) }), bed: [o.printBedX, o.printBedY], zs, ...(b.boughtSw.length > 0 && { pt: partingsNear(b, sb) }), ...((b.labelOn || b.labels) && { lab: [o.labelText, o.labelSize, o.labelGauge, o.labelParts, base + si + 1, ...(b.labels ? [b.labels] : [])] }), ...(hps.length > 0 && { hps }), ...(jcs.length > 0 && { jcs, no: b.overlay.cutting?.no.moving }), ...(groups && { groups }), ...(fuse.size > 0 && { fuse: [...fuse] }) })}`;
     let part: { ms: (Baked & { id?: string; lego?: LegoPart[]; seats?: Pose[] })[]; grips: [number, number][]; paths?: HandPathDone[]; joints?: { id: string; made: boolean }[] };
     const cost = rts.reduce((t, rt) => t + routeLength(rt), 0) + 400 * mine.length;
@@ -2415,7 +2422,16 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
       parts2 = parts2.length > 1 ? step(() => cx.rehome(parts2, true)) : parts2;
       const kept = parts2.filter((m) => m.numTri() > 0).flatMap((m) => partedAtSwitches(b, m)).flatMap((m) => cx.bodies(m, 600)), id = (k: number) => (kept.length > 1 ? `${base + si + 1}-${k + 1}` : `${base + si + 1}`);
       const ff = freeIn ? freeFoot(b) : undefined, standAt = ff ? after.filter((q) => ff.intersect(w.CrossSection.circle(0.05, 8).translate(q)).area() === 0) : after;
-      return { ms: kept.map((m, k) => arena(w, () => ({ ...bake(b, labelled(b, standStuds(b, m, standAt), rts, kept.length > 1 ? undefined : sizeOf(rts), id(k)), freeIn), ...(b.labelOn && { id: id(k) }) }), () => [])), grips, ...(pathsDone && { paths: pathsDone }), ...(jointsDone && { joints: jointsDone }) };
+      // (what of it is within 3 studs of its far ends: the rest is under the base, where nothing printed is kept, dropInBaseA)
+      const nearEnds = (bs: BoughtSwitch) => scad.union(bs.legs.map((lg) => { const P = routePose(lg, routeLength(lg)); return place(T(scad.cube([96, 48, 80]), [-48, -24, -20]), P); }));
+      // (and its rails' past each far end, over the plate: the rails' tongues a joint in a section has, into the next
+      // piece's, not into a bought one's; cut a tenth of a mm short of the end, not flush on it)
+      const railsPast = (bs: BoughtSwitch) => bs.legs.flatMap((lg) => { const P = routePose(lg, routeLength(lg)); return [-20, 20].map((x) => place(T(scad.cube([8, 30, 40]), [x - 4, -29.9, PLATE_H - 0.05]), P)); });
+      const views = baseAs.length ? scad.union([clearOf(b, scad.union(baseAs.map((bs) => scad.intersection(boughtView(b, bs, copt, gridPose).solid, nearEnds(bs))))), ...baseAs.flatMap(railsPast)]) : undefined;
+      const shaped = (m: Man) => (views ? unchipped(w, scad.difference(m, [views])) : m);
+      // (no stud stood on it where the bought end is, nor where one would be cut: whole studs only, studs.ts)
+      const clearCs = views?.project(), standClear = clearCs ? standAt.filter((q) => clearCs.intersect(w.CrossSection.circle(track.c.postD / 2 + 0.2, 16).translate(q)).area() === 0) : standAt;
+      return { ms: kept.map((m, k) => arena(w, () => ({ ...bake(b, labelled(b, standStuds(b, shaped(m), standClear), rts, kept.length > 1 ? undefined : sizeOf(rts), id(k)), freeIn), ...(b.labelOn && { id: id(k) }) }), () => [])), grips, ...(pathsDone && { paths: pathsDone }), ...(jointsDone && { joints: jointsDone }) };
     }, () => []), { ms: [], grips: [] }); } catch (err) {
       if (kernelBroke(err)) throw err;
       b.bedWarnings.add(`section ${si + 1} of ${name} failed to build: ${err instanceof Error ? err.message : String(err)}`);
@@ -2742,6 +2758,75 @@ function halvesOf(b: PieceBuild, m: Man, bs: BoughtSwitch, under: [number, numbe
  * printed alone with a seat it drops into (its underside's footprint, ballast between its sleepers as under a curve; the switch stand's spots,
  * a little bigger all round), cut for the bed if it has to be.
  */
+/**
+ * Where a bought BrickTracks base "A" alone stands (BRICKTRACKS_SWITCH_BASE_A), in its toe's frame (studs, x across, +
+ * away from the branch; y along): its two legs' sleepers and the switch stand, from a stud behind the toe to its end.
+ */
+const BASE_A_ZONE = { x0: -8.5, x1: 8, y0: -1.5, y1: BT_BASE_A_STUDS + 1 };
+/** The printed parts wholly where bought BrickTracks bases "A" alone stand (their points, throws, levers and track): left out, the bases bought in their place. */
+function dropInBaseA(b: PieceBuild, bought: BoughtSwitch[]) {
+  const bases = bought.filter((bs) => bs.kind === BRICKTRACKS_SWITCH_BASE_A);
+  if (!bases.length) return;
+  const inZone = (x: number, y: number) => bases.some((bs) => {
+    const [lx, ly] = worldToPose(bs.toe, [x, y]), fx = (bs.hand === 'left' ? lx : -lx) / 8, fy = ly / 8;
+    return fx >= BASE_A_ZONE.x0 && fx <= BASE_A_ZONE.x1 && fy >= BASE_A_ZONE.y0 && fy <= BASE_A_ZONE.y1;
+  });
+  b.pieces = b.pieces.filter((p) => {
+    if (p.lego || !p.positions.length) return true;
+    for (let k = 0; k < p.positions.length; k += 3) if (!inZone(p.positions[k], p.positions[k + 1])) return true;
+    b.volume -= stlVolume(p.stl);
+    return false;
+  });
+}
+/** A binary STL's volume (mm3): its triangles' signed volumes about the origin, summed. */
+function stlVolume(stl: Uint8Array): number {
+  if (stl.length < 84) return 0;
+  const dv = new DataView(stl.buffer, stl.byteOffset, stl.byteLength), n = dv.getUint32(80, true);
+  let v = 0;
+  for (let t = 0; t < n && 84 + 50 * t + 50 <= stl.length; t++) {
+    const o = 84 + 50 * t + 12, f = (k: number) => dv.getFloat32(o + 4 * k, true);
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = [f(0), f(1), f(2), f(3), f(4), f(5), f(6), f(7), f(8)];
+    v += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
+  }
+  return Math.abs(v);
+}
+
+/**
+ * What a printed part beside a bought piece's end v keeps clear of: v's outline from above, 0.2 mm round it,
+ * all the way up. The part goes down beside the bought one, its end round the other's (no part of either under the
+ * other, to lock them together; slabs of v swept up, a step each, left the files with edges three faces shared).
+ */
+function clearOf(b: PieceBuild, v: Man): Man {
+  const bb = v.boundingBox();
+  return T(b.scad.extrude(v.project().offset(0.2, 'Miter', 2), bb.max[2] - bb.min[2] + 80), [0, 0, bb.min[2] - 20]);
+}
+
+/** m less the chips a bought end took it down to (a rail's or a stud's end, under 50 mm3, loose): the part's bodies that are more. */
+function unchipped(w: Wasm, m: Man): Man {
+  const all = flat(w, m, false).decompose(), big = all.filter((x) => x.volume() > 50);
+  return big.length === all.length ? m : big.length === 1 ? big[0] : w.Manifold.compose(big);
+}
+
+/** A bought switch as it's shown, and as the track beside it is shaped round (its footprint, the seat's outline, its ends as a track piece's). */
+function boughtView(b: PieceBuild, bs: BoughtSwitch, copt: typeof CROSSING_DEFAULTS, gridPose: Pose) {
+  const { w, scad } = b;
+  // (as bought: its underside's footprint as its sleepers and base, a plate thick, and each leg's rails on them)
+  const asBought = { ...copt, ballast: 'none' as const, ballastOnly: undefined, sleepers: 'sleepers' as const, sleeperGapStuds: 2, sleeperWidthStuds: 2, supports: false, buffers: undefined, undersideGrid: 'track' as const };
+  const fp = footprint(bs), under = made(new w.CrossSection(fp.underside, 'EvenOdd'));
+  const legs = scad.union(bs.legs.map((lg) => crossingPiece(scad, [lg], asBought, undefined, undefined, { gridPose }))), lb = legs.boundingBox();
+  const rails = scad.intersection(legs, T(scad.cube([lb.max[0] - lb.min[0] + 2, lb.max[1] - lb.min[1] + 2, 50]), [lb.min[0] - 1, lb.min[1] - 1, PLATE_H + 0.01]));
+  // (its three ends as a track piece's are: each leg built as bought, what of it is within a stud of an end, in
+  // place of the footprint there and of anything traced past the end: the next piece's end goes in it as in any)
+  const hwE = 20 + 12 + 8; // (a bought switch is at LEGO's gauge)
+  const endBox = (P: Pose) => place(T(scad.cube([2 * hwE, 8 + 24, 60]), [-hwE, -8, -10]), P);
+  // (the toe's from the leg whose route runs on through it: forced points' other leg ends a hair off it, and the two
+  // ends, one over the other, narrowed the clip the next piece's peg goes in)
+  const toeLeg = bs.legs[bs.through ?? 0], toeP = routePose(toeLeg, 0), toeBox = endBox([toeP[0], toeP[1], toeP[2] + 180]);
+  const farBoxes = bs.legs.map((lg) => endBox(routePose(lg, routeLength(lg)))), endBoxes = scad.union([toeBox, ...farBoxes]);
+  const ends = scad.union([scad.intersection(crossingPiece(scad, [toeLeg], asBought, undefined, undefined, { gridPose }), toeBox), scad.intersection(legs, scad.union(farBoxes))]);
+  return { solid: scad.union([scad.difference(scad.union([scad.extrude(under, PLATE_H + 0.02), rails]), [endBoxes]), ends]), fp, under, ends };
+}
+
 function boughtSwitches(b: PieceBuild, bought: BoughtSwitch[], copt: typeof CROSSING_DEFAULTS, gridPose: Pose) {
   const { w, scad, o } = b;
   const tol = o.trackFitTol ?? 0.2, onBallast = o.ballast !== 'none';
@@ -2750,21 +2835,7 @@ function boughtSwitches(b: PieceBuild, bought: BoughtSwitch[], copt: typeof CROS
     const key = `bsw:${JSON.stringify({ legs: bs.legs, copt, gridPose, tol, onBallast, ...(onBallast && { beds: groundKey(b, routesBox(bs.legs, 80), true)[1] }), bed: [o.printBedX, o.printBedY], bb: o.boughtBallast, t: o.boughtBallast === 'together' ? b.tables : 0 })}`;
     // (a job, as a tile or a section is: its ballast is a few seconds' work, and a yard has several)
     const got = b.job<{ view: Baked; bal: Baked[] } | undefined>(key, 3000, () => arena(w, () => {
-      // (as bought: its underside's footprint as its sleepers and base, a plate thick, and each leg's rails on them)
-      const asBought = { ...copt, ballast: 'none' as const, ballastOnly: undefined, sleepers: 'sleepers' as const, sleeperGapStuds: 2, sleeperWidthStuds: 2, supports: false, buffers: undefined, undersideGrid: 'track' as const };
-      const fp = footprint(bs), under = made(new w.CrossSection(fp.underside, 'EvenOdd'));
-      const legs = scad.union(bs.legs.map((lg) => crossingPiece(scad, [lg], asBought, undefined, undefined, { gridPose }))), lb = legs.boundingBox();
-      const rails = scad.intersection(legs, T(scad.cube([lb.max[0] - lb.min[0] + 2, lb.max[1] - lb.min[1] + 2, 50]), [lb.min[0] - 1, lb.min[1] - 1, PLATE_H + 0.01]));
-      // (its three ends as a track piece's are: each leg built as bought, what of it is within a stud of an end, in
-      // place of the footprint there and of anything traced past the end: the next piece's end goes in it as in any)
-      const hwE = 20 + 12 + 8; // (a bought switch is at LEGO's gauge)
-      const endBox = (P: Pose) => place(T(scad.cube([2 * hwE, 8 + 24, 60]), [-hwE, -8, -10]), P);
-      // (the toe's from the leg whose route runs on through it: forced points' other leg ends a hair off it, and the two
-      // ends, one over the other, narrowed the clip the next piece's peg goes in)
-      const toeLeg = bs.legs[bs.through ?? 0], toeP = routePose(toeLeg, 0), toeBox = endBox([toeP[0], toeP[1], toeP[2] + 180]);
-      const farBoxes = bs.legs.map((lg) => endBox(routePose(lg, routeLength(lg)))), endBoxes = scad.union([toeBox, ...farBoxes]);
-      const ends = scad.union([scad.intersection(crossingPiece(scad, [toeLeg], asBought, undefined, undefined, { gridPose }), toeBox), scad.intersection(legs, scad.union(farBoxes))]);
-      const view = bake(b, scad.union([scad.difference(scad.union([scad.extrude(under, PLATE_H + 0.02), rails]), [endBoxes]), ends]));
+      const { solid, fp, under, ends } = boughtView(b, bs, copt, gridPose), view = bake(b, solid);
       if (!onBallast) return { view, bal: [] as Baked[] };
       // (its seat: its footprint and its ends' outlines; and no ballast of it under other track's own sleepers (trackBeds))
       const cs = w.CrossSection.union([under, ends.project(), ...fp.extras.map((pts) => scad.polygon(pts))]).offset(tol, 'Miter', 2);
@@ -2814,7 +2885,8 @@ function switchPartings(b: PieceBuild): Parting[] {
   const had = partings.get(b);
   if (had) return had;
   const out: Parting[] = [], clear = 2 * b.cut.bandHalf + 8;
-  for (const bs of b.boughtSw) {
+  // (not a BrickTracks base "A" alone: the track on from it is the rest of its switch, its base "B", one part)
+  for (const bs of b.boughtSw) if (bs.kind !== BRICKTRACKS_SWITCH_BASE_A) {
     // (the track on from each far end: a route that starts or ends there, taken from that end on)
     const on = bs.legs.map((lg) => {
       const e = routePose(lg, routeLength(lg));
@@ -2880,7 +2952,8 @@ function partedAtSwitches(b: PieceBuild, m: Man): Man[] {
  * apart down the gap between them, partedAtSwitches; this is said only where that cut couldn't part them.)
  */
 function twoEndedParts(b: PieceBuild, bought: BoughtSwitch[]) {
-  const lefts = bought.filter((bs) => bs.hand === 'left');
+  // (not a BrickTracks base "A" alone: the rest of its switch is printed on from it, one part across both legs, as its base "B" is)
+  const lefts = bought.filter((bs) => bs.hand === 'left' && bs.kind !== BRICKTRACKS_SWITCH_BASE_A);
   if (!lefts.length) return;
   const printed = b.pieces.filter((p) => !p.lego && /^track[\d-]*$/.test(p.name) && p.positions.length);
   for (const bs of lefts) {
@@ -2994,6 +3067,7 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
     studFit: o.studFit, antistudFit: o.antistudFit, sleepers: o.sleepers, undersideGrid: o.ballast === 'none' ? o.undersideGrid : undefined, sleeperWidthStuds: o.sleeperWidthStuds, sleeperGapStuds: o.sleeperGapStuds,
     // (only what's set: the defaults' build, and its cache keys, as before)
     ...(o.tiesPastFrog === 'route' && { tiesPastFrog: 'route' as const }),
+    ...(o.diamondBed === 'ties' && { diamondBed: 'ties' as const }),
     ...(bufs.length && { buffers: bufs, buffer: { postPlates: o.bufferPostPlates ?? 8, beamBottom: o.bufferBeamBottom ?? 2, beamTop: o.bufferBeamTop ?? 12, pinHoles: o.bufferPinHoles !== false, style: o.bufferStyle ?? 'frame' } }),
     // (expert, stage 4: the rails and sleepers laid by hand, which the parts take their share of: in every part's key, only when there are some)
     ...(design.expert?.free?.length && { free: design.expert.free }),
@@ -3157,6 +3231,7 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
   if (plan) { boughtSwitches(b, bought, copt, gridPose); throw PLANNED; }
   buildSwitches(b, pc.switches, routes, params, layered);
   boughtSwitches(b, bought, copt, gridPose);
+  dropInBaseA(b, bought);
   twoEndedParts(b, bought);
   // (the cut paths that weren't made: said, with why and where; and listed for the plan, which draws them red)
   if (cutPaths && inLengths) {

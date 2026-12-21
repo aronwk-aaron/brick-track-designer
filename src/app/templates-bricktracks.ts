@@ -30,16 +30,28 @@ export const BRICKTRACKS_PARTS: Record<string, Design> = {
 /**
  * A double crossover of BrickTracks' R104 switches: two tracks gap studs apart, a switch at each end of each, each
  * switch's branch (an R104 curve of 22.5 degrees and LEAD) running on straight across to the other track's switch at the
- * far end.
+ * far end. Each track and each diagonal drawn in three pieces: each switch's base "A" (its points, 24 studs on from its
+ * toe) a piece of its own, bought, and the middle between them printed, cut where the pieces join.
  */
 function doubleCrossover(gap: number): Design {
-  const t = Math.PI / 8, across = (2 * LEAD + (gap - 16) / Math.sin(t)), long = 80 + (gap - 16) / Math.tan(t);
-  const diag = (turn: number) => [{ kind: 'curve' as const, radius: 104, angle: 22.5 * turn }, { kind: 'straight' as const, studs: across }, { kind: 'curve' as const, radius: 104, angle: -22.5 * turn }];
-  return { version: 1, gaugeStuds: 4, routes: [
-    { name: 'A', x: gap / 2, y: 0, heading: 0, segs: [{ kind: 'straight', studs: long }] },
-    { name: 'B', x: -gap / 2, y: 0, heading: 0, segs: [{ kind: 'straight', studs: long }] },
-    { name: 'A to B', x: gap / 2, y: 0, heading: 0, segs: diag(1) },
-    { name: 'B to A', x: -gap / 2, y: 0, heading: 0, segs: diag(-1) },
+  const t = Math.PI / 8, across = 2 * LEAD + (gap - 16) / Math.sin(t), long = 80 + (gap - 16) / Math.tan(t), A = 24;
+  const a = (Math.asin(A / 104) * 180) / Math.PI;
+  const track = (name: string, x: number) => [
+    { name: `${name} 1`, x, y: 0, heading: 0, segs: [{ kind: 'straight' as const, studs: A }] },
+    { name: `${name} 2`, x, y: A, heading: 0, segs: [{ kind: 'straight' as const, studs: long - 2 * A }] },
+    { name: `${name} 3`, x, y: long - A, heading: 0, segs: [{ kind: 'straight' as const, studs: A }] },
+  ];
+  // (a diagonal from (x, 0), turning (1 left, -1 right): its first 24 studs on, the middle, and the last 24)
+  const diag = (name: string, x: number, turn: number) => {
+    const over = 104 * (1 - Math.cos((a * Math.PI) / 180));
+    return [
+      { name: `${name} 1`, x, y: 0, heading: 0, segs: [{ kind: 'curve' as const, radius: 104, angle: a * turn }] },
+      { name: `${name} 2`, x: x - turn * over, y: A, heading: a * turn, segs: [{ kind: 'curve' as const, radius: 104, angle: (22.5 - a) * turn }, { kind: 'straight' as const, studs: across }, { kind: 'curve' as const, radius: 104, angle: -(22.5 - a) * turn }] },
+      { name: `${name} 3`, x: x - turn * (gap - over), y: long - A, heading: a * turn, segs: [{ kind: 'curve' as const, radius: 104, angle: -a * turn }] },
+    ];
+  };
+  return { version: 1, gaugeStuds: 4, options: { jointCuts: true, diamondBed: 'ties' }, routes: [
+    ...track('A', gap / 2), ...track('B', -gap / 2), ...diag('A to B', gap / 2, 1), ...diag('B to A', -gap / 2, -1),
   ] };
 }
 
@@ -54,6 +66,7 @@ export const BRICKTRACKS_SETS: Record<string, Design> = {
   'Siding R104 right (BrickTracks)': { version: 1, gaugeStuds: 4, routes: [{ name: 'Track 1', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 40 }] }, { name: 'Track 2', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 104, angle: -22.5 }, { kind: 'straight', studs: 0.218121 }, { kind: 'curve', radius: 104, angle: 11.25 }, { kind: 'straight', studs: 0.218121 }, { kind: 'curve', radius: 104, angle: 11.25 }] }] },
   // (as MackBricks' double crossover segments for BrickTracks' R104 switches: two tracks 16 studs apart, 80 long, each
   // switch's branch (R104 for 22.5 degrees and LEAD) meeting the far switch's at the middle, the two diagonals crossing at
-  // 45 degrees there. All of it prints, the points too: four whole bought switches would overlap each other's branch ends)
+  // 45 degrees there. Whole switches would overlap there: each switch's base "A" (the points, 24 studs) is bought, and
+  // the rest, both bases "B" and the diamond, printed in two segments, on long ties through the diamond as MackBricks')
   'Double crossover R104 (BrickTracks)': doubleCrossover(16),
 };
