@@ -52,8 +52,8 @@ function doubleCrossover(gap: number): Design {
 export const BRICKTRACKS_SETS: Record<string, Design> = {
   'Siding R104 left (BrickTracks)': { version: 1, gaugeStuds: 4, routes: [{ name: 'Track 1', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 40 }] }, { name: 'Track 2', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 104, angle: 22.5 }, { kind: 'straight', studs: 0.218121 }, { kind: 'straight', studs: 0.218121 }, { kind: 'curve', radius: 104, angle: -11.25 }, { kind: 'curve', radius: 104, angle: -11.25 }] }] },
   'Siding R104 right (BrickTracks)': { version: 1, gaugeStuds: 4, routes: [{ name: 'Track 1', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 40 }] }, { name: 'Track 2', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 104, angle: -22.5 }, { kind: 'straight', studs: 0.218121 }, { kind: 'curve', radius: 104, angle: 11.25 }, { kind: 'straight', studs: 0.218121 }, { kind: 'curve', radius: 104, angle: 11.25 }] }] },
-  // (two tracks 24 studs apart, 99.31 long, a bought R104 switch at each end of each: their branches cross over to the other
-  // track, crossing each other at 45 degrees in the middle, so only the middle prints: the diagonals and their diamond.
-  // At 16 studs apart the four switches' branch ends overlap, and at 22 still a little; at 24 they're clear)
-  'Double crossover R104 (BrickTracks)': doubleCrossover(24),
+  // (as MackBricks' double crossover segments for BrickTracks' R104 switches: two tracks 16 studs apart, 80 long, each
+  // switch's branch (R104 for 22.5 degrees and LEAD) meeting the far switch's at the middle, the two diagonals crossing at
+  // 45 degrees there. All of it prints, the points too: four whole bought switches would overlap each other's branch ends)
+  'Double crossover R104 (BrickTracks)': doubleCrossover(16),
 };
