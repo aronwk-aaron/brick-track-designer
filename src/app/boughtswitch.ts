@@ -213,7 +213,11 @@ export function findBoughtSwitches(routes: Route[], splits: Split[], kinds: Swit
     }) as [Route, Route];
   }
   const overlaps = (a: BoughtSwitch, b: BoughtSwitch) => a.covers.some(([r, s0, s1]) => b.covers.some(([r2, t0, t1]) => r === r2 && s0 < t1 - 1e-6 && t0 < s1 - 1e-6));
-  return found.filter((b) => !found.some((c) => c !== b && overlaps(b, c)));
+  // (none sharing track with another (each one's legs the other's: neither bought); then none where one already bought
+  // stands (footprintsOverlap: undersides, lever housings, a stand with no side left for it), the first kept)
+  const kept: BoughtSwitch[] = [];
+  for (const b of found.filter((b) => !found.some((c) => c !== b && overlaps(b, c)))) if (!kept.some((k) => footprintsOverlap(k, b))) kept.push(b);
+  return kept;
 }
 
 /** Is this base "A" drawn as a piece of its own: each leg its whole route (to that route's end), a route on from each end. */
@@ -257,4 +261,47 @@ export function footprint(b: BoughtSwitch): { underside: [number, number][][]; e
   const rects = b.kind.extras.map(([x0, x1, y0, y1]) => ([[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as [number, number][]).map(at));
   const pads = (b.kind.pads ?? []).map(([x0, x1, y0, y1]) => ([[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as [number, number][]).map(at));
   return { underside: b.kind.underside.map((poly) => poly.map(at)), extras: rects, pads };
+}
+
+/**
+ * Are two bought switches in each other's way: their undersides (holes filled) and lever housings overlapping by more
+ * than a sliver (mm², sampled on a 1 mm grid, so ones that only touch, toe to toe or end to end, aren't), or either's
+ * stand with no side left for it (it clips to either: each of its spots under the other)?
+ */
+export function footprintsOverlap(a: BoughtSwitch, b: BoughtSwitch, sliver = 4): boolean {
+  const shapes = (polys: [number, number][][]) => polys.map((poly) => ({ poly, box: boxOfPts(poly) }));
+  const solid = (s: BoughtSwitch) => { const f = footprint(s); return shapes([...f.underside, ...f.pads]); };
+  const sa = solid(a), sb = solid(b);
+  if (overlapArea(sa, sb, sliver)) return true;
+  const boxed = (s: BoughtSwitch, other: Shape[]) => { const ex = footprint(s).extras; return ex.length > 0 && ex.every((r) => overlapArea(shapes([r]), other, sliver)); };
+  return boxed(a, sb) || boxed(b, sa);
+}
+
+type Shape = { poly: [number, number][]; box: [number, number, number, number] };
+
+/** Do the two sets of polygons overlap by more than sliver mm² (1 mm grid)? */
+function overlapArea(pa: Shape[], pb: Shape[], sliver: number): boolean {
+  if (!pa.length || !pb.length) return false;
+  const A = unionBox(pa.map((q) => q.box)), B = unionBox(pb.map((q) => q.box));
+  const x0 = Math.max(A[0], B[0]), y0 = Math.max(A[1], B[1]), x1 = Math.min(A[2], B[2]), y1 = Math.min(A[3], B[3]);
+  if (x0 >= x1 || y0 >= y1) return false;
+  const inside = (ps: Shape[], x: number, y: number) => ps.some(({ poly, box }) => x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3] && inPoly(poly, x, y));
+  let n = 0;
+  for (let x = Math.floor(x0) + 0.5; x < x1; x++) {
+    for (let y = Math.floor(y0) + 0.5; y < y1; y++) if (inside(pa, x, y) && inside(pb, x, y) && ++n > sliver) return true;
+  }
+  return false;
+}
+
+const boxOfPts = (pts: [number, number][]): Shape['box'] => [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1]))];
+const unionBox = (bs: [number, number, number, number][]): [number, number, number, number] => [Math.min(...bs.map((q) => q[0])), Math.min(...bs.map((q) => q[1])), Math.max(...bs.map((q) => q[2])), Math.max(...bs.map((q) => q[3]))];
+
+/** Is (x, y) inside the polygon (even-odd)? */
+function inPoly(poly: [number, number][], x: number, y: number): boolean {
+  let inn = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inn = !inn;
+  }
+  return inn;
 }
