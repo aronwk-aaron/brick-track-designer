@@ -28,6 +28,22 @@ export const BRICKTRACKS_PARTS: Record<string, Design> = {
 };
 
 /**
+ * A double crossover of BrickTracks' R104 switches: two tracks gap studs apart, a switch at each end of each, each
+ * switch's branch (an R104 curve of 22.5 degrees and LEAD) running on straight across to the other track's switch at the
+ * far end.
+ */
+function doubleCrossover(gap: number): Design {
+  const t = Math.PI / 8, across = (2 * LEAD + (gap - 16) / Math.sin(t)), long = 80 + (gap - 16) / Math.tan(t);
+  const diag = (turn: number) => [{ kind: 'curve' as const, radius: 104, angle: 22.5 * turn }, { kind: 'straight' as const, studs: across }, { kind: 'curve' as const, radius: 104, angle: -22.5 * turn }];
+  return { version: 1, gaugeStuds: 4, routes: [
+    { name: 'A', x: gap / 2, y: 0, heading: 0, segs: [{ kind: 'straight', studs: long }] },
+    { name: 'B', x: -gap / 2, y: 0, heading: 0, segs: [{ kind: 'straight', studs: long }] },
+    { name: 'A to B', x: gap / 2, y: 0, heading: 0, segs: diag(1) },
+    { name: 'B to A', x: -gap / 2, y: 0, heading: 0, segs: diag(-1) },
+  ] };
+}
+
+/**
  * BrickTracks' sets as the parts library lays them out: the switch with the curves that make a siding 16 studs over.
  * (Not yet templates: the quarter-circle turnouts (the left one comes out as one printed switch of two long routes, not
  * the bought pieces; the right one uses the R104A curve) and the three- and four-track yards (their switches follow
@@ -36,4 +52,8 @@ export const BRICKTRACKS_PARTS: Record<string, Design> = {
 export const BRICKTRACKS_SETS: Record<string, Design> = {
   'Siding R104 left (BrickTracks)': { version: 1, gaugeStuds: 4, routes: [{ name: 'Track 1', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 40 }] }, { name: 'Track 2', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 104, angle: 22.5 }, { kind: 'straight', studs: 0.218121 }, { kind: 'straight', studs: 0.218121 }, { kind: 'curve', radius: 104, angle: -11.25 }, { kind: 'curve', radius: 104, angle: -11.25 }] }] },
   'Siding R104 right (BrickTracks)': { version: 1, gaugeStuds: 4, routes: [{ name: 'Track 1', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 40 }] }, { name: 'Track 2', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 104, angle: -22.5 }, { kind: 'straight', studs: 0.218121 }, { kind: 'curve', radius: 104, angle: 11.25 }, { kind: 'straight', studs: 0.218121 }, { kind: 'curve', radius: 104, angle: 11.25 }] }] },
+  // (as MackBricks' double crossover segments for BrickTracks' R104 switches: two tracks 16 studs apart, 80 long, each
+  // switch's branch (R104 for 22.5 degrees and LEAD) meeting the far switch's at the middle, the two diagonals crossing at
+  // 45 degrees there. All of it prints, the points too: four whole bought switches would overlap each other's branch ends)
+  'Double crossover R104 (BrickTracks)': doubleCrossover(16),
 };
