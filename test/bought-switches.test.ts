@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { buildDesign, clearBuildCache } from '../src/app/build';
 import { type Design, OPTION_DEFAULTS, type PieceOptions, TEMPLATES, toRoutes } from '../src/app/design';
 import { kernel } from '../src/geom/kernel';
-import { BT_LEAD } from '../src/app/boughtswitch';
+import { BRICKTRACKS_SWITCH, BT_LEAD, findBoughtSwitches, LEGO_SWITCH } from '../src/app/boughtswitch';
+import { solve } from '../src/route/solver';
 import { routeLength, routePose } from '../src/route/route';
 import { assembledProblems } from './assembled.shared';
 
@@ -84,6 +85,20 @@ describe('switches bought as track pieces, as plain track is', { timeout: 600000
       ] };
       expect(count(buildDesign(w, short), '53407')).toBe(0);
     } finally { Object.assign(OPTION_DEFAULTS, saved); }
+  });
+  it('two switches in each other\'s way (one\'s branch end on the other\'s base): only the first bought; far enough apart, both', () => {
+    // (two LEGO left switches side by side: 20 studs apart the first's branch ends 12.96 over, its sleepers to 16.96, on
+    // the second's (from 16); 24 apart, clear)
+    const pair = (dx: number) => {
+      const sw = (x: number) => [
+        { name: 'S', x, y: 0, heading: 0, segs: [{ kind: 'straight' as const, studs: 32 }] },
+        { name: 'B', x, y: 0, heading: 0, segs: [{ kind: 'curve' as const, radius: 40, angle: 36.8699 }, { kind: 'curve' as const, radius: 40, angle: -14.3699 }] },
+      ];
+      const routes = toRoutes({ version: 1, gaugeStuds: 4, routes: [...sw(0), ...sw(dx)] });
+      return findBoughtSwitches(routes, solve(routes, { gauge: 40, step: 0.5 }).splits, [LEGO_SWITCH, BRICKTRACKS_SWITCH], 32).length;
+    };
+    expect(pair(-20)).toBe(1);
+    expect(pair(-24)).toBe(2);
   });
   it('on ballast: its ballast printed alone, seated for its underside, clear of the switch as bought', async () => {
     const saved = { ...OPTION_DEFAULTS };
