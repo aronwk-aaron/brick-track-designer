@@ -95,6 +95,14 @@ export interface SwitchParams {
   boxedThrow?: 'nail' | 'slider';
   /** (the plate-style points) Every points set a nail switch (Throw: Nail switch): no levers at all. */
   throwNail?: boolean;
+  /**
+   * (the plate-style points) Every points set thrown by BrickTracks' Removable Switch Stand, bought (Throw: BrickTracks
+   * switch stand): no lever. The slider runs out under the bed both sides to an eye in the sleeper end's middle row,
+   * by the stock rail; the stand sits on that sleeper end's two studs, either side, its peg down in the eye (BT_TAB).
+   */
+  throwBt?: boolean;
+  /** (throwBt) The eye's hole, across (mm): the stand's peg's, with its fit. */
+  btEyeHole?: number;
   /** (a set made a nail switch by its own edit, Trackwork.throw nail: a double slip's diagonal's inner set at an X centre)
    * No over-centre spring: as drawn it doesn't hold (base.ts ocOn), and there its pocket lies in the one blade's plate. */
   nailNoSpring?: boolean;
@@ -115,6 +123,14 @@ export const STAND = {
   /** the hub's disc under the eccentric, on the handle's side */
   rootR: 5.2,
 };
+
+/**
+ * BrickTracks' Removable Switch Stand's eye (throwBt), as their R104 base "A" has it, sized from their pictures (no
+ * drawing): the slider's end, eyeD across, eyeX on past the hole, in the middle row of the sleeper end beside the stock rail, its hole upright for
+ * the stand's peg; the stand sits on the two studs either side of it. eyeD: the ring across; hole: its hole (the
+ * stand's peg, a LEGO bar's 3.2, with a little fit), btEyeHole over it.
+ */
+export const BT_TAB = { eyeD: 8.4, eyeX: 4, hole: 3.3 };
 
 /** The cross-bar lever housing (leverHousing 'crossbar'): its half length, and the lever's place in its end block (the
  * reference's clip-on lever unit's tab is 7 studs out; the lever's housing reaches 10 mm past it, so 54 keeps the bar
@@ -399,6 +415,8 @@ export function pointsSet(routes: Route[], ps: PointsSet, p: SwitchParams, defau
     under: false, underOk: false,
     /** no room for a throw (it would run under other track) and p.boxedThrow 'nail': a nail switch (no lever; switch/base.ts) */
     nail: false,
+    /** (throwBt) a nail switch's short slider run out both sides to BrickTracks' stand's eye: no spring (switch/base.ts) */
+    bt: false,
     /** (throwAction 'snap') the snap clamp, where there's room for it, between the blades (bed) or on the lever's arm: where the slider's post for it is, as modelled (along the slider): filled in by switchPlan */
     snap: undefined as { kx: number; on: 'bed' | 'arm' } | undefined,
   };

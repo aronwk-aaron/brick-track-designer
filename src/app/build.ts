@@ -1352,7 +1352,7 @@ function switchParams(o: PieceOptions, gaugeStuds: number, alone: boolean) {
     // (a floor under the moving parts only with the lid over them: otherwise they go in from below, through their pockets)
     ...(o.pointsModule === 'layers' && o.ballast !== 'none' && { mechFloor: 1.2 }), endSupports: o.endSupports !== false,
     throwModule: o.throwStyle === 'bracket', mechStyle: (o.mechStyle === 'tines' ? 'tines' : 'plates') as 'tines' | 'plates', // (anything else, an older name included: the default)
-    throwStand: o.throwStyle === 'stand', throwNail: o.throwStyle === 'nail', boxedThrow: o.boxedThrow ?? 'slider', throwAction: o.throwAction ?? 'detent', bladeStyle: o.bladeStyle ?? 'simple',
+    throwStand: o.throwStyle === 'stand', throwNail: o.throwStyle === 'nail', throwBt: o.throwStyle === 'bricktracks', ...(o.btEyeHole !== undefined && { btEyeHole: o.btEyeHole }), boxedThrow: o.boxedThrow ?? 'slider', throwAction: o.throwAction ?? 'detent', bladeStyle: o.bladeStyle ?? 'simple',
     bladeLip: o.bladeLip === 'front' ? 'front' as const : 'pin' as const, // (unset, an older design: the snap lip on the pin)
     ...(alone && { ballastOnly: o.trackFitTol ?? 0.2 }) };
 }
