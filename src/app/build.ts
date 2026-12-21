@@ -1098,8 +1098,12 @@ function solveTrackwork(w: Wasm, design: Design, o: PieceOptions, step: (what: s
   const metDesign = movedDesign(design, routes, met.moves);
   // (track only with sleepers: each route's own, so a stretch of it (cut into tiles, sections, a switch's cover) has its sleepers where the whole route has them)
   if (o.sleepers === 'sleepers' && o.ballast === 'none') {
-    const j = joinedEnds(routes);
-    routes = routes.map((rt, i) => ({ ...rt, sleeperFrame: { s0: 0, L: routeLength(rt), in0: j.has(`${i}:start`), in1: j.has(`${i}:end`) } }));
+    // (where a bought base "A" ends, the track on from it is a piece of its own, its sleepers laid from that end as any
+    // piece's are, not on at the pitch of the printed points the base stands in for: as MackBricks' middle segments,
+    // a sleeper in the double crossover's dead centre)
+    const j = joinedEnds(routes), baseAEnds = bought.filter((bs) => bs.kind === BRICKTRACKS_SWITCH_BASE_A).flatMap((bs) => bs.legs.map((lg) => routePose(lg, routeLength(lg))));
+    const atBaseA = (P: Pose) => baseAEnds.some((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) < 0.5);
+    routes = routes.map((rt, i) => ({ ...rt, sleeperFrame: { s0: 0, L: routeLength(rt), in0: j.has(`${i}:start`) && !atBaseA(routePose(rt, 0)), in1: j.has(`${i}:end`) && !atBaseA(routePose(rt, routeLength(rt))) } }));
   }
   // (guard rails and third rails: where each may run, clear of the other routes, worked out on the whole design so its parts agree)
   if (routes.some((rt) => rt.extra)) routes = markClear(routes, gauge + 24);
