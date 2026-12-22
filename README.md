@@ -31,12 +31,10 @@ or dragging onto another track's end joins the two into one track, with a
 curve and a straight or an S that arrives heading into it. Free curves run
 from R24 to R1000; gentler than that, R1000 and a straight. Starting on the middle of a track branches
 off it: a switch. Select mode picks tracks (Delete removes them; copy, paste,
-mirror and turn them); the panel on the left edits any track's numbers, lays
-bought track pieces one at a time (Parts palette), sets out the tables the
-layout stands on (Tables) and changes the trackwork by hand (Trackwork); the
-Settings panel on the right has the pieces' settings (ballast and the
-underside, the switches' mechanism and throw, check rails, the print bed and
-joints, monorail); Undo and Redo, pan and zoom. Over the track the plan shows where flangeways cut the rails, check
+mirror and turn them); the tools down the left also open the templates, bought track pieces laid one at a time (Pieces) and
+the tables the layout stands on (Tables). The panel down the right has a tab for your tracks, each with its
+shape, ends and height and, under Fine-tune, settings, cuts, rails and sleepers of its own; and a tab for each
+kind of setting (track, switches, cutting, ends, fits, monorail, labels). Undo and Redo, pan and zoom. Over the track the plan shows where flangeways cut the rails, check
 rails, rail crossings, points (click to take them out or force them) and each
 switch's lever (drag it across to swap sides; hover it to see what set its
 side); below it, the pieces in 3D, which download as STL or as one 3MF (packed onto print beds: a big
@@ -70,7 +68,7 @@ shows the view it was made in. To reproduce one from a script:
 
 It prints what the report says, opens the design in a headless browser at the
 same window size and camera, waits for the build, and saves
-`…-replay-plan.png` and `…-replay-view3d.png` next to the zip. Recent (toolbar)
+`…-replay-plan.png` and `…-replay-view3d.png` next to the zip. Recent designs (the design's menu)
 keeps the last 20 designs that built in the browser.
 
 ## Contributing

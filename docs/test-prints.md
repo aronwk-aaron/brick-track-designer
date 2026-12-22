@@ -55,7 +55,7 @@ or under-extrusion). If the first or last rung is still the best, the right valu
 
 **Reading the axle bar** (12). The number over each hole is its Axle hole fit in mm, how far the hole is clear of the axle on each side, without the nought: `.1` is today's setting. The holes lie on their sides, as every axle hole in the track does: one printed upright comes out another size.
 
-For each: pick the template, wait for it to build, press STL. The zip's files are named for the coupon and its values,
+For each: pick the template, wait for it to build, press Print, then STL. The zip's files are named for the coupon and its values,
 and its README.txt lists them.
 
 ## Print settings
@@ -206,7 +206,7 @@ Anything else: ________________
 
 ## What each answer changes
 
-| Answer | Setting (Settings panel) | Now |
+| Answer | Setting | Now |
 |---|---|---|
 | 1, underside | Anti-stud fit, mm | -0.09 |
 | 1, studs | Stud fit, mm | 0.18 |

@@ -20,7 +20,7 @@ show, it says "not yet confirmed by a test print". [docs/test-prints.md](test-pr
 
 ## What you get
 
-**STL** (toolbar) downloads the parts to print. One part is a plain `.stl`. Several are a zip, `<name>.zip`, with
+**Print › STL** downloads the parts to print. One part is a plain `.stl`. Several are a zip, `<name>.zip`, with
 one file for each part, `<name>-<part>.stl`, and a `README.txt` that lists every file, which ones carry supports,
 and how the points go together. **Parts list** shows what to print and what to buy, and downloads the bought part
 as a list plus a BrickLink wanted list.
@@ -143,7 +143,7 @@ is one such seat.
 
 ### Tables, and seams
 
-Where the layout stands on tables or modules (the Tables panel), track is cut where one table meets the next, so
+Where the layout stands on tables or modules (Tables, in the tools on the left), track is cut where one table meets the next, so
 the parts list can say what goes on each table. Each table's parts join as above; the seam between tables is where
 the layout comes apart.
 
