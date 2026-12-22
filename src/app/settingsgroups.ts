@@ -54,6 +54,22 @@ export const GROUPS: Group[] = [
     keys: ['monoEndStuds', 'monoAxleHoles', 'monoAxleLengthStuds', 'monoLegoAntistud', 'monoBank', 'monoBankRampStuds',
       'monoSupportStuds', 'monoSupportBricks', 'monoSupportPlates', 'monoSupportBaseXStuds', 'monoSupportBaseYStuds', 'monoSupportAntistud', 'monoSupportBaseStuds', 'monoSupportSolid', 'monoRampJoint'] },
 ];
+/** The panel's tabs: the groups in each, in order. */
+export interface Tab { id: string; title: string; icon: string; tip: string; groups: string[] }
+export const TABS: Tab[] = [
+  { id: 'track', title: 'Track', icon: 'i-rail', tip: 'What the track is made of: sleepers, ballast, studs, bought pieces', groups: ['track', 'ballast', 'under', 'bought', 'check', 'bank'] },
+  { id: 'switches', title: 'Switches', icon: 'i-switch', tip: 'The switches\' points, levers and throws', groups: ['points', 'levers'] },
+  { id: 'cutting', title: 'Cutting', icon: 'i-cut', tip: 'The print bed, how track is cut into parts, and how the parts join', groups: ['bed', 'cuts'] },
+  { id: 'ends', title: 'Ends', icon: 'i-end', tip: 'Track ends and buffer stops', groups: ['ends'] },
+  { id: 'fits', title: 'Fits', icon: 'i-target', tip: 'How tightly it all fits LEGO and itself, and Calibrate', groups: ['fits'] },
+  { id: 'mono', title: 'Monorail', icon: 'i-mono', tip: 'Monorail beams, banked curves and supports', groups: ['mono'] },
+  { id: 'labels', title: 'Labels', icon: 'i-text', tip: 'What is engraved under the parts', groups: ['labels'] },
+];
+/** The settings most designs are made with: always listed. The others are under Fine-tune, unless they've been changed. */
+const BASIC = new Set(['printBedX', 'printBedY', 'studFit', 'antistudFit', 'axleFit', 'trackFitTol', 'cutParts', 'splitTrack', 'pieceLengthStuds', 'baseplate', 'baseplateX', 'baseplateY', 'joint', 'axleStuds',
+  'pegOnBallast', 'axleHoles', 'bufferStyle', 'sleepers', 'gaugeStuds', 'ballast', 'ballastLeftStuds', 'ballastRightStuds', 'trackBallast', 'curveStuds', 'grip', 'bladeStyle', 'pointBlades',
+  'throwStyle', 'leverHousing', 'throwSide', 'threeWayLevers', 'bankRampAt', 'legoTrack', 'labelText', 'labelSize', 'monoLabels', 'monoEndStuds', 'monoAxleHoles', 'monoBank', 'monoSupportStuds', 'monoSupportBricks']);
+
 /** Where a setting is in the panel, as a message says it: "Settings › Fits". */
 export const whereSet = (key: string): string => `Settings › ${GROUPS.find((g) => g.keys.includes(key))!.title}`;
 
@@ -95,7 +111,7 @@ const HIDDEN_WHEN: Record<string, (c: OptCtx) => boolean> = {
   monoSupportBaseStuds: (c) => !((c.o.monoSupportStuds ?? 0) > 0), monoSupportSolid: (c) => !((c.o.monoSupportStuds ?? 0) > 0), monoRampJoint: (c) => !((c.o.monoSupportStuds ?? 0) > 0),
 };
 
-export interface Row { f: OptField; /** heading over it */ sub?: string; /** why what's under that heading isn't used in this design */ subUnused?: string; /** why it can't be changed now */ off?: string; /** a feature that's off: listed only when searched for */ hidden: boolean; changed: boolean }
+export interface Row { f: OptField; /** always listed (else under Fine-tune) */ basic: boolean; /** the heading it's under in its group, and why the design has no use for what's there */ under?: { title: string; unused?: string }; /** heading over it */ sub?: string; /** why what's under that heading isn't used in this design */ subUnused?: string; /** why it can't be changed now */ off?: string; /** a feature that's off: listed only when searched for */ hidden: boolean; changed: boolean }
 export interface GroupView {
   group: Group; rows: Row[]; /** how many settings are away from their default */ changed: number; total: number;
   /** settings not listed because their feature is off */ hiddenCount: number; unused?: string; summary: string;
@@ -129,7 +145,7 @@ export function groupView(form: OptSection[], c: OptCtx, facts: Facts, query = '
       const hidden = (HIDDEN_WHEN[key]?.(c) ?? false) || (sub?.needs === 'coupons' && !facts.coupons), ch = isChanged(f, c.o);
       if (ch) changed++;
       if (words.length ? !words.every((w) => searchText(f).includes(w)) : hidden) { if (hidden && sub?.needs !== 'coupons') hiddenCount++; continue; }
-      rows.push({ f, ...(due && sub && { sub: sub.title, subUnused: unusedWhy(sub, facts) }), off: f.off?.(c), hidden, changed: ch });
+      rows.push({ f, basic: BASIC.has(key) || ch, ...(sub && { under: { title: sub.title, unused: unusedWhy(sub, facts) } }), ...(due && sub && { sub: sub.title, subUnused: unusedWhy(sub, facts) }), off: f.off?.(c), hidden, changed: ch });
       due = false;
     }
     if (words.length && !rows.length) continue;

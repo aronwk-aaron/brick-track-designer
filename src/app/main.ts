@@ -51,10 +51,13 @@ import { initTemplateBrowser } from './templatebrowser';
 import { carryChange, type Joint, jointNames, pruneApart, renameApart, setApart, tidyExpert } from './connections';
 import { type CopiedEdit, copyEdits, followTrackwork, isEdit, leftOver, mirrorAnchors, pasteEdits, reconcileTrackwork, renameAnchors } from './twfollow';
 import { type OptChoice, optionForm, type OptCtx, type OptField } from './settings';
-import { designFacts, GROUPS, groupFields, groupView, resetFields, whereSet } from './settingsgroups';
+import { designFacts, groupFields, groupView, type GroupView, resetFields, type Row as OptRow, TABS, whereSet } from './settingsgroups';
 import { touchTips } from './tips';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+/** What the panel down the right shows: the tracks, a tab of the settings, the pieces, the tables; undefined: it's shut. */
+type Side = string | undefined;
+let side: Side, lastSet = 'track';
 const routesEl = $('routes'), infoEl = $('info'), errEl = $('error');
 const STORE = 'btd-design';
 
@@ -160,8 +163,25 @@ const btn = (text: string, fn: () => void, title = '') => {
 };
 const field = (label: string, ...els: HTMLElement[]) => {
   const d = document.createElement('label'); d.className = 'field';
-  const s = document.createElement('span'); s.textContent = label; d.append(s, ...els); return d;
+  const s = document.createElement('span'); s.textContent = label; d.append(s, ...els);
+  for (const e of els) if (e instanceof HTMLInputElement && e.type === 'number') stepped(e, d);
+  return d;
 };
+let fieldIds = 0;
+/** − and + beside a number (a step each, kept to its range; the box still takes any number). lab: its label, which then names the box alone (a press on the label's text pressed −, its first button). */
+function stepped(inp: HTMLInputElement, lab?: HTMLLabelElement) {
+  if (lab) { inp.id ||= `n${++fieldIds}`; lab.htmlFor = inp.id; }
+  const wrap = document.createElement('span'); wrap.className = 'stepper';
+  const go = (dir: 1 | -1) => {
+    if (inp.disabled) return;
+    const step = Number(inp.step) || 1, lo = inp.min === '' ? -Infinity : Number(inp.min), hi = inp.max === '' ? Infinity : Number(inp.max);
+    // (an empty box: from what it says it is then, its placeholder)
+    const at = Number(inp.value === '' ? inp.placeholder : inp.value) || 0;
+    inp.value = String(+Math.min(hi, Math.max(lo, Math.round((at + dir * step) / step) * step)).toFixed(4)); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const b = (t: string, dir: 1 | -1, what: string) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'step'; x.textContent = t; x.title = what; x.tabIndex = -1; x.setAttribute('aria-label', `${what}: ${lab?.querySelector('span')?.textContent ?? inp.getAttribute('aria-label') ?? ''}`); x.addEventListener('click', (e) => { e.preventDefault(); go(dir); }); return x; };
+  inp.replaceWith(wrap); wrap.append(b('−', -1, 'Less'), inp, b('+', 1, 'More'));
+}
 
 /**
  * Route i changed on its card (its place, a piece of its shape): the tracks joined to it go with it, as when it's
@@ -188,8 +208,8 @@ function segRow(r: DRoute, k: number, i: number): HTMLElement {
   rm.disabled = !!why;
   acts.append(rm); head.append(lab, acts); row.append(head);
   if (sg.kind === 'straight') row.append(field('Straight, studs', num(sg.studs, (n) => { carrying(i, () => { sg.studs = n; }); soon(render); }, 1, 'Length in studs.', LIMITS.straight)));
-  else row.append(field('Curve: radius, studs', num(sg.radius, (n) => { carrying(i, () => { (sg as Extract<DSeg, { kind: 'curve' }>).radius = n; }); soon(render); }, 8, isMono(r) ? 'Radius in studs (LEGO\'s monorail curves are R22).' : 'Radius in studs (the usual curves run 24 + 8k).', radiusRange(r))),
-    field('angle ° (+ left)', num(sg.angle, (n) => { carrying(i, () => { (sg as Extract<DSeg, { kind: 'curve' }>).angle = n; }); soon(render); }, 0.5, 'How far it turns, degrees: + left, - right. A whole turn at most: add another curve to go on.', LIMITS.angle)));
+  else row.append(field('Radius, studs', num(sg.radius, (n) => { carrying(i, () => { (sg as Extract<DSeg, { kind: 'curve' }>).radius = n; }); soon(render); }, 8, isMono(r) ? 'Radius in studs (LEGO\'s monorail curves are R22).' : 'Radius in studs (the usual curves run 24 + 8k).', radiusRange(r))),
+    field('Angle ° (+ left)', num(sg.angle, (n) => { carrying(i, () => { (sg as Extract<DSeg, { kind: 'curve' }>).angle = n; }); soon(render); }, 0.5, 'How far it turns, degrees: + left, - right. A whole turn at most: add another curve to go on.', LIMITS.angle)));
   row.append(...bankFields(sg, isMono(r)));
   return row;
 }
@@ -280,17 +300,11 @@ function bankFields(sg: DSeg, mono: boolean): HTMLElement[] {
       delete sg.bankRamps;
       changed();
     });
-    return [field('bank °', i)];
+    return [field('Bank °', i)];
   }
   // (a straight: no bank at all, so no rows for it)
   const curve = sg.kind === 'curve' && !mono ? sg : undefined;
   if (!curve) return [];
-  const noBank = 'only curves bank';
-  const locked = (el: HTMLElement, why: string | undefined) => {
-    if (!why) return el;
-    const n = document.createElement('small'); n.className = 'desc why'; n.textContent = `Locked: ${why}.`;
-    const d = document.createElement('div'); d.className = 'stack'; d.append(el, n); return d;
-  };
   const bank = num(curve?.bank ?? 0, (n) => {
     if (!curve) return;
     const v = Math.min(Math.max(n, 0), BANK_MAX);
@@ -310,10 +324,8 @@ function bankFields(sg: DSeg, mono: boolean): HTMLElement[] {
   sel.title = choices[sel.value as BankRamps][1];
   sel.disabled = !curve?.bank;
   sel.addEventListener('change', () => { if (!curve) return; if (sel.value === 'both') delete curve.bankRamps; else curve.bankRamps = sel.value as BankRamps; changed(true); });
-  return [
-    locked(field('bank °', bank), curve ? undefined : noBank),
-    locked(field('at a route end', sel), !curve ? noBank : !curve.bank ? 'set a bank first' : undefined),
-  ];
+  // (where the ramps go is asked once there's a bank to ease)
+  return [field('Bank °', bank), ...(curve.bank ? [field('At the track\'s ends', sel)] : [])];
 }
 
 // Which route cards are open (by the route's name, as the trackwork knows it: its place in the list changes as others are deleted or joined); the selected one always is.
@@ -471,7 +483,7 @@ function renderCircle() {
     inp.addEventListener('input', () => { const n = Number(inp.value); if (inp.value !== '' && Number.isFinite(n)) on(n); });
     // (what was typed, put right in place: not drawn again, which would lose a click on Add)
     inp.addEventListener('change', () => { inp.value = String(inp === rIn.current ? circleR : circleN); });
-    f.append(sp, inp); return { f, inp };
+    f.append(sp, inp); stepped(inp, f); return { f, inp };
   };
   const rIn: { current?: HTMLInputElement } = {};
   const info = document.createElement('div'); info.className = 'cnote';
@@ -986,16 +998,7 @@ const drawItemCard = () => keepingFocus($('itemcard'), renderItemCard);
  */
 function inspectorFinish(box: HTMLElement, status: string) {
   for (const inp of box.querySelectorAll<HTMLInputElement>('input[type=number]')) {
-    if (inp.closest('.stepper')) continue;
-    const wrap = document.createElement('span'); wrap.className = 'stepper';
-    const go = (dir: 1 | -1) => {
-      if (inp.disabled) return;
-      const step = Number(inp.step) || 1, lo = inp.min === '' ? -Infinity : Number(inp.min), hi = inp.max === '' ? Infinity : Number(inp.max);
-      const v = Math.min(hi, Math.max(lo, Math.round(((Number(inp.value) || 0) + dir * step) / step) * step));
-      inp.value = String(+v.toFixed(4)); inp.dispatchEvent(new Event('change'));
-    };
-    const b = (t: string, dir: 1 | -1, what: string) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'step'; x.textContent = t; x.title = what; x.setAttribute('aria-label', `${what}: ${inp.getAttribute('aria-label') ?? inp.title}`); x.disabled = inp.disabled; x.addEventListener('click', () => go(dir)); return x; };
-    inp.replaceWith(wrap); wrap.append(b('−', -1, 'One step less'), inp, b('+', 1, 'One step more'));
+    if (!inp.closest('.stepper')) stepped(inp, inp.closest('label') ?? undefined);
   }
   const st = document.createElement('div'); st.className = 'istatus'; st.textContent = status;
   box.querySelector(':scope > b')?.after(st);
@@ -1037,11 +1040,11 @@ function drawForms() {
   // (the rows go: no piece left picked out by one that's gone)
   canvas.highlightSeg = undefined;
   routesEl.replaceChildren();
-  $('routes-title').textContent = design.routes.length ? `Routes (${design.routes.length})` : 'Routes';
+  sideTitle();
   $('empty').hidden = design.routes.length > 0;
   if (!design.routes.length) {
     const e = document.createElement('div'); e.className = 'empty';
-    e.textContent = 'No track yet. Draw on the grid, pick a template, or add a route by numbers.';
+    e.textContent = 'No track yet. Draw on the grid, pick a template, or add one by numbers.';
     routesEl.append(e);
   }
   design.routes.forEach((r, i) => routesEl.append(makeCard(r, i)));
@@ -1052,7 +1055,7 @@ function lockToggle(x: { locked?: boolean }): HTMLElement {
   const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = x.locked === true;
   cb.addEventListener('change', () => { setLocked(x, cb.checked); changed(true); });
   lab.title = 'Locked: it can be selected and copied, but not moved, reshaped, mirrored, turned or deleted until you untick this.';
-  lab.append(cb, ' Locked: not moved, reshaped, mirrored, turned or deleted');
+  lab.append(cb, ' Locked, so it can\'t be moved or changed');
   return lab;
 }
 /**
@@ -1482,6 +1485,8 @@ function cutsSection(box: HTMLElement, r: DRoute, i: number) {
   row.append(addB, keep, auto);
   box.append(only, row);
 }
+/** The card's sections that are the expert tools' (items.ts EXPERT_SECTIONS), by title. */
+const FINE_PARTS = new Set(['Bed and underside', 'Sleepers', 'Rails', 'Labels', 'Cuts into parts']);
 /** One route's card: its heading, and its form when it's open (a folded one is its heading only). */
 function makeCard(r: DRoute, i: number): HTMLElement {
   {
@@ -1519,6 +1524,8 @@ function makeCard(r: DRoute, i: number): HTMLElement {
         body.append(b);
       }
     }
+    // (the expert tools' sections, after the others, under the line that shows them)
+    const fine = document.createElement('div');
     // (the card in folding sections, each remembered open or shut for every card: only the shape open to start with)
     const part = (title: string, note = '', toggle?: { on: boolean; set: (v: boolean) => void; tip: string; locked?: string }) => {
       const d2 = document.createElement('details'); d2.className = 'rsub'; d2.open = openParts.has(title) && (!toggle || toggle.on);
@@ -1534,7 +1541,7 @@ function makeCard(r: DRoute, i: number): HTMLElement {
       }
       if (note) { const n2 = document.createElement('span'); n2.textContent = note; s2.append(n2); }
       d2.addEventListener('toggle', () => { if (d2.open) openParts.add(title); else openParts.delete(title); keepParts(); });
-      const b2 = document.createElement('div'); d2.append(s2, b2); body.append(d2); return b2;
+      const b2 = document.createElement('div'); d2.append(s2, b2); (FINE_PARTS.has(title) ? fine : body).append(d2); return b2;
     };
     const shape = part('Shape', `${r.segs.length} piece${r.segs.length === 1 ? '' : 's'}`);
     const hBox = document.createElement('div');
@@ -1676,6 +1683,14 @@ function makeCard(r: DRoute, i: number): HTMLElement {
         canvas.selected = keep[0]; canvas.extra = new Set(keep.slice(1)); updateSelbar();
       }),
     );
+    if (!isMono(r)) {
+      const tune = document.createElement('button');
+      tune.type = 'button'; tune.className = 'finetune'; tune.setAttribute('aria-expanded', String(expertTools));
+      tune.textContent = expertTools ? '▾ Fine-tuning' : '▸ Fine-tune: ballast, cuts, rails, sleepers, labels';
+      tune.title = expertTools ? 'Hide the fine-tuning, on the plan and in the cards: nothing in the design changes' : 'Give this track, or part of it, settings of its own; cut it where you choose; edit its rails and sleepers one by one';
+      tune.addEventListener('click', () => setExpert(!expertTools));
+      body.append(tune, fine);
+    }
     more.lastElementChild!.className = 'danger';
     shape.append(add, rangeNote(`A straight: 0 to 2000 studs. A curve: radius ${radiusRange(r)[0]} to ${radiusRange(r)[1]} studs, up to 360° either way (add another to go on round).`)); body.append(more);
     box.append(sum, body);
@@ -1740,9 +1755,19 @@ function stopBuild() {
 }
 
 /** The status line under the 3D view: what was built (info), what's wrong or worth knowing (problem), and Rebuild when it's out of date. */
-function setStatus(info: string, problem = '', rebuild = false, warn = false) {
+/** The build's notes, over the foot of the view: open or shut (the bar's button). */
+const openNotes = (on: boolean) => { $('status').classList.toggle('open', on); $('notes-btn').setAttribute('aria-expanded', String(on)); };
+$('notes-btn').addEventListener('click', () => openNotes(!$('status').classList.contains('open')));
+/** built: a finished build, as the bar says it in short; its line and its notes are then shown when asked for. */
+function setStatus(info: string, problem = '', rebuild = false, warn = false, built?: string) {
   infoEl.textContent = info; errEl.textContent = problem; errEl.classList.toggle('warn', warn);
   $('rebuild').hidden = !rebuild;
+  // (what a build says is in the bar: its parts, and its notes behind a button; anything else stays in view)
+  $('status').classList.toggle('done', built !== undefined); if (built === undefined) openNotes(false);
+  if (built !== undefined) $('sum').textContent = built; $('sum').classList.toggle('old', built === undefined);
+  const nb = $('notes-btn'), n = built !== undefined ? lastBuild.warnings.length : 0;
+  nb.hidden = built === undefined; nb.classList.toggle('plain', !n); nb.textContent = n ? `⚠ ${plural(n, 'note')}` : 'Build details';
+  nb.title = n ? 'What the build found worth knowing: click to read' : 'What was built, its size, and how long it took';
   $('view3d').classList.toggle('stale', stale);
   updateExports();
 }
@@ -1885,7 +1910,7 @@ function changed(rerender = false, record = true, build = true) {
     history.record(JSON.stringify(design), coalesceNext);
     coalesceNext = undefined;
     settleFrom = runner.id + 1; // (the next build is of the design as let go of)
-    save();
+    save(); showDesign();
     updateLegend();
     if (rerender) render();
     // (the Trackwork panel's joints are the design's as it is now: listed again where they've changed)
@@ -1934,7 +1959,7 @@ function onBuilt(d: any) {
   if (d.planDone) {
     buildDone(); stale = true;
     $('rebuild').textContent = 'Build';
-    setStatus(show3d ? 'The 3D view is built when you press Build (Auto is off).' : 'The 3D view is hidden: it\'s built when you show it.', '', show3d);
+    setStatus(show3d ? 'The 3D view is built when you press Build (Build as I draw is off).' : 'The 3D view is hidden: it\'s built when you show it.', '', show3d);
     return;
   }
   if (d.progress) { $('build-what').textContent = `${d.progress}…`; $('build-bar').style.width = `${Math.round((d.frac ?? 0) * 100)}%`; return; }
@@ -1956,7 +1981,7 @@ function onBuilt(d: any) {
   // (what's bought: the track pieces; the bricks a raised track stands on are in the parts list, not counted here)
   const nLego = pieces.filter((p) => p.lego && p.name !== 'risers-bought').length, nPrint = pieces.filter((p) => !p.lego).length;
   setStatus(`${trackwork ? `${trackwork} · ` : ''}${plural(nPrint, 'part')} to print${turnedText(i.turned ?? 0, nPrint)}${nLego ? ` · ${plural(nLego, 'bought track piece')}` : ''} · ${i.size.map((v: number) => v.toFixed(0)).join(' × ')} mm · ${(i.volume / 1000).toFixed(1)} cm³ · built in ${(i.ms / 1000).toFixed(1)} s`,
-    (i.warnings as string[]).join('; '), false, true);
+    (i.warnings as string[]).join('; '), false, true, `${plural(nPrint, 'part')} · ${(i.volume / 1000).toFixed(0)} cm³${nLego ? ` · ${nLego} bought` : ''}`);
   // (the view a report was opened with, once its parts are there; and this design kept among the ones built lately)
   if (pendingView) { const v = pendingView; pendingView = undefined; applyView(v); }
   if (d.id >= settleFrom) rememberBuilt();
@@ -2207,27 +2232,22 @@ function showColours(list: Piece[]) {
   rows.replaceChildren(...items.map(([c, t]) => { const r = document.createElement('span'), i = document.createElement('i'); i.style.background = c; r.append(i, t); return r; }));
   $('legend3d').hidden = !items.length;
 }
-// (folded to start with on a phone, where it would take half the view; as it was left, once it's been folded or opened)
-try { const v = localStorage.getItem('btd-legend3d'); $('legend3d').classList.toggle('folded', v === '0' || (v === null && matchMedia('(max-width: 760px)').matches)); } catch { /* fine */ }
-$('legend3d-fold').addEventListener('click', () => {
-  const on = !$('legend3d').classList.toggle('folded');
-  $('legend3d-fold').textContent = on ? '–' : '+';
-  try { localStorage.setItem('btd-legend3d', on ? '1' : '0'); } catch { /* fine */ }
-});
-$('legend3d-fold').textContent = $('legend3d').classList.contains('folded') ? '+' : '–';
+// (shut to start with, as the plan's)
+const fold3d = (on: boolean) => { $('legend3d').classList.toggle('folded', on); $('legend3d-fold').classList.toggle('on', !on); $('legend3d-fold').setAttribute('aria-expanded', String(!on)); try { localStorage.setItem('btd-legend3d', on ? '0' : '1'); } catch { /* fine */ } };
+{ let open = false; try { open = localStorage.getItem('btd-legend3d') === '1' && !finger(); } catch { /* fine */ } fold3d(!open); }
+$('legend3d-fold').addEventListener('click', () => fold3d(!$('legend3d').classList.contains('folded')));
 const showKind = (k: string) => (k === 'cassette' ? 'track' : k === 'bracket' ? 'lever' : k);
 function applyShown() {
   redraw3d();
   meshes.forEach((m, k) => { m.visible = shown.has(showKind(meshKinds[k])); const sp = m.getObjectByName('supports'); if (sp) sp.visible = shown.has('supports'); });
   // (only the buttons for parts there are; Explode only with parts to pull apart)
   const kinds = new Set(meshKinds.map(showKind));
-  document.querySelectorAll<HTMLButtonElement>('#views .show').forEach((b) => { b.classList.toggle('on', shown.has(b.dataset.show!)); if (b.dataset.show !== 'supports') b.hidden = !kinds.has(b.dataset.show!) || kinds.size < 2; });
-  $('views-sep2').hidden = kinds.size < 2;
+  document.querySelectorAll<HTMLButtonElement>('#show-row .show').forEach((b) => { b.classList.toggle('on', shown.has(b.dataset.show!)); if (b.dataset.show !== 'supports') b.hidden = !kinds.has(b.dataset.show!) || kinds.size < 2; });
   $('show-supports').hidden = !meshes.some((m) => m.getObjectByName('supports'));
   explodeEl.disabled = meshes.length < 2; explodeEl.parentElement!.title = meshes.length < 2 ? 'One part: nothing to pull apart' : 'Pull the parts apart to see where they separate';
   for (const id of ['view-top', 'view-under', 'view-frame']) $<HTMLButtonElement>(id).disabled = !meshes.length;
 }
-document.querySelectorAll<HTMLButtonElement>('#views .show').forEach((b) => b.addEventListener('click', () => {
+document.querySelectorAll<HTMLButtonElement>('#show-row .show').forEach((b) => b.addEventListener('click', () => {
   const k = b.dataset.show!; if (shown.has(k)) shown.delete(k); else shown.add(k);
   try { localStorage.setItem('btd-shown', JSON.stringify([...shown])); localStorage.setItem('btd-shown-bought', '1'); } catch { /* fine */ }
   applyShown();
@@ -2535,7 +2555,13 @@ function saveFile(as = false) {
   download(new Blob([JSON.stringify(design, null, 2)], { type: 'application/json' }), `${fileBase()}.btd.json`);
   markClean(); showSaveName();
 }
-const showSaveName = () => { $('save').title = `${design.name ? `Save the design as ${fileBase()}.btd.json (Ctrl+S). Shift+click, or Ctrl+Shift+S: under another name` : 'Save the design as a file (Ctrl+S): asks its name the first time'}; it's also kept in this browser as you work`; };
+$('rename').addEventListener('click', () => { if (askName()) canvas.draw(); });
+/** The bar says what the design's called, and whether a file has it as it is. */
+function showDesign() {
+  $('design-name').textContent = design.name || 'Untitled design';
+  $('saved').textContent = !design.routes.length && !design.tables?.length ? '' : hasUnsaved() ? 'Not saved to a file' : 'Saved';
+}
+const showSaveName = () => { showDesign(); $('save').title = `${design.name ? `Save the design as ${fileBase()}.btd.json (Ctrl+S). Shift+click, or Ctrl+Shift+S: under another name` : 'Save the design as a file (Ctrl+S): asks its name the first time'}; it's also kept in this browser as you work`; };
 $('save').addEventListener('click', (e) => saveFile(e.shiftKey));
 $('save-as').addEventListener('click', () => saveFile(true));
 const loadInput = $<HTMLInputElement>('load-file');
@@ -2664,9 +2690,9 @@ document.querySelectorAll<HTMLElement>('#legend [data-layer]').forEach((el) => {
 });
 // (the legend folded away, remembered)
 const legendEl = $('legend');
-const foldLegend = (on: boolean) => { legendEl.classList.toggle('folded', on); $('legend-fold').textContent = on ? '+' : '–'; try { localStorage.setItem('btd-legend', on ? '0' : '1'); } catch { /* fine */ } };
-// (a touch screen: folded to start with, the plan's small; the Pick list and its buttons stay)
-try { const v = localStorage.getItem('btd-legend'); legendEl.classList.toggle('folded', v === '0' || (v === null && finger())); $('legend-fold').textContent = legendEl.classList.contains('folded') ? '+' : '–'; } catch { /* fine */ }
+const foldLegend = (on: boolean) => { legendEl.classList.toggle('folded', on); $('legend-fold').classList.toggle('on', !on); $('legend-fold').setAttribute('aria-expanded', String(!on)); try { localStorage.setItem('btd-legend', on ? '0' : '1'); } catch { /* fine */ } };
+// (shut to start with: open, it covers the plan)
+{ let open = false; try { open = localStorage.getItem('btd-legend') === '1' && !finger(); } catch { /* fine */ } foldLegend(!open); }
 $('legend-fold').addEventListener('click', () => foldLegend(!legendEl.classList.contains('folded')));
 // The Pick list (in the legend, with the expert tools shown): what a click on the plan takes; remembered.
 {
@@ -2752,6 +2778,7 @@ canvas.draw();
 const setMode = (m: 'draw' | 'select' | 'measure') => {
   canvas.mode = m; canvas.stopDrawing();
   $('mode-draw').classList.toggle('on', m === 'draw'); $('mode-select').classList.toggle('on', m === 'select'); $('mode-measure').classList.toggle('on', m === 'measure');
+  $('drawbar').hidden = m !== 'draw';
 };
 $('mode-draw').addEventListener('click', () => setMode('draw'));
 $('mode-select').addEventListener('click', () => setMode('select'));
@@ -2759,21 +2786,28 @@ $('mode-measure').addEventListener('click', () => setMode('measure'));
 $('fit').addEventListener('click', () => canvas.fit());
 // Show or hide the 3D preview (remembered in the browser).
 const mainEl = document.querySelector('main')!;
-const set3d = (on: boolean) => {
-  mainEl.classList.toggle('no3d', !on);
+type ViewMode = 'plan' | 'both' | '3d';
+let viewMode: ViewMode = show3d ? 'both' : 'plan';
+try { if (show3d && localStorage.getItem('btd-3d') === '3d') viewMode = '3d'; } catch { /* fine */ }
+const set3d = (m: ViewMode) => {
+  viewMode = m; show3d = m !== 'plan';
+  mainEl.classList.toggle('no3d', !show3d); mainEl.classList.toggle('only3d', m === '3d');
   // (the status line, with the build's progress, goes with the plan while the 3D view is hidden)
-  (on ? $('view3d') : $('plan')).append($('buildstatus'), $('status'));
-  $('toggle-3d').classList.toggle('on', on);
-  try { localStorage.setItem('btd-3d', on ? '1' : '0'); } catch { /* fine */ }
+  (show3d ? $('view3d') : $('plan')).append($('buildstatus'), $('status'));
+  for (const [id, v] of [['view-plan', 'plan'], ['view-both', 'both'], ['view-3d', '3d']] as const) { $(id).classList.toggle('on', v === m); $(id).setAttribute('aria-pressed', String(v === m)); }
+  try { localStorage.setItem('btd-3d', m === 'plan' ? '0' : m === '3d' ? '3d' : '1'); } catch { /* fine */ }
 };
-set3d(show3d);
-const toggle3d = () => {
-  show3d = !show3d; set3d(show3d);
+set3d(viewMode);
+const showView = (m: ViewMode) => {
+  if (m === viewMode) return;
+  const was = show3d; set3d(m);
+  if (was === show3d) return;
   dropBuild();
   // (shown again, out of date: built now, if Auto's on; else it says to press Build)
-  if (show3d && stale) { if (autoBuild) { stale = false; requestBuild(true); } else { $('rebuild').textContent = 'Build'; setStatus('The 3D view is built when you press Build (Auto is off).', '', true); } }
+  if (show3d && stale) { if (autoBuild) { stale = false; requestBuild(true); } else { $('rebuild').textContent = 'Build'; setStatus('The 3D view is built when you press Build (Build as I draw is off).', '', true); } }
 };
-$('toggle-3d').addEventListener('click', toggle3d);
+const toggle3d = () => showView(show3d ? 'plan' : 'both');
+$('view-plan').addEventListener('click', () => showView('plan')); $('view-both').addEventListener('click', () => showView('both')); $('view-3d').addEventListener('click', () => showView('3d'));
 // (a step of the history is a design as any other: checked as it's taken, and whatever was being dragged on the plan let go of, not carried on with on a design it wasn't begun on)
 const restore = (json: string) => { try { design = readDesign(JSON.parse(json)); } catch { return; } replaced(); save(); render(); canvas.draw(); updateHistoryButtons(); showSaveName(); requestBuild(); };
 const undo = () => { const j = history.undo(); if (j !== undefined) restore(j); };
@@ -2805,37 +2839,57 @@ addEventListener('keydown', (e) => {
   if (e.key === 'p' || e.key === 'P') toggle3d();
   if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey) canvas.fit(true);
   if (e.key === '?') openDialog(helpEl, $('help-close'));
-  if (e.key === ',') openSettings(settingsEl.hidden);
+  if (e.key === ',') setSide(isSet(side) ? undefined : lastSet);
 });
 
-// Settings: a panel down the right (as the routes' down the left), shown or hidden from the toolbar (or ","), remembered.
+// The panel down the right: the tracks, a tab of the settings, or (from the tools) the pieces or the tables; or shut. Remembered, but on a phone, where it covers the view.
 const settingsEl = $('settings');
-function openSettings(on: boolean, draw = true) {
-  settingsEl.hidden = !on; document.body.classList.toggle('settings', on); $('settings-open').classList.toggle('on', on);
-  try { localStorage.setItem('btd-settings', on ? '1' : '0'); } catch { /* fine */ }
-  if (on && draw) renderOptions();
+const narrow = () => matchMedia('(max-width: 760px)').matches;
+const isSet = (s: Side) => TABS.some((x) => x.id === s);
+function sideTitle() {
+  const n = design.routes.length;
+  $('routes-title').textContent = side === 'pieces' ? 'Pieces' : side === 'tables' ? 'Tables' : n ? `Tracks (${n})` : 'Tracks';
 }
-// (drawn with the rest of the form further down)
-try { if (localStorage.getItem('btd-settings') === '1') openSettings(true, false); } catch { /* fine */ }
-$('settings-open').addEventListener('click', () => openSettings(settingsEl.hidden));
-$('settings-close').addEventListener('click', () => openSettings(false));
+function setSide(s: Side, draw = true) {
+  side = s; if (s) document.body.dataset.side = s; else delete document.body.dataset.side;
+  if (isSet(s)) lastSet = s!;
+  settingsEl.hidden = !isSet(s);
+  for (const b of $('tabs').querySelectorAll('button')) { const on = b.id === `tab-${s}`; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }
+  for (const [id, on] of [['tool-pieces', s === 'pieces'], ['tool-tables', s === 'tables'], ['toggle-panel', s === 'tracks'], ['settings-open', isSet(s)]] as const) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-expanded', String(on)); }
+  sideTitle();
+  try { localStorage.setItem('btd-side', s ?? ''); } catch { /* fine */ }
+  if (isSet(s) && draw) { if (optQuery) { optQuery = ''; $<HTMLInputElement>('settings-search').value = ''; } $('options').scrollTop = 0; renderOptions(); }
+}
+/** A tab or a tool's panel pressed: opened, or shut if it's the one that's open. */
+const pressSide = (s: string) => setSide(side === s ? undefined : s);
+{
+  const tab = (id: string, title: string, icon: string, tip: string) => {
+    const b = document.createElement('button'); b.type = 'button'; b.id = `tab-${id}`; b.title = tip; b.setAttribute('role', 'tab');
+    b.innerHTML = `<svg><use href="#${icon}"/></svg><span></span>`; b.querySelector('span')!.textContent = title;
+    b.addEventListener('click', () => pressSide(id)); return b;
+  };
+  $('tabs').append(tab('tracks', 'Tracks', 'i-list', 'Your tracks, each with its shape, ends and height'), document.createElement('hr'), ...TABS.map((x) => tab(x.id, x.title, x.icon, x.tip)));
+  // (up and down move between the tabs)
+  $('tabs').addEventListener('keydown', (e) => {
+    const d = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0; if (!d) return;
+    const bs = [...$('tabs').querySelectorAll('button')], i = bs.indexOf(document.activeElement as HTMLButtonElement);
+    e.preventDefault(); bs[(i + d + bs.length) % bs.length].focus();
+  });
+}
+let sideAt = 'tracks';
+try { const v = localStorage.getItem('btd-side'); if (v !== null) sideAt = v; } catch { /* fine */ }
+$('tool-pieces').addEventListener('click', () => pressSide('pieces')); $('tool-tables').addEventListener('click', () => pressSide('tables'));
+$('toggle-panel').addEventListener('click', () => pressSide('tracks'));
+$('settings-open').addEventListener('click', () => setSide(isSet(side) ? undefined : lastSet));
+for (const b of document.querySelectorAll('.side-close')) b.addEventListener('click', () => setSide(undefined));
 {
   const search = $<HTMLInputElement>('settings-search');
   search.addEventListener('input', () => { optQuery = search.value.trim(); renderOptions(); });
   search.addEventListener('keydown', (e) => { if (e.key === 'Escape' && search.value) { e.stopPropagation(); search.value = ''; optQuery = ''; renderOptions(); } });
-  $('settings-fold').addEventListener('click', () => {
-    const fold = GROUPS.some((g) => openSecs.has(g.id));
-    for (const g of GROUPS) { if (fold) openSecs.delete(g.id); else openSecs.add(g.id); }
-    keepSecs(); renderOptions();
-  });
 }
 
-// (the header's height, for the side panels that slide over the view on a phone)
-const headH = () => document.documentElement.style.setProperty('--head-h', `${document.querySelector('header')!.offsetHeight}px`);
-addEventListener('resize', headH); headH();
-// (a phone: the routes panel starts closed, unless it was left open; the panels close when you tap the plan)
-const narrow = () => matchMedia('(max-width: 760px)').matches;
-$('track').addEventListener('touchstart', () => { if (narrow()) { if (!document.body.classList.contains('nopanel')) $('toggle-panel').click(); if (!settingsEl.hidden) openSettings(false); } }, { passive: true });
+// (a phone: a tap on the plan shuts the panel over it)
+$('track').addEventListener('touchstart', () => { if (narrow() && side) setSide(undefined); }, { passive: true });
 
 // ---------- reporting a problem, and the designs built lately ----------
 /** What the page knows, for a report (report.ts says what goes in it). */
@@ -2956,23 +3010,11 @@ for (const d of [helpEl, choicesEl]) {
   d.addEventListener('close', () => d.classList.remove('open'));
   d.addEventListener('click', (e) => { const r = d.getBoundingClientRect(); if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close(); });
 }
-$('help-open').addEventListener('click', () => openDialog(helpEl, $('help-close')));
 $('about-open').addEventListener('click', () => { openDialog(helpEl, $('help-close')); helpEl.scrollTop = 0; });
 $('help-close').addEventListener('click', () => helpEl.close());
 // (over the whole page, the toolbar and panels dimmed under them too, not only the plan)
 document.body.append(helpEl, choicesEl);
 $('choices-close').addEventListener('click', () => choicesEl.close());
-
-// The routes panel: shown or hidden (remembered).
-const setPanel = (on: boolean) => {
-  document.body.classList.toggle('nopanel', !on);
-  $('toggle-panel').classList.toggle('on', on);
-  try { localStorage.setItem('btd-panel', on ? '1' : '0'); } catch { /* fine */ }
-};
-let showPanel = true;
-try { const v = localStorage.getItem('btd-panel'); showPanel = v === null ? !matchMedia('(max-width: 760px)').matches : v !== '0'; } catch { /* fine */ }
-setPanel(showPanel);
-$('toggle-panel').addEventListener('click', () => { showPanel = !showPanel; setPanel(showPanel); });
 
 // The splitter between the plan and the 3D view (its share remembered).
 const splitter = $('splitter');
@@ -3235,9 +3277,10 @@ function switchesNow() {
   const items = canvas?.overlay?.items;
   return items && items.some((it) => it.kind === 'points' && !it.off && !it.cand);
 }
-/** Which settings groups are open (by id), remembered in this browser; the search box's text. */
-const openSecs: Set<string> = (() => { try { const v = JSON.parse(localStorage.getItem('btd-settings-groups') ?? 'null'); if (Array.isArray(v)) return new Set<string>(v); } catch { /* (none kept) */ } return new Set(['track']); })();
-const keepSecs = () => { try { localStorage.setItem('btd-settings-groups', JSON.stringify([...openSecs])); } catch { /* (not kept) */ } };
+/** The groups whose Fine-tune is open (by id), remembered in this browser; the settings whose help is showing; the search box's text. */
+const openFine: Set<string> = (() => { try { const v = JSON.parse(localStorage.getItem('btd-settings-fine') ?? 'null'); if (Array.isArray(v)) return new Set<string>(v); } catch { /* (none kept) */ } return new Set<string>(); })();
+const keepFine = () => { try { localStorage.setItem('btd-settings-fine', JSON.stringify([...openFine])); } catch { /* (not kept) */ } };
+const openHelp = new Set<string>();
 let optQuery = '';
 /** The settings' example pictures (public/options/<key>-<value>.webp, made by scripts/option-pictures.mts): each setting's
  * values that have one (index.json; a text's empty value: none). */
@@ -3293,111 +3336,125 @@ function drawOptions() {
   const setOpt = (f: OptField, v: string | number | boolean) => {
     if (f.set) f.set(v); else design.options = { ...design.options, [f.key]: v };
   };
-  // (searching: only the settings whose label, help or choices have every word in them, their groups open)
-  const words = optQuery.toLowerCase().split(/\s+/).filter(Boolean);
+  /** One setting: a choice as cards with their pictures, a number with − and +, on or off as a switch; its help behind its ?, and why it's locked always in sight. */
+  const optRow = (row: OptRow): HTMLElement => {
+    const f = row.f, off = row.off;
+    const cur = f.get ? f.get() : (o as unknown as Record<string, string | number | boolean>)[f.key];
+    const def = f.def ?? (OPTION_DEFAULTS as unknown as Record<string, string | number | boolean>)[f.key];
+    const wrap = document.createElement('div'); wrap.className = 'opt'; wrap.classList.toggle('off', !!off); wrap.classList.toggle('changed', row.changed);
+    const say = (txt: string, cls = 'desc') => { const d = document.createElement('small'); d.className = cls; d.textContent = txt; wrap.append(d); };
+    const take = (v: string | number | boolean, then = renderOptions) => { setOpt(f, v); coalesceNext = f.key; changed(true); then(); };
+    // (the name, and ? : what it does, its range and default, and its pictures side by side)
+    const name = document.createElement('span'); name.className = 'lab'; name.append(f.label);
+    const help = document.createElement('div'); help.className = 'help'; help.hidden = !openHelp.has(f.key);
+    const para = (txt?: string | false) => { if (txt) { const p = document.createElement('p'); p.textContent = txt; help.append(p); } };
+    const chosen = f.choices?.find((ch) => ch.v === String(cur)), why = chosen?.no?.(c);
+    para(f.help); if (chosen) { para(`${chosen.t}: ${chosen.tip ?? ''}`); para(chosen.con && `Drawback: ${chosen.con}`); }
+    if (f.check) para(`Default: ${def === false ? 'off' : 'on'}.`);
+    else if (f.choices) para(`Default: ${f.choices.find((ch) => ch.v === String(def))?.t ?? def}.`);
+    else if (!f.text) { const range = f.min !== undefined && f.max !== undefined ? `${f.min} to ${f.max}` : f.min !== undefined ? `at least ${f.min}` : f.max !== undefined ? `at most ${f.max}` : ''; para([range && `Range ${range}`, def !== undefined && `default ${def}`].filter(Boolean).join(', ') + '.'); }
+    if (pictured[f.key]?.length) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = f.choices ? 'Compare the choices' : 'See what it does';
+      b.addEventListener('click', () => showChoices(f, String(cur ?? ''), String(def ?? ''), c, off, (v) => take(f.check ? v === 'true' : f.numeric || (!f.choices && !f.text) ? Number(v) : f.text ? v.toUpperCase() : v)));
+      help.append(b);
+    }
+    const q = document.createElement('button'); q.type = 'button'; q.className = 'q'; q.textContent = '?'; q.title = `About ${f.label}`; q.setAttribute('aria-label', `About ${f.label}`); q.setAttribute('aria-expanded', String(!help.hidden));
+    q.addEventListener('click', (e) => { e.preventDefault(); help.hidden = !help.hidden; q.setAttribute('aria-expanded', String(!help.hidden)); if (help.hidden) openHelp.delete(f.key); else openHelp.add(f.key); });
+    const lab = (el: HTMLInputElement, stack = false) => {
+      const l = field('', el); l.querySelector('span')!.replaceWith(name); name.append(q); el.disabled = !!off; el.id ||= `n${++fieldIds}`; l.htmlFor = el.id; if (stack) l.classList.add('stack');
+      wrap.append(l);
+    };
+    if (f.choices) {
+      const head = document.createElement('div'); head.className = 'olab'; name.id = `ol-${f.key}`; head.append(name, q);
+      const cards = document.createElement('div'); cards.className = 'cards'; cards.setAttribute('role', 'radiogroup'); cards.setAttribute('aria-labelledby', name.id); cards.dataset.key = f.key;
+      // (three short ones fit side by side)
+      cards.classList.toggle('three', f.choices.length % 3 === 0 && f.choices.every((ch) => ch.t.length <= 30));
+      for (const ch of f.choices) {
+        const no = ch.no?.(c), l = document.createElement('label'), r = document.createElement('input'), t = document.createElement('span');
+        r.type = 'radio'; r.name = `opt-${f.key}`; r.value = ch.v; r.checked = ch.v === String(cur); r.disabled = !!off || (!!no && !r.checked);
+        if (pictured[f.key]?.includes(ch.v)) { const img = document.createElement('img'); img.loading = 'lazy'; img.alt = ''; img.src = `${import.meta.env.BASE_URL}options/${f.key}-${ch.v}.webp`; img.addEventListener('error', () => img.remove()); l.append(img); }
+        t.textContent = ch.t; l.classList.toggle('no', !!no); l.title = [ch.tip, ch.con && `Drawback: ${ch.con}`, no && `Not available: ${no}.`].filter(Boolean).join(' ');
+        r.addEventListener('change', () => take(f.numeric ? Number(ch.v) : ch.v));
+        l.prepend(r); l.append(t); cards.append(l);
+      }
+      wrap.append(head, help, cards);
+      if (why) say(`Not built as chosen: ${why}.`, 'desc why');
+    } else if (f.text) {
+      const ti = document.createElement('input'); ti.type = 'text'; ti.value = String(cur ?? ''); ti.maxLength = 24; ti.placeholder = 'none';
+      ti.addEventListener('change', () => { setOpt(f, ti.value.trim().toUpperCase()); coalesceNext = f.key; changed(); soon(() => { render(); renderOptions(); }); });
+      lab(ti, true); wrap.append(help);
+    } else if (f.check) {
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.setAttribute('role', 'switch'); cb.checked = cur !== false;
+      cb.addEventListener('change', () => take(cb.checked));
+      lab(cb); wrap.append(help);
+    } else {
+      const lim = (v: number) => Math.min(f.max ?? Infinity, Math.max(f.min ?? -Infinity, v));
+      const n = num(Number(cur), (v) => { const x = lim(v); setOpt(f, x); coalesceNext = f.key; n.value = String(x); soon(f.rerender ? renderOptions : refreshOptions); }, f.step ?? 1);
+      if (f.min !== undefined) n.min = String(f.min);
+      if (f.max !== undefined) n.max = String(f.max);
+      lab(n); wrap.append(help);
+    }
+    if (off) say(`Locked: ${off}.`, 'desc why');
+    // (expert: the tracks that have their own, by name: this is their design default)
+    if (isRouteKey(f.key)) {
+      const own = design.routes.filter((r) => Object.keys(liveOwn(design, r, [f.key as RouteKey])).length).map((r) => r.name);
+      if (own.length) say(`${own.length === 1 ? `1 track has its own (${own[0]})` : `${own.length} tracks have their own (${own.slice(0, 4).join(', ')}${own.length > 4 ? ' …' : ''})`}: this is the default for the rest. Their cards say.`);
+    }
+    return wrap;
+  };
+  const rowsInto = (box: HTMLElement, rows: OptRow[]) => {
+    let sub: string | undefined;
+    for (const row of rows) {
+      if (row.under && row.under.title !== sub) {
+        sub = row.under.title;
+        const h = document.createElement('div'); h.className = 'sub'; h.textContent = sub;
+        if (row.under.unused) h.append(absent(row.under.unused));
+        box.append(h);
+      }
+      box.append(optRow(row));
+    }
+  };
+  /** "not used in this design", with why in its tip. */
+  const absent = (why: string) => { const ab = document.createElement('em'); ab.className = 'ab'; ab.textContent = ' not used in this design'; ab.title = `${why[0].toUpperCase()}${why.slice(1)}. These are the design's defaults: set them before drawing if you like.`; return ab; };
+  // (searching: only the settings whose label, help or choices have every word in them, whatever tab they're in)
+  const words = optQuery.split(/\s+/).filter(Boolean), tab = TABS.find((x) => x.id === side) ?? TABS[0];
   const views = groupView(OPTION_FORM, c, designFacts(design, c.switches), optQuery);
-  let shown = 0;
-  for (const gv of views) {
-    const sec = gv.group;
-    const det = document.createElement('details'); det.className = 'osec';
-    det.open = words.length > 0 || openSecs.has(sec.id);
-    if (gv.unused) det.classList.add('absent');
-    const sum = document.createElement('summary'); sum.textContent = sec.title;
-    if (gv.unused) { const ab = document.createElement('em'); ab.className = 'ab'; ab.textContent = 'not used in this design'; ab.title = `${gv.unused[0].toUpperCase()}${gv.unused.slice(1)}. These are the design's defaults: set them before drawing if you like.`; sum.append(ab); }
-    const n = document.createElement('span'); n.className = 'n';
-    if (gv.changed) { const ch = document.createElement('span'); ch.className = 'chg'; ch.textContent = gv.summary; ch.title = 'Settings in this group that are not at their default'; n.append(ch); }
+  // (the tabs with something away from its default: a dot, however the panel's searched)
+  { const all = words.length ? groupView(OPTION_FORM, c, designFacts(design, c.switches)) : views;
+    for (const x of TABS) { const b = $(`tab-${x.id}`), n = all.filter((g) => x.groups.includes(g.group.id)).reduce((s, g) => s + g.changed, 0); b.querySelector('.dot')?.remove(); if (n) { const dot = document.createElement('i'); dot.className = 'dot'; b.append(dot); } b.title = n ? `${x.tip}. ${n} changed from the default` : x.tip; } }
+  $('settings-title').textContent = words.length ? 'Settings' : tab.title;
+  const section = (gv: GroupView) => {
+    const sec = gv.group, el = document.createElement('section'); el.className = 'osec'; el.dataset.group = sec.id; el.classList.toggle('absent', !!gv.unused);
+    const h = document.createElement('h3'); h.textContent = sec.title; el.append(h);
+    if (gv.unused) h.append(absent(gv.unused));
     if (gv.changed) {
-      const rs = document.createElement('button'); rs.type = 'button'; rs.className = 'rg'; rs.textContent = 'Reset group'; rs.title = `Put ${gv.changed === 1 ? 'the changed setting' : `the ${gv.changed} changed settings`} in ${sec.title} back to the default (Undo brings them back)`;
-      rs.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); resetFields(design, groupFields(OPTION_FORM, sec)); changed(true); renderOptions(); });
-      n.append(rs);
+      const rs = document.createElement('button'); rs.type = 'button'; rs.className = 'rg'; rs.textContent = `Reset ${gv.changed}`; rs.title = `Put ${gv.changed === 1 ? 'the changed setting' : `the ${gv.changed} changed settings`} in ${sec.title} back to the default (Undo brings them back)`;
+      rs.addEventListener('click', () => { resetFields(design, groupFields(OPTION_FORM, sec)); changed(true); renderOptions(); }); h.append(rs);
     }
-    sum.append(n);
-    det.append(sum);
-    det.addEventListener('toggle', () => { if (words.length) return; if (det.open) openSecs.add(sec.id); else openSecs.delete(sec.id); keepSecs(); });
-    const box = document.createElement('div'); box.className = 'sec';
-    if (gv.unused) { const nt = document.createElement('div'); nt.className = 'note'; nt.textContent = `${gv.unused[0].toUpperCase()}${gv.unused.slice(1)}: these are the design's defaults for when it has some.`; box.append(nt); }
     if (sec.id === 'fits' && !words.length) {
-      const cb = document.createElement('button'); cb.type = 'button'; cb.textContent = 'Calibrate…'; cb.title = 'Print a few small test pieces, pick the ones that fit LEGO best, and these are set for your printer';
-      cb.addEventListener('click', () => calibrate.open());
-      const nt = document.createElement('div'); nt.className = 'note'; nt.textContent = 'Find the fits for your printer from one small print.'; box.append(nt, cb);
+      const box = document.createElement('div'); box.className = 'calib'; const s = document.createElement('span'); s.textContent = 'Find the fits for your printer from one small print.';
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'primary'; b.textContent = 'Calibrate…'; b.addEventListener('click', () => calibrate.open()); box.append(s, b); el.append(box);
     }
-    for (const row of gv.rows) {
-      const f = row.f;
-      shown++;
-      if (row.sub) { const h = document.createElement('div'); h.className = 'sub'; h.textContent = row.sub; if (row.subUnused && !gv.unused) { const ab = document.createElement('em'); ab.className = 'ab'; ab.textContent = 'not used in this design'; ab.title = `${row.subUnused[0].toUpperCase()}${row.subUnused.slice(1)}. These are the design's defaults: set them before drawing if you like.`; h.append(' ', ab); } box.append(h); }
-      const cur = f.get ? f.get() : (o as unknown as Record<string, string | number | boolean>)[f.key];
-      const def = f.def ?? (OPTION_DEFAULTS as unknown as Record<string, string | number | boolean>)[f.key];
-      // (can't be changed now: greyed out, and why, exactly)
-      const off = row.off;
-      const wrap = document.createElement('div'); wrap.className = off ? 'opt off' : 'opt';
-      const note = (txt: string, cls = 'desc') => { const d = document.createElement('small'); d.className = cls; d.textContent = txt; wrap.append(d); };
-      // (pictures of the choices, or of a few values: a round button by the label opens them side by side)
-      const pics = (lab: HTMLElement) => {
-        if (!pictured[f.key]?.length) return;
-        const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'pics'; pb.textContent = 'i';
-        pb.title = f.choices ? `See what each choice of ${f.label} looks like` : `See what ${f.label} does, at ${pictured[f.key].map((v) => valueText(f, v)).join(' and ')}`;
-        pb.setAttribute('aria-label', pb.title);
-        pb.addEventListener('click', (e) => {
-          e.preventDefault();
-          showChoices(f, String(cur ?? ''), String(def ?? ''), c, off, (v) => { setOpt(f, f.check ? v === 'true' : f.numeric || (!f.choices && !f.text) ? Number(v) : f.text ? v.toUpperCase() : v); changed(true); renderOptions(); });
-        });
-        lab.querySelector('span')!.append(pb);
-      };
-      if (f.choices) {
-        const sel = document.createElement('select'); sel.disabled = !!off;
-        for (const ch of f.choices) {
-          const why = ch.no?.(c), dflt = String(def) === ch.v ? ' (default)' : '';
-          const op = new Option(why ? `${ch.t}${dflt} (not available)` : `${ch.t}${dflt}`, ch.v);
-          op.disabled = !!why && String(cur) !== ch.v; if (ch.tip) op.title = [ch.tip, ch.con && `Drawback: ${ch.con}`, why && `Not available: ${why}.`].filter(Boolean).join(' ');
-          sel.append(op);
-        }
-        sel.value = String(cur);
-        const lab = field(f.label, sel); lab.classList.add('stack'); wrap.append(lab);
-        pics(lab);
-        const chosen = f.choices.find((ch) => ch.v === String(cur)), why = chosen?.no?.(c);
-        if (why) note(`Not built as chosen: ${why}.`, 'desc why');
-        if (chosen?.tip) note(chosen.tip);
-        if (chosen?.con) note(`Drawback: ${chosen.con}`, 'desc con');
-        if (f.help) note(f.help);
-        sel.addEventListener('change', () => { setOpt(f, f.numeric ? Number(sel.value) : sel.value); coalesceNext = f.key; changed(true); renderOptions(); });
-      } else if (f.text) {
-        const ti = document.createElement('input'); ti.type = 'text'; ti.value = String(cur ?? ''); ti.disabled = !!off; ti.maxLength = 24;
-        ti.addEventListener('change', () => { setOpt(f, ti.value.trim().toUpperCase()); coalesceNext = f.key; changed(); soon(() => { render(); renderOptions(); }); });
-        const lab = field(f.label, ti); lab.classList.add('stack'); wrap.append(lab); pics(lab);
-        if (f.help) note(f.help);
-      } else if (f.check) {
-        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = cur !== false; cb.disabled = !!off;
-        cb.addEventListener('change', () => { setOpt(f, cb.checked); coalesceNext = f.key; changed(true); renderOptions(); });
-        const lab = field(f.label, cb); wrap.append(lab); pics(lab);
-        note([f.help, `Default: ${def === false ? 'off' : 'on'}.`].filter(Boolean).join(' '));
-      } else {
-        const lim = (v: number) => Math.min(f.max ?? Infinity, Math.max(f.min ?? -Infinity, v));
-        const i = num(Number(cur), (v) => { const x = lim(v); setOpt(f, x); coalesceNext = f.key; i.value = String(x); if (f.rerender) soon(renderOptions); }, f.step ?? 1, f.help ?? '');
-        i.disabled = !!off;
-        if (f.min !== undefined) i.min = String(f.min);
-        if (f.max !== undefined) i.max = String(f.max);
-        const lab = field(f.label, i); wrap.append(lab); pics(lab);
-        // (exactly what it takes: its range and steps, and its default)
-        const range = f.min !== undefined && f.max !== undefined ? `${f.min} to ${f.max}` : f.min !== undefined ? `at least ${f.min}` : f.max !== undefined ? `at most ${f.max}` : '';
-        note([f.help, [range && `Range ${range}`, def !== undefined && `default ${def}`].filter(Boolean).join(', ') + '.'].filter(Boolean).join(' '));
-      }
-      if (off) note(`Locked: ${off}.`, 'desc why');
-      // (expert: the tracks that have their own, by name: this is their design default)
-      if (isRouteKey(f.key)) {
-        const own = design.routes.filter((r) => Object.keys(liveOwn(design, r, [f.key as RouteKey])).length).map((r) => r.name);
-        if (own.length) note(`${own.length === 1 ? `1 track has its own (${own[0]})` : `${own.length} tracks have their own (${own.slice(0, 4).join(', ')}${own.length > 4 ? ' …' : ''})`}: this is the default for the rest. Their cards say.`);
-      }
-      box.append(wrap);
+    if (words.length) { rowsInto(el, gv.rows); return el; }
+    // (what the design has no use for, and what few designs change: folded away, a line saying how many)
+    const main = gv.unused ? gv.rows.filter((r) => r.changed) : gv.rows.filter((r) => r.basic && !r.under?.unused), more = gv.rows.filter((r) => !main.includes(r));
+    rowsInto(el, main);
+    if (more.length) {
+      const d = document.createElement('details'); d.className = 'fine'; d.open = openFine.has(sec.id);
+      const s = document.createElement('summary'); s.textContent = main.length ? `Fine-tune: ${more.length} more` : `${more.length} setting${more.length === 1 ? '' : 's'}`; d.append(s);
+      d.addEventListener('toggle', () => { if (d.open) openFine.add(sec.id); else openFine.delete(sec.id); keepFine(); });
+      rowsInto(d, more); el.append(d);
     }
-    if (gv.hiddenCount && !words.length) { const mo = document.createElement('div'); mo.className = 'more'; mo.textContent = `${gv.hiddenCount} more ${gv.hiddenCount === 1 ? 'setting appears' : 'settings appear'} when a choice above needs ${gv.hiddenCount === 1 ? 'it' : 'them'}.`; box.append(mo); }
-    det.append(box); body.append(det);
-  }
-  if (words.length && !shown) { const nm = document.createElement('div'); nm.className = 'nomatch'; nm.textContent = `No setting matches “${optQuery}”.`; body.append(nm); }
-  const reset = btn('Reset to defaults', () => { design.options = { ...myFits() }; renderOptions(); }, 'Every piece setting back to its default, and the fits to your printer\'s if you\'ve calibrated them (Undo brings them back; the gauge stays)');
+    return el;
+  };
+  const shownViews = words.length ? views : tab.groups.flatMap((id) => views.filter((g) => g.group.id === id));
+  body.append(...shownViews.map(section));
+  if (words.length && !views.length) { const nm = document.createElement('div'); nm.className = 'nomatch'; nm.textContent = `No setting matches “${optQuery}”.`; body.append(nm); }
+  const reset = btn('Reset every setting', () => { design.options = { ...myFits() }; renderOptions(); }, 'Every piece setting, in every tab, back to its default, and the fits to your printer\'s if you\'ve calibrated them (Undo brings them back; the gauge stays)');
   reset.classList.add('reset'); body.append(reset);
   $('options').scrollTop = scroll;
-  $('settings-fold').textContent = GROUPS.some((g) => openSecs.has(g.id)) ? 'Fold all' : 'Open all';
 }
+setSide(narrow() ? undefined : sideAt || undefined);
 renderOptions();
 
 
@@ -3727,30 +3784,18 @@ function drawTrackwork(list: TwItem[], focus?: { kind: keyof Trackwork; key: str
   $('trackwork-count').textContent = list.length || monoToes().length ? ` (${edits ? `${edits} edited` : 'none edited'}${left.length ? `, ${left.length} left over` : ''})` : left.length ? ` (${left.length} left over)` : '';
 }
 
-// (a phone's toolbar scrolls sideways: arrows show at an edge with more behind it)
-{
-  const bar = document.querySelector('header')!;
-  // (by where the first and last buttons are, not by the scroll width: the arrows themselves take room)
-  const sync = () => {
-    const r = bar.getBoundingClientRect(), shownKids = [...bar.children].filter((c) => (c as HTMLElement).offsetWidth > 0), first = shownKids[0]?.getBoundingClientRect(), last = shownKids.at(-1)?.getBoundingClientRect();
-    bar.classList.toggle('more-right', !!last && last.right > r.right + 2 && bar.scrollWidth > bar.clientWidth);
-    bar.classList.toggle('more-left', !!first && first.left < r.left - 2);
-  };
-  bar.addEventListener('scroll', sync, { passive: true });
-  addEventListener('resize', sync);
-  sync();
-}
-
 // The toolbar's menus (File, Parts, Help): each opens under its button, and shuts once one of its items is chosen
-for (const menu of document.querySelectorAll<HTMLElement>('header .menu')) {
+for (const menu of document.querySelectorAll<HTMLElement>('.menu[popover]')) {
   const btn = document.querySelector<HTMLElement>(`[popovertarget="${menu.id}"]`)!;
   menu.addEventListener('toggle', (e) => {
     const open = (e as ToggleEvent).newState === 'open';
     btn.setAttribute('aria-expanded', String(open));
     if (!open) return;
     const r = btn.getBoundingClientRect(), w = menu.offsetWidth;
-    menu.style.top = `${Math.round(r.bottom + 4)}px`;
-    menu.style.left = `${Math.round(Math.max(8, Math.min(r.left, innerWidth - w - 8)))}px`;
+    // (under its button; the tools', beside it; kept on the page)
+    const beside = !!btn.closest('#tools') && !narrow();
+    menu.style.top = `${Math.round(Math.max(8, Math.min(beside ? r.top : r.bottom + 4, innerHeight - menu.offsetHeight - 8)))}px`;
+    menu.style.left = `${Math.round(Math.max(8, Math.min(beside ? r.right + 6 : r.left, innerWidth - w - 8)))}px`;
     (menu.querySelector<HTMLElement>('button:not(:disabled), a'))?.focus();
   });
   menu.addEventListener('click', (e) => { if ((e.target as Element).closest('button, a')) menu.hidePopover(); });

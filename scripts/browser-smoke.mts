@@ -28,6 +28,15 @@ try {
   page.on('console', (m) => { if (m.type() === 'error' && !/GPU|WebGL|swiftshader/i.test(m.text())) errors.push(m.text()); });
   // (a design being replaced asks first: yes)
   page.on('dialog', (d) => { void d.accept(); });
+  // (the 3D view's parts, shut to start with, open: the steps below use what's in them)
+  await page.addInitScript(() => { if (localStorage.getItem('btd-legend3d') === null) localStorage.setItem('btd-legend3d', '1'); });
+  /** The plan's layers open or shut (their button), as the steps need them. */
+  const layers = async (open: boolean) => { if (await page.locator('#legend').isVisible() !== open) { await page.click('#legend-fold'); await page.waitForTimeout(100); } };
+  /** An item of a menu: the menu opened, the item pressed. */
+  const menuItem = async (menu: string, item: string) => { await page.click(`#${menu}-btn`); await page.click(`#${item}`); };
+  /** A setting's choice, by its key and value, in the settings as they're shown. */
+  const choose = (key: string, v: string) => page.locator(`#options .cards[data-key="${key}"] input[value="${v}"]`).check({ force: true });
+  const chosen = (key: string) => page.locator(`#options .cards[data-key="${key}"] input:checked`).getAttribute('value');
   const status = () => page.evaluate(() => `${document.getElementById('info')!.textContent} ${document.getElementById('error')!.textContent}`);
   const says = (re: RegExp, ms = 90_000) => page.waitForFunction((src) => new RegExp(src).test(`${document.getElementById('info')!.textContent} ${document.getElementById('error')!.textContent}`) && document.getElementById('buildstatus')!.hidden, re.source, { timeout: ms }).then(() => true, () => false);
   const routes = () => page.evaluate(() => (JSON.parse(localStorage.getItem('btd-design') ?? '{"routes":[]}').routes as unknown[]).length);
@@ -74,7 +83,7 @@ try {
 
   at = 'a problem report';
   const dl = page.waitForEvent('download', { timeout: 30_000 });
-  await page.click('#report-open');
+  await menuItem('help-menu', 'report-open');
   const dlf = await dl, rep = unzip(readFileSync((await dlf.path())!));
   check(/^btd-report-untitled-\d{8}-\d{6}\.zip$/.test(dlf.suggestedFilename()), `Report a problem downloads a zip named for the design and the time (${dlf.suggestedFilename()})`);
   check(['design.btd.json', 'report.json', 'plan.png', 'view3d.png', 'note.txt'].every((n) => rep.has(n)), `with its five files (${[...rep.keys()].join(', ')})`);
@@ -103,9 +112,8 @@ try {
   at = 'undoing settings';
   const ballast = () => page.evaluate(() => (JSON.parse(localStorage.getItem('btd-design')!).options?.ballast ?? 'none') as string);
   const ballast0 = await ballast();
-  await page.click('#settings-open'); await page.fill('#settings-search', 'Ballast');
-  const sel = page.locator('#options label.field', { has: page.locator('span', { hasText: /^Ballast layers\s*i?$/ }) }).locator('select');
-  await sel.selectOption('ballast'); await page.waitForTimeout(300);
+  await page.click('#tab-track'); await page.fill('#settings-search', 'Ballast');
+  await choose('ballast', 'ballast'); await page.waitForTimeout(300);
   check(await ballast() === 'ballast', 'a setting changed (Ballast) is in the design');
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press('d');
@@ -118,36 +126,46 @@ try {
   check(await routes() === 2 && await ballast() === 'ballast', 'Ctrl+Z takes the straight away first');
   await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
   check(await ballast() === ballast0, `and again the setting (${await ballast()})`);
-  check(await sel.inputValue() === ballast0, 'the settings panel shows it');
+  check(await chosen('ballast') === ballast0, 'the settings panel shows it');
   await page.keyboard.press('Control+Shift+z'); await page.waitForTimeout(150);
   check(await ballast() === 'ballast' && await routes() === 2, 'Ctrl+Shift+Z gives back the setting');
   await page.keyboard.press('Control+Shift+z'); await page.waitForTimeout(150);
   check(await routes() === 3, 'and the straight');
-  // (with the focus left in the drop-down, Ctrl+Z still undoes)
+  // (with the focus left in the choice, Ctrl+Z still undoes)
   await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
-  await sel.selectOption('buddy'); await page.waitForTimeout(200);
+  await choose('ballast', 'buddy'); await page.waitForTimeout(200);
   await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
   check(await ballast() === ballast0, 'Ctrl+Z works with the focus in the setting just changed');
   // the settings in groups: each header says what's changed and has its own reset; a group the design can't use says so
   await page.fill('#settings-search', '');
-  check(await page.locator('#options summary').count() === 14, `the settings are in 14 groups (${await page.locator('#options summary').count()})`);
-  check(await page.locator('#options summary', { hasText: 'Monorail' }).first().innerText().then((t) => /not used in this design/.test(t)), 'a design with no monorail marks Monorail "not used in this design"');
-  await page.locator('#options summary', { hasText: /^Ballast/ }).click(); await page.locator('#options label.field', { has: page.locator('span', { hasText: /^Ballast layers\s*i?$/ }) }).locator('select').selectOption('buddy'); await page.waitForTimeout(200);
-  check(await page.locator('#options summary', { hasText: /^Ballast/ }).locator('.chg').innerText().then((t) => /1 changed/.test(t)), 'a changed setting is counted in its group header');
-  await page.locator('#options summary', { hasText: /^Ballast/ }).getByRole('button', { name: 'Reset group' }).click(); await page.waitForTimeout(200);
-  check(await ballast() === 'none', 'Reset group puts it back');
+  check(await page.locator('#tabs button').count() === 8, `the panel has its tabs: the tracks and seven of settings (${await page.locator('#tabs button').count()})`);
+  const group = (id: string) => page.locator(`#options section[data-group="${id}"]`);
+  await page.click('#tab-mono');
+  check(/not used in this design/.test(await group('mono').locator('h3').innerText()), 'a design with no monorail marks Monorail "not used in this design"');
+  await page.click('#tab-track'); await choose('ballast', 'buddy'); await page.waitForTimeout(200);
+  check(await group('ballast').locator('.rg').innerText() === 'Reset 1' && await page.locator('#tab-track .dot').count() === 1, 'a changed setting is counted by its group, and its tab has a dot');
+  await group('ballast').locator('.rg').click(); await page.waitForTimeout(200);
+  check(await ballast() === 'none', 'and the group\'s reset puts it back');
   await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
   check(await ballast() === 'buddy', 'and it is one undo step');
   await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
-  await page.click('#settings-close');
+  // (help behind a ?; few designs' settings under Fine-tune; a number stepped with +)
+  await page.click('#tab-fits'); const fit = page.locator('#options .opt', { has: page.locator('.lab', { hasText: 'Stud fit, mm' }) }).first();
+  check(await fit.locator('.help').isHidden(), 'a setting\'s help is out of the way'); await fit.locator('button.q').click();
+  check(/Bigger: bricks grip tighter/.test(await fit.locator('.help').innerText()), 'its ? says what it does');
+  await fit.locator('button.step').last().click(); await page.waitForTimeout(200);
+  check(await page.evaluate(() => JSON.parse(localStorage.getItem('btd-design')!).options?.studFit) === 0.19, '+ steps a number'); await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
+  await page.click('#tab-fits');
+  check(await page.locator('#settings').isHidden() && await page.locator('aside').isHidden(), 'the open tab pressed again shuts the panel');
+  await page.click('#tab-tracks');
   check(await says(/1 switch.*built in/), 'and the design builds again after the settings undone');
 
   at = 'a dialog';
   await page.keyboard.press('Control+a');
-  await page.click('#parts-menu-btn');
-  check(await page.locator('#parts-menu').evaluate((m) => m.matches(':popover-open')), 'the Parts menu opens');
+  await page.click('#print-menu-btn');
+  check(await page.locator('#print-menu').evaluate((m) => m.matches(':popover-open')), 'the Print menu opens');
   await page.click('#parts-open');
-  check(!(await page.locator('#parts-menu').evaluate((m) => m.matches(':popover-open'))), 'and shuts when an item is chosen');
+  check(!(await page.locator('#print-menu').evaluate((m) => m.matches(':popover-open'))), 'and shuts when an item is chosen');
   check(await page.locator('#parts-dlg').evaluate((d: HTMLDialogElement) => d.open), 'the parts list opens');
   await page.keyboard.press('Delete');
   check(await routes() === 2, 'Delete behind the open parts list removes nothing');
@@ -183,11 +201,11 @@ try {
   // (a fresh design with the app's own settings: the template before set its own)
   await page.evaluate(() => localStorage.clear());
   await page.reload(); await page.waitForSelector('#track');
-  await page.click('#circle > summary');
+  await page.click('#tool-pieces');
   await page.fill('#circle-body input >> nth=0', '24');
   await page.fill('#circle-body input >> nth=1', '8');
   check(/8 pieces · 45° each/.test(await page.locator('#circle-body').innerText()), 'Full circle says the angle of each piece');
-  await page.click('#circle-body button.add');
+  await page.click('#circle-body button.add'); await page.click('#tab-tracks');
   check(await routes() === 1, 'Add circle adds one route');
   check(await says(/8 parts to print.*built in/), `the circle builds in its 8 pieces (${await status()})`);
 
@@ -220,11 +238,11 @@ try {
   await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
   check(await angleIn.inputValue() === was0, `and one undo puts it back (${await angleIn.inputValue()})`);
   // with the 3D view hidden an edit builds no parts (no Building chip): only the plan's trackwork
-  await page.click('#toggle-3d');
+  await page.click('#view-plan');
   await page.keyboard.press('Control+Shift+z');   // (redo: the flip again)
   await page.waitForTimeout(700);
   check(await page.locator('#buildstatus').isHidden(), 'an edit with the 3D view hidden starts no parts build');
-  await page.keyboard.press('Control+z'); await page.click('#toggle-3d');
+  await page.keyboard.press('Control+z'); await page.click('#view-both');
   await says(/parts? to print.*built in/);
   // a radius handle pulled in past the least says why it stopped
   const hs2 = await handles(), rad = hs2.find((h) => h.seg === 0 && h.kind === 'radius');
@@ -243,11 +261,12 @@ try {
 
   // (two ready-made tables, one after the other: the second lands beside the first, not on it)
   at = 'tables';
-  await page.click('#tables > summary');
+  await page.click('#tool-tables');
   for (let k = 0; k < 2; k++) { await page.locator('#tables-body select').first().selectOption('0'); await page.waitForTimeout(200); }
   const tbs = await page.evaluate(() => (JSON.parse(localStorage.getItem('btd-design') ?? '{}').tables ?? []) as { x: number; w: number }[]);
   check(tbs.length === 2 && tbs[1].x >= tbs[0].x + tbs[0].w, `a second ready-made table lands clear of the first (${JSON.stringify(tbs.map((t) => t.x))})`);
 
+  await page.click('#tab-tracks');
   // (editing a fresh design of two short routes, fitted: where things are on the screen from the plan's own view)
   at = 'editing';
   await page.evaluate(() => localStorage.setItem('btd-design', JSON.stringify({ version: 1, gaugeStuds: 4, routes: [
@@ -479,7 +498,8 @@ try {
   await page.evaluate(() => localStorage.setItem('btd-design', JSON.stringify({ version: 1, gaugeStuds: 4, routes: [{ name: 'R1', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 16 }] }] })));
   await page.reload(); await page.waitForSelector('#track'); await page.click('#mode-select'); await page.click('#fit'); await page.waitForTimeout(300);
   { const placing = () => page.locator('#track').evaluate((e) => (e as HTMLElement).dataset.placing ?? 'none');
-    await page.evaluate(() => { (window as unknown as { btdCanvas: { setSelection(r: number[]): void } }).btdCanvas.setSelection([]); (document.getElementById('palette') as HTMLDetailsElement).open = true; });
+    await page.evaluate(() => { (window as unknown as { btdCanvas: { setSelection(r: number[]): void } }).btdCanvas.setSelection([]);  });
+    await page.click('#tool-pieces');
     await page.waitForTimeout(150);
     await page.locator('#palette-body button[title*="53400"][title$="Turning left"]').click(); await page.waitForTimeout(150);
     const [fx, fy] = await scr(30, 40); await page.mouse.move(fx, fy, { steps: 4 }); await page.waitForTimeout(200);
@@ -535,6 +555,7 @@ try {
 
   // the route card: Guard rails and Dual gauge are sections of their own with a switch each, options only when on; none on a monorail
   at = 'route card sections';
+  await page.click('#tab-tracks');
   await page.evaluate(() => localStorage.setItem('btd-design', JSON.stringify({ version: 1, gaugeStuds: 4, routes: [{ name: 'A', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 16 }] }, { name: 'M', x: 30, y: 0, heading: 0, system: 'monorail', segs: [{ kind: 'straight', studs: 8 }] }] })));
   await page.reload(); await page.waitForSelector('#track'); await page.click('#mode-select'); await page.click('#fit'); await page.waitForTimeout(300);
   { const heads = () => page.locator('details.rsub > summary').allInnerTexts();
@@ -622,9 +643,9 @@ try {
     check(await pressed() === 'true' && /Bed and underside/.test(await heads()) && /Cuts into parts/.test(await heads()) && await page.locator('.byhand').count() === 0, `Show turns the expert tools on: the card has its sections (${await heads()})`);
     await page.mouse.click(cx, cy); await page.waitForTimeout(250);
     check(/^Cut across Main, 12 studs/.test(await bar()), `shown, the click picks the cut (${await bar()})`);
-    await page.click('#expert-toggle'); await page.waitForTimeout(250);
+    await layers(true); await page.click('#expert-toggle'); await layers(false); await page.waitForTimeout(250);
     check(await pressed() === 'false' && await page.locator('#itemcard').isHidden() && await page.locator('#selbar').isHidden(), 'the button hides them again, and lets go of the cut');
-    await page.click('#expert-toggle'); await page.reload(); await page.waitForSelector('#track'); await page.click('#mode-select'); await page.waitForTimeout(300);
+    await layers(true); await page.click('#expert-toggle'); await layers(false); await page.reload(); await page.waitForSelector('#track'); await page.click('#mode-select'); await page.waitForTimeout(300);
     check(await pressed() === 'true' && await page.locator('#cutpaths').isVisible(), 'shown or hidden is remembered in the browser'); }
 
   // the typed selection (expert): a click selects a cut across a track, a cut path or a stretch; the bar and its card say what it is; Delete, the arrow keys, Esc
@@ -678,7 +699,7 @@ try {
     await page.mouse.click(gx, gy); await page.waitForTimeout(200);
     check(await bar() === '1 selected', `with Clicks pick: Everything a click on a gap picks its track (${await bar()})`);
     await page.keyboard.press('Escape');
-    await page.selectOption('#pick', 'rail'); await page.waitForTimeout(150);
+    await layers(true); await page.selectOption('#pick', 'rail'); await layers(false); await page.waitForTimeout(150);
     await page.mouse.click(gx, gy); await page.waitForTimeout(200);
     check(await bar() === 'Gap in both rails, 8 studs from the start, on Main', `with Rail gaps, guard and check rails picked, the click selects the gap (${await bar()})`);
     check(await page.locator('#itemcard').isVisible() && await page.locator('#itemcard input').inputValue() === '8' && await page.locator('#sel-item-del').isVisible(), 'its card has where it is, and the bar has Delete');
@@ -700,19 +721,19 @@ try {
     check(!/checks/.test(await rails()) && await page.locator('#selbar').isHidden(), `Delete on the bar takes it out (${await rails()})`);
     await page.keyboard.press('Control+z'); await page.waitForTimeout(200);
     check(/checks/.test(await rails()), 'one undo brings it back');
-    await page.selectOption('#pick', 'all'); await page.keyboard.press('Escape'); }
+    await layers(true); await page.selectOption('#pick', 'all'); await layers(false); await page.keyboard.press('Escape'); }
 
   // By hand only (expert, a button at the top of the legend): tracks with nothing by hand are drawn faint; remembered; away with the expert tools
   at = 'by hand only';
   { const dimmed = () => page.locator('#track').getAttribute('data-dimmed'), pressed = () => page.locator('#dim-plain').getAttribute('aria-pressed');
-    check(await page.locator('#dim-plain').isVisible() && await pressed() === 'false' && await dimmed() === null, 'the legend has the button with the expert tools shown, off to start with');
-    await page.click('#dim-plain'); await page.waitForTimeout(200);
+    await layers(true); check(await page.locator('#dim-plain').isVisible() && await pressed() === 'false' && await dimmed() === null, 'the legend has the button with the expert tools shown, off to start with');
+    await layers(true); await page.click('#dim-plain'); await layers(false); await page.waitForTimeout(200);
     check(await pressed() === 'true' && await dimmed() === '1', `pressed, the track with nothing by hand is faint, the one with rail edits not (${await dimmed()})`);
     check(await page.evaluate(() => localStorage.getItem('btd-dim-plain')) === '1', 'and it is remembered in the browser');
-    await page.click('#expert-toggle'); await page.waitForTimeout(200);
+    await layers(true); await page.click('#expert-toggle'); await layers(false); await page.waitForTimeout(200);
     check(await page.locator('#dim-plain').isHidden() && await dimmed() === null, 'with the expert tools hidden the button is away and nothing is faint');
-    await page.click('#expert-toggle'); await page.waitForTimeout(200);
-    await page.click('#dim-plain'); await page.waitForTimeout(150);
+    await layers(true); await page.click('#expert-toggle'); await layers(false); await page.waitForTimeout(200);
+    await layers(true); await page.click('#dim-plain'); await layers(false); await page.waitForTimeout(150);
     check(await pressed() === 'false' && await dimmed() === null, 'pressed again, every track is drawn as ever'); }
 
   // a track's own settings beside what they're about (expert, its card): its flangeway and check rail length in Rails (studs shown, mm kept); Use the design default takes one off; buffer stop settings in Ends only with a buffer stop
@@ -827,22 +848,22 @@ try {
     const kinds = () => page.evaluate(() => (window as unknown as { btdCanvas: { items(): { kind: string }[] } }).btdCanvas.items().map((i) => i.kind).join());
     const points = () => page.evaluate(() => (window as unknown as { btdCanvas: { overlay?: { items?: { kind: string; off?: boolean; cand?: unknown }[] } } }).btdCanvas.overlay?.items?.filter((it) => it.kind === 'points' && !it.off && !it.cand).length ?? 0);
     for (let k = 0; k < 100 && await points() === 0; k++) await page.waitForTimeout(200);
-    check(await page.locator('#pick-row').isVisible() && await page.locator('#pick').inputValue() === 'all' && await page.locator('#pick option').count() === 12, 'with the expert tools shown the legend has the Pick list, on Everything');
+    await layers(true); check(await page.locator('#pick-row').isVisible() && await page.locator('#pick').inputValue() === 'all' && await page.locator('#pick option').count() === 12, 'with the expert tools shown the legend has the Pick list, on Everything');
     const [jx, jy] = await scr(0, 8), [ax, ay] = await scr(0.5, 26), [cx, cy] = await scr(0.5, 20);
-    await page.selectOption('#pick', 'joint'); await page.mouse.click(jx, jy); await page.waitForTimeout(250);
+    await layers(true); await page.selectOption('#pick', 'joint'); await layers(false); await page.mouse.click(jx, jy); await page.waitForTimeout(250);
     check(await bar() === 'Joint between S and A' && await kinds() === 'joint' && await points() === 1, `picking joints, a click on a branch's joint selects it, under its points, which stay as they are (${await bar()}; ${await kinds()})`);
     await page.mouse.click(ax, ay); await page.waitForTimeout(200); await page.mouse.move(ax + 3, ay); await page.waitForTimeout(150);
     check(await kinds() === '' && /Picking only joints/.test(await hintNow()), `and a click on a track takes nothing, the hint saying why (${await hintNow()})`);
-    await page.selectOption('#pick', 'cut'); await page.mouse.click(cx, cy); await page.waitForTimeout(200);
+    await layers(true); await page.selectOption('#pick', 'cut'); await layers(false); await page.mouse.click(cx, cy); await page.waitForTimeout(200);
     check(/^Cut across A, 20 studs/.test(await bar()), `picking cuts, a click on a cut selects it (${await bar()})`);
-    await page.selectOption('#pick', 'track'); await page.mouse.click(cx, cy); await page.waitForTimeout(200);
+    await layers(true); await page.selectOption('#pick', 'track'); await layers(false); await page.mouse.click(cx, cy); await page.waitForTimeout(200);
     check(await bar() === '1 selected' && await kinds() === 'route', `picking tracks, the same click takes the track (${await bar()})`);
-    await page.selectOption('#pick', 'mark'); await page.reload(); await page.waitForSelector('#track'); await page.click('#mode-select'); await page.waitForTimeout(300);
+    await layers(true); await page.selectOption('#pick', 'mark'); await layers(false); await page.reload(); await page.waitForSelector('#track'); await page.click('#mode-select'); await page.waitForTimeout(300);
     check(await page.locator('#pick').inputValue() === 'mark', 'the list is remembered in the browser');
     // (the expert tools hidden: the list goes, and a click takes a track again whatever it was left on)
-    await page.click('#expert-toggle'); await page.waitForTimeout(200); await page.mouse.click(ax, ay); await page.waitForTimeout(200);
+    await layers(true); await page.click('#expert-toggle'); await layers(false); await page.waitForTimeout(200); await page.mouse.click(ax, ay); await page.waitForTimeout(200);
     check(await page.locator('#pick-row').isHidden() && await bar() === '1 selected', 'with the expert tools hidden the list is away and a click takes a track');
-    await page.click('#expert-toggle'); await page.selectOption('#pick', 'all'); await page.keyboard.press('Escape'); }
+    await layers(true); await page.click('#expert-toggle'); await layers(false); await layers(true); await page.selectOption('#pick', 'all'); await layers(false); await page.keyboard.press('Escape'); }
 
   // several cuts at once (expert, Clicks pick: Cuts and cut paths): a box round them selects them; Shift+click adds one or takes it out; dragged, moved by an arrow key and deleted together
   at = 'several cuts at once';
@@ -852,7 +873,7 @@ try {
   { const bar = () => page.locator('#sel-count').innerText(), cuts = () => page.evaluate(() => JSON.stringify((JSON.parse(localStorage.getItem('btd-design')!).routes as { cuts?: number[] }[]).map((r) => r.cuts ?? [])));
     const n = () => page.evaluate(() => (window as unknown as { btdCanvas: { selItems(): unknown[] } }).btdCanvas.selItems().length);
     const drag = async (a: [number, number], b: [number, number], shift = false) => { if (shift) await page.keyboard.down('Shift'); await page.mouse.move(...a); await page.mouse.down(); await page.mouse.move(...b, { steps: 6 }); await page.mouse.up(); if (shift) await page.keyboard.up('Shift'); await page.waitForTimeout(250); };
-    await page.selectOption('#pick', 'cut'); await page.waitForTimeout(150);
+    await layers(true); await page.selectOption('#pick', 'cut'); await layers(false); await page.waitForTimeout(150);
     // (a box on empty ground round the two cuts at 12 and A's at 24)
     await drag(await scr(-8, 8), await scr(24, 28));
     check(await bar() === '3 cuts selected' && await n() === 3, `with only cuts picked, a box round three cuts selects the three (${await bar()})`);
@@ -880,7 +901,7 @@ try {
     await drag(await scr(-8, 36), await scr(8, 44), true); check(await bar() === '2 cuts selected', `a box with Shift adds to them (${await bar()})`);
     await page.mouse.click(...(await scr(0.5, 40))); await page.waitForTimeout(200);
     check(/^Cut across A, 40 studs/.test(await bar()), `a click on one of several selects it alone (${await bar()})`);
-    await page.selectOption('#pick', 'all'); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+    await layers(true); await page.selectOption('#pick', 'all'); await layers(false); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
     await drag(await scr(-8, 8), await scr(24, 28));
     check(await bar() === '2 selected', `with Clicks pick: Everything the box takes tracks, as ever (${await bar()})`);
     await page.keyboard.press('Escape'); }
