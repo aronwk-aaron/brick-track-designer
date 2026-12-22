@@ -208,12 +208,6 @@ export interface CrossingExtras {
    * own start), and the part had a wall of no thickness across the track there: edges shared by four triangles
    */
   fuse?: Map<number, number>;
-  /**
-   * (track only, on the baseplate's grid) asked with the piece all joined, what its underside's hollows and its own cuts
-   * will take out known but not yet taken: is that all that's wanted of it? Then it's handed back as it is. kept: whether
-   * a corner of it is surely in the finished piece too (clear of the hollows and of the piece's cuts)
-   */
-  enough?: (body: Man, kept: (x: number, y: number, z: number) => boolean) => boolean;
 }
 
 /** (mm) How far a piece's rails, bed and ballast run on into the next piece of its track (CrossingExtras.fuse), as sweepRoute runs each segment into the next. */
@@ -922,11 +916,8 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
   const studPts: [number, number][] = [];
   {
     const gp = x.gridPose ?? routePose(routes[0], 0), clearR = c.postD / 2 + HEAD_HW + 0.6;
-    // (the piece so far, by its parts: their boxes together, and below their slices joined in plan. Joined as solids just to
-    // be measured, every part was joined twice, here and again with the studs: the most a big piece's build spent on one thing)
-    const boxes0 = parts.map((m) => m.boundingBox()).filter((b) => b.min[0] <= b.max[0]);
-    const bb0 = boxes0.length ? { min: [0, 1, 2].map((k) => Math.min(...boxes0.map((b) => b.min[k]))), max: [0, 1, 2].map((k) => Math.max(...boxes0.map((b) => b.max[k]))) } : { min: [0, 0, 0], max: [0, 0, 0] };
-    const [i0, i1, j0, j1] = gridOver(gp, bb0);
+    const partsNow = parts.length ? s.union(parts) : undefined, bb0 = partsNow ? partsNow.boundingBox() : { min: [0, 0, 0], max: [0, 0, 0] };
+    const reachS = Math.ceil((Math.hypot(bb0.max[0] - bb0.min[0], bb0.max[1] - bb0.min[1]) + Math.hypot(bb0.min[0] - gp[0], bb0.min[1] - gp[1])) / STUD) + 2;
     const ends = routes.flatMap((rt, i) => [!x.innerEnds?.has(`${i}:start`) && { e: routePose(rt, 0), len: lenOf[i] }, !x.innerEnds?.has(`${i}:end`) && { e: routePose(rt, routeLength(rt)), len: lenOf[i] }]).filter((e): e is { e: Pose; len: number } => !!e);
     // (the spots to try: the stud grid's, or along each track at the straight track's places across it, a stud apart along it)
     const spots: [number, number][] = [];
@@ -937,7 +928,7 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       // rows lose a stud rather than every other one; rows a stud apart across, so never closer than that to the next row's)
       if (o.studsFullPitch) for (const lt of lats) for (const sAt of pitchRow(rt, lt, 4, L - 4)) spots.push(railPoint(rt, sAt, lt) as [number, number]);
       else for (let sAt = 4; sAt <= L - 4 + 1e-9; sAt += STUD) for (const lt of lats) spots.push(railPoint(rt, sAt, lt) as [number, number]);
-    } else for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+    } else for (let i = -reachS; i <= reachS; i++) for (let j = -reachS; j <= reachS; j++) {
       spots.push(poseToWorld(gp, [4 + i * STUD, 4 + j * STUD]));
     }
     // (nor where the piece is cut (another set's pockets, a slip's grooves): a stud there was left in part)
@@ -962,7 +953,7 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     const free = (q: [number, number], by: number) => {
       let rings = standing.get(by);
       if (!rings) {
-        const secs = [...parts, ...(x.adds ?? [])].flatMap((m) => [0.05, 0.3, 0.7, 1.2, c.postH - 0.25].map((dz) => m.slice(PLATE_H + dz))), u = s.w.CrossSection.union(secs), g = u.offset(c.postD / 2 + by, 'Round', 2, 24);
+        const secs = [...(partsNow ? [partsNow] : []), ...(x.adds ?? [])].flatMap((m) => [0.05, 0.3, 0.7, 1.2, c.postH - 0.25].map((dz) => m.slice(PLATE_H + dz))), u = s.w.CrossSection.union(secs), g = u.offset(c.postD / 2 + by, 'Round', 2, 24);
         rings = g.toPolygons() as [number, number][][];
         standing.set(by, rings);
         for (const k of [...secs, u, g]) k.delete();
@@ -1063,11 +1054,11 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
   // 4 + 8k across and along in that frame, as on a straight).
   const box = body.boundingBox();
   const p0 = x.gridPose ?? routePose(routes[0], 0);
-  const [gi0, gi1, gj0, gj1] = gridOver(p0, box);
+  const reach = Math.ceil((Math.hypot(box.max[0] - box.min[0], box.max[1] - box.min[1]) + Math.hypot(box.min[0] - p0[0], box.min[1] - p0[1])) / STUD) + 2;
   const world = (lx: number, ly: number) => poseToWorld(p0, [lx, ly]);
   const spots: { i: number; j: number; x: number; y: number }[] = [];
-  for (let i = gi0; i <= gi1; i++)
-    for (let j = gj0; j <= gj1; j++) {
+  for (let i = -reach; i <= reach; i++)
+    for (let j = -reach; j <= reach; j++) {
       const [x, y] = world(4 + i * STUD, 4 + j * STUD);
       if (x < box.min[0] - 4 || x > box.max[0] + 4 || y < box.min[1] - 4 || y > box.max[1] + 4) continue;
       spots.push({ i, j, x, y });
@@ -1249,7 +1240,6 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     if (o.grip === 'cells') { offConn.push(beds[beds.length - 1]); offKeep.push(...keep.map((cs) => cs.rotate(P[2]).translate([P[0], P[1]]))); }
   }
   const cuts: Man[] = [];
-  let hollowCS: CS | undefined;
   if ((beds.length || oneRows.size) && spots.length) {
     const is = spots.map((q) => q.i), js = spots.map((q) => q.j);
     // (whole tubes only: a sleeper has no floor under the rails' feet, and a tube half under one is a broken ring; a thin
@@ -1269,16 +1259,9 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     const hg = hollowGrid(s, t, beds.length ? s.w.CrossSection.union(beds) : foot.subtract(foot), world, Math.min(...is), Math.max(...is), Math.min(...js), Math.max(...js), o.grip, { ok: okAll, skip: inConn, foot, stubs: anyBank, bare: !beds.length, ...(offConn.length && { open: s.w.CrossSection.union(offConn), ...(offKeep.length && { keep: s.w.CrossSection.union(offKeep) }) }) });
     grips?.push(...hg.grips);
     // (nothing to cut: a piece that's all channel, no stud of the plate's standing in its walls)
-    hollowCS = hg.cut;
     if (!hg.cut.isEmpty()) cuts.push(T(s.extrude(tidy(hg.tubes ? hg.cut.subtract(hg.tubes) : hg.cut), cavH), [0, 0, -0.01]));
   }
   if (connCut) cuts.push(connCut);
-  if (x.enough) {
-    const off = 0.02, boxes2 = (x.cuts ?? []).map((m) => m.boundingBox());
-    const hollows = connCSAll.length || hollowCS ? s.w.CrossSection.union([...connCSAll, ...(hollowCS ? [hollowCS] : [])]).offset(off, 'Miter', 2).toPolygons() as Vec2[][] : [];
-    const inHollow = (px: number, py: number) => { let inside = false; for (const pg of hollows) for (let a = 0, b = pg.length - 1; a < pg.length; b = a++) { const [xa, ya] = pg[a], [xb, yb] = pg[b]; if ((ya > py) !== (yb > py) && px < xa + ((py - ya) * (xb - xa)) / (yb - ya)) inside = !inside; } return inside; };
-    if (x.enough(body, (px, py, pz) => !boxes2.some((b) => px > b.min[0] - off && px < b.max[0] + off && py > b.min[1] - off && py < b.max[1] + off && pz > b.min[2] - off && pz < b.max[2] + off) && !(pz < cavH + off && inHollow(px, py)))) return body;
-  }
   return s.difference(body, [...roofed(cuts), ...(x.cuts ?? [])]);
 
   /**
@@ -1422,14 +1405,9 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       const j0 = Math.floor(Math.min(...cs.map((q) => q[1]))) - 2, j1 = Math.ceil(Math.max(...cs.map((q) => q[1]))) + 1;
       const hg = hollowGrid(s, t, cav, wd, i0, i1, j0, j1, o.grip, { foot: outline });
       grips?.push(...hg.grips);
-      // (the tubes left standing as the hollow's cut out round them, as on track alone. Cut out whole and the tubes put back
-      // after, their tops lay flush on the hollow's roof, one face with a hole for every stud and thousands of long thin
-      // triangles, each met by nearly every other: a third of a big ballast layout's build. Only where the ballast is solid
-      // all through where they stand, as it always should be: else they're put in as they were)
-      const stand = !!hg.tubes && [0.1, cavH / 2, cavH - 0.1].every((z) => hg.tubes!.subtract(out.slice(bottomZ + z)).area() < 0.01);
-      const under = (cs: CS) => T(s.extrude(cs, cavH + 0.01), [0, 0, bottomZ - 0.01]);
-      if (stand || !hg.tubes) return s.difference(out, [under(hg.tubes ? hg.cut.subtract(hg.tubes).simplify(1e-6) : hg.cut), ...(x.cuts ?? [])]);
-      out = s.union([s.difference(out, [under(hg.cut)]), T(s.extrude(hg.tubes, cavH), [0, 0, bottomZ])]);
+      const under = T(s.extrude(hg.cut, cavH + 0.01), [0, 0, bottomZ - 0.01]);
+      const tubes = hg.tubes ? T(s.extrude(hg.tubes, cavH), [0, 0, bottomZ]) : undefined;
+      out = s.union([s.difference(out, [under]), tubes]);
     }
     return s.difference(out, x.cuts ?? []);
   }
@@ -1444,16 +1422,6 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       !x.innerEnds?.has(`${i}:end`) && atPose(R(holes(i), [0, 0, 180]), routePose(rt, routeLength(rt))),
     ]));
   }
-}
-
-/**
- * The stud grid's spots (4 + 8i, 4 + 8j in the grid pose's frame) that can lie over a box, a spot more all round: i from, to, j from, to.
- * (Every spot as far off as the box's far corner, all the way round the grid's own middle, was tried: a piece at the far
- * end of a big layout tried a hundred thousand)
- */
-function gridOver(gp: Pose, bb: { min: ArrayLike<number>; max: ArrayLike<number> }): [number, number, number, number] {
-  const cs = [[bb.min[0], bb.min[1]], [bb.max[0], bb.min[1]], [bb.min[0], bb.max[1]], [bb.max[0], bb.max[1]]].map((q) => worldToPose(gp, q as Vec2)), at = (k: 0 | 1) => cs.map((q) => (q[k] - 4) / STUD);
-  return [Math.floor(Math.min(...at(0))) - 1, Math.ceil(Math.max(...at(0))) + 1, Math.floor(Math.min(...at(1))) - 1, Math.ceil(Math.max(...at(1))) + 1];
 }
 
 /** A pose turned round (the same place, heading the other way). */

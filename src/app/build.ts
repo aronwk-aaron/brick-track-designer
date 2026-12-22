@@ -6,7 +6,7 @@ import { Scad, R, T, type CS, type Man } from '../geom/scad';
 import { sweepRoute } from '../geom/sweep';
 import { DEFAULTS as TRACK_DEFAULTS, PLATE_H, RAIL_PROFILE, STUD, Track } from '../geom/track';
 import type { FreeItem } from './freeparts';
-import { CROSSING_DEFAULTS, type CrossingExtras, crossingPiece, joinedEnds, ownSleeperSpots, ROW_CLEAR } from '../geom/crossing';
+import { CROSSING_DEFAULTS, crossingPiece, joinedEnds, ownSleeperSpots, ROW_CLEAR } from '../geom/crossing';
 import { axleCoupon } from '../geom/axlecoupon';
 import { fitCoupon } from '../geom/coupon';
 import { trackSeat } from '../geom/extras';
@@ -1410,8 +1410,6 @@ function tracksOverEachOther(routes: Route[], sol: { splits: Split[]; dropped?: 
 
 /** A solid's size as a cache key's part: its volume, and its supports' (carried with it, not in its own). */
 const sizeKey = (m: Man) => `${m.volume().toFixed(3)}+${(supportsOf(m)?.volume() ?? 0).toFixed(3)}`;
-/** A box, mm. */
-type Box = { min: number[]; max: number[] };
 /** A part's corners with its supports' (x, y, z each): what lies on the print bed. */
 function cornersOf(m: Man): Float32Array {
   const sp = supportsOf(m), ms = [m, ...(sp ? [sp] : [])].map((x) => x.getMesh());
@@ -1491,8 +1489,6 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
   // aren't bodies of it: each goes with the body nearest it (kernel.ts Supports))
   const bodies = (m: Man, big = 1000): Man[] => {
     if (one.has(m) && big === 1000) return [m];
-    // (all one body, as nearly every part is: seen from its mesh, with no flat copy made of it and taken apart)
-    if (bodyCount(m) < 2) { one.add(m); return [m]; }
     const all2 = flat(w, m).decompose(), big2 = all2.filter((b2) => b2.volume() > big), small = all2.filter((b2) => b2.volume() <= big);
     if (big2.length <= 1) { one.add(m); return [m]; }
     // (each small bit with the piece nearest it: the one it supports)
@@ -2146,12 +2142,12 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
    * (a stud-grid path for splitOnPath); with sleepers, the lines of its runs, for the bed kept across them. Only for
    * tracks square to the grid; undefined when it's not two tracks wide.
    */
-  const middleCut = (bb: Box, sec: number[], keeps: Keep[] = []) => {
+  const middleCut = (m: Man, sec: number[], keeps: Keep[] = []) => {
     const h = routePose(all[sec.length ? plan.pieces[sec[0]][0] : 0], 0)[2], q = ((h % 90) + 90) % 90;
     if (Math.min(q, 90 - q) > 0.5) return undefined;
     // (along: the axis the tracks run on; the cut runs across them, along the other)
     const al = Math.round(Math.abs(Math.sin((h * Math.PI) / 180))) === 1 ? 0 : 1, ac = 1 - al, axis = al === 1 ? 1 : 0;
-    const lo = [bb.min[0], bb.min[1]], hi = [bb.max[0], bb.max[1]];
+    const bb = m.boundingBox(), lo = [bb.min[0], bb.min[1]], hi = [bb.max[0], bb.max[1]];
     if (hi[ac] - lo[ac] < 2 * track.c.sleeperLen) return undefined;
     const cMid = Math.round((lo[ac] + hi[ac]) / 2 / 8) * 8, aMid = (lo[al] + hi[al]) / 2;
     // (the plain track's joints beside it, each side of the middle)
@@ -2176,47 +2172,16 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
     return { path, axis: axis as 0 | 1, bedAt };
   };
   /**
-   * The cut across a section's middle (middleCut), known before it's finished: worked out from its box alone, which its
-   * solids joined, not yet hollowed underneath, give already. On sleepers the section is built again with the bed kept
-   * across that cut, so the first needn't be finished.
-   * Only where the finished section is sure to be too big for the bed and cut there: by its corners that are in the
-   * finished piece whatever is cut from it (kept), and at every box between those corners' and the whole's.
-   */
-  const middleCutEarly = (m: Man, kept: (x: number, y: number, z: number) => boolean, rts: Route[], sec: number[], keepsOf: (bb: Box) => Keep[]) => {
-    const all = cornersOf(m), ks: [number, number][] = [], box = (): Box => ({ min: [Infinity, Infinity, 0], max: [-Infinity, -Infinity, 0] });
-    const grow = (bx: Box, x: number, y: number) => { bx.min[0] = Math.min(bx.min[0], x); bx.min[1] = Math.min(bx.min[1], y); bx.max[0] = Math.max(bx.max[0], x); bx.max[1] = Math.max(bx.max[1], y); };
-    const a = box(), k = box();
-    for (let i = 0; i < all.length; i += 3) grow(a, all[i], all[i + 1]);
-    // (only the corners by the box's edges asked about: the rest say nothing of its size)
-    const by = 4;
-    for (let i = 0; i < all.length; i += 3) {
-      const px = all[i], py = all[i + 1];
-      if ((px < a.min[0] + by || px > a.max[0] - by || py < a.min[1] + by || py > a.max[1] - by) && kept(px, py, all[i + 2])) { grow(k, px, py); ks.push([px, py]); }
-    }
-    // (3% over the bed: bedFit looks a degree at a time)
-    if (!ks.length || wideEnough(a, rts) || bedFit(ks, o.printBedX, o.printBedY).over < 1.03) return undefined;
-    let cut: ReturnType<typeof middleCut>, first: string | undefined;
-    for (const x0 of [a, k]) for (const y0 of [a, k]) for (const x1 of [a, k]) for (const y1 of [a, k]) {
-      const bb: Box = { min: [x0.min[0], y0.min[1], 0], max: [x1.max[0], y1.max[1], 0] }, c = middleCut(bb, sec, keepsOf(bb)), said = JSON.stringify(c);
-      if (!c || (first ??= said) !== said) return undefined;
-      cut = c;
-    }
-    return cut;
-  };
-  /** Is a section of three tracks or more side by side (by its box), square to the grid: lengthwiseCut's? */
-  const wideEnough = (bb: Box, rts: Route[]) => {
-    const h = routePose(rts[0], 0)[2], q = ((h % 90) + 90) % 90, ac = Math.round(Math.abs(Math.sin((h * Math.PI) / 180))) === 1 ? 1 : 0;
-    return Math.min(q, 90 - q) <= 0.5 && bb.max[ac] - bb.min[ac] >= 2 * track.c.sleeperLen + 24 * 8;
-  };
-  /**
    * Where to cut a section of three tracks or more side by side (a throat) in two down its middle: a stud-grid path
    * along the tracks (pathSplit's, clear of the points), near the middle across them; with sleepers, its runs, for the
    * bed kept across them. Only for tracks square to the grid; undefined when it's narrower or there's no such path.
    */
   const lengthwiseCut = (m: Man, rts: Route[]) => {
+    const h = routePose(rts[0], 0)[2], q = ((h % 90) + 90) % 90;
+    if (Math.min(q, 90 - q) > 0.5) return undefined;
+    const al = Math.round(Math.abs(Math.sin((h * Math.PI) / 180))) === 1 ? 0 : 1, ac = 1 - al;
     const bb = m.boundingBox(), lo = [bb.min[0], bb.min[1]], hi = [bb.max[0], bb.max[1]];
-    if (!wideEnough(bb, rts)) return undefined;
-    const ac = Math.round(Math.abs(Math.sin((routePose(rts[0], 0)[2] * Math.PI) / 180))) === 1 ? 1 : 0;
+    if (hi[ac] - lo[ac] < 2 * track.c.sleeperLen + 24 * 8) return undefined;
     const cMid = (lo[ac] + hi[ac]) / 2, axis = (ac === 0 ? 0 : 1) as 0 | 1;
     const got = pathSplit(scad, m, rts, track.c.railOffset, cx.pointsAvoid, axis, cMid, { join, window: [cMid - 48, cMid + 48] });
     if (!got || got.parts.length < 2) return undefined;
@@ -2280,8 +2245,8 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
     const ownEnds = rts.flatMap((rt, k) => [!secInner.has(`${k}:start`) && { P: routePose(rt, 0), into: 1, rt }, !secInner.has(`${k}:end`) && { P: routePose(rt, routeLength(rt)), into: -1, rt }])
       .filter((e): e is { P: Pose; into: number; rt: Route } => !!e && !b.bufs.some((bq) => Math.hypot(bq[0] - e.P[0], bq[1] - e.P[1]) < 1));
     /** The ends of its pieces well inside m (not at its edges, where a part's ends are): points across each connector, kept out of every cut. */
-    const endKeeps = (bb: Box): Keep[] => {
-      const inside = (q: Pose) => q[0] > bb.min[0] + 24 && q[0] < bb.max[0] - 24 && q[1] > bb.min[1] + 24 && q[1] < bb.max[1] - 24;
+    const endKeeps = (m: Man): Keep[] => {
+      const bb = m.boundingBox(), inside = (q: Pose) => q[0] > bb.min[0] + 24 && q[0] < bb.max[0] - 24 && q[1] > bb.min[1] + 24 && q[1] < bb.max[1] - 24;
       return ownEnds.filter((e) => inside(e.P)).flatMap((e) => {
         const hw = sleeperLenOf(e.rt, track.c.sleeperLen) / 2, out: Keep[] = [];
         for (let x = -hw; x <= hw + 1e-9; x += 8) { const q = poseToWorld(e.P, [x, e.into * 2]); out.push([q[0], q[1], 10, 8]); }
@@ -2332,8 +2297,8 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
       const keeps = b.grooveKeeps.filter((m) => { const bb = m.boundingBox(); return rts.some((rt) => { const b2 = routesBox([rt], bandHalf + 8); return bb.max[0] >= b2[0] && bb.min[0] <= b2[2] && bb.max[1] >= b2[1] && bb.min[1] <= b2[3]; }); });
       // (the studs stood on its parts once it's cut: standStuds)
       const after: [number, number][] = [];
-      const buildBody0 = (bedAt?: { p: [number, number]; d: [number, number]; len?: number }[], enough?: CrossingExtras['enough']) => { grips.length = 0; after.length = 0; return networkBody(scad, rts, { crossings: [], grooves: [], splits: [], checkRails: cChecks }, copt, mine, grips, { cuts, keeps, gridPose, innerEnds: secInner, after, ...(bedAt && { bedAt }), ...(groups && { groups }), ...(fuse.size && { fuse }), ...(enough && { enough }) }); };
-      const buildBody = (bedAt?: { p: [number, number]; d: [number, number]; len?: number }[], enough?: CrossingExtras['enough']) => { const m = buildBody0(bedAt, enough); return b.free?.length ? withFree(b, m) : m; };
+      const buildBody0 = (bedAt?: { p: [number, number]; d: [number, number]; len?: number }[]) => { grips.length = 0; after.length = 0; return networkBody(scad, rts, { crossings: [], grooves: [], splits: [], checkRails: cChecks }, copt, mine, grips, { cuts, keeps, gridPose, innerEnds: secInner, after, ...(bedAt && { bedAt }), ...(groups && { groups }), ...(fuse.size && { fuse }) }); };
+      const buildBody = (bedAt?: { p: [number, number]; d: [number, number]; len?: number }[]) => { const m = buildBody0(bedAt); return b.free?.length ? withFree(b, m) : m; };
       // (bought pieces: each as bought, track only (LEGO's sleepers, as both make theirs); on ballast, the section's ballast
       // printed alone, seated for them all, cut for the bed if it has to be)
       if (apart) {
@@ -2391,10 +2356,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
       // (stage 4: what's laid by hand that lies over this section joins it before it's cut, so a cut across it cuts it as
       // the track's own rails are cut; and its parts are baked as they are)
       const freeIn = !!b.free?.length;
-      // (one that will be cut across its middle and built again for it: only as far as that's known, middleCutEarly)
-      let across: ReturnType<typeof middleCut>;
-      const enough = b.sleepered && !bp && !lined.length && !freeIn ? (m: Man, kept: (x: number, y: number, z: number) => boolean) => !!(across = middleCutEarly(m, kept, rts, sec, endKeeps)) : undefined;
-      let body = step(() => buildBody(lined.length && b.sleepered ? lined.flatMap((hp) => hp.pts.slice(1).flatMap((q, k) => { const a = hp.pts[k], len = Math.hypot(q[0] - a[0], q[1] - a[1]); return len > 0.05 ? [{ p: a, d: [(q[0] - a[0]) / len, (q[1] - a[1]) / len] as [number, number], len }] : []; })) : undefined, enough));
+      let body = step(() => buildBody(lined.length && b.sleepered ? lined.flatMap((hp) => hp.pts.slice(1).flatMap((q, k) => { const a = hp.pts[k], len = Math.hypot(q[0] - a[0], q[1] - a[1]); return len > 0.05 ? [{ p: a, d: [(q[0] - a[0]) / len, (q[1] - a[1]) / len] as [number, number], len }] : []; })) : undefined));
       // (on ballast, its ballast clear of a bought switch's beside it, which is a part of its own: up to the sleepers' top)
       if (o.ballast !== 'none' && b.boughtSw.length) {
         const whole0 = body;
@@ -2424,13 +2386,13 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
         const fit = (m: Man): Man[] => {
           if (fitsBed(m)) return [m];
           const hs = step(() => midCut(m, rts, taken) ?? []);
-          return (hs.length > 1 ? hs : [m]).flatMap((h) => (fitsBed(h) ? [h] : step(() => cx.bedCut(h, rts, taken, endKeeps(h.boundingBox()), after))));
+          return (hs.length > 1 ? hs : [m]).flatMap((h) => (fitsBed(h) ? [h] : step(() => cx.bedCut(h, rts, taken, endKeeps(h), after))));
         };
         if (cutUp.length > 1) parts2 = step(() => cx.whole(whole0, cutUp.flatMap((m) => fit(m))).map((m) => (b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip))));
       } else if (hps.length) {
         const whole0 = body, bottom = body.boundingBox().min[2] + 0.02;
         const cutUp = step(() => { const got = cutOnPaths(scad, whole0, rts, hps, join, taken, (m) => flat(w, m)); pathsDone = got.done; return got.parts; });
-        if (cutUp.length > 1) parts2 = step(() => cx.whole(whole0, cutUp.flatMap((m) => step(() => cx.bedCut(m, rts, taken, endKeeps(m.boundingBox()), after)))).map((m) => (b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip))));
+        if (cutUp.length > 1) parts2 = step(() => cx.whole(whole0, cutUp.flatMap((m) => step(() => cx.bedCut(m, rts, taken, endKeeps(m), after)))).map((m) => (b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip))));
       }
       const byHand = parts2.length > 1;
       if (byHand) { /* (cut already) */ } else if (bp && (mine.length || rts.length > 1)) {
@@ -2444,20 +2406,20 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
       // (a section still too big for the bed: points, frogs and crossings stay whole, so there was no ordinary track end
       // to cut at. A crossover is cut across its middle first, each side its own switch (middleCut); then any part
       // still too big as the parts filling the bed are (bedCut))
-      if (byHand) { /* (cut already) */ } else if (!bp && (across || !fitsBed(body))) {
+      if (byHand) { /* (cut already) */ } else if (!bp && !fitsBed(body)) {
         // (wider than a crossover, a throat fanning out to three tracks or more: cut in two down its middle, along the
         // tracks, as plate-style monster switches are; a crossover across its middle)
-        const whole0 = body, mc = across ?? arena(w, () => lengthwiseCut(whole0, rts) ?? middleCut(whole0.boundingBox(), sec, endKeeps(whole0.boundingBox())), () => []);
+        const whole0 = body, mc = arena(w, () => lengthwiseCut(whole0, rts) ?? middleCut(whole0, sec, endKeeps(whole0)), () => []);
         if (mc && b.sleepered) body = step(() => buildBody(mc.bedAt));
         // (each half a solid of its own (kernel.ts flat): cut again with its record of what it was cut from, a half of a
         // big piece took many minutes)
         const whole1 = body, halves = mc ? step(() => { const sp = splitOnPath(scad, whole1, rts, mc.path, mc.axis, join); taken.push(...sp.tongueAt); return sp.parts.map((h) => flat(w, h)); }) : [body];
         const bottom = body.boundingBox().min[2] + 0.02;
-        parts2 = step(() => cx.whole(whole1, halves.flatMap((m) => step(() => cx.bedCut(m, rts, taken, endKeeps(m.boundingBox()), after)))).map((m) => (b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip))));
+        parts2 = step(() => cx.whole(whole1, halves.flatMap((m) => step(() => cx.bedCut(m, rts, taken, endKeeps(m), after)))).map((m) => (b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip))));
       } else if (parts2.some((m) => !fitsBed(m))) {
         // (cut at the baseplate edges, and a part still too big for the bed: cut as the parts filling the bed are)
         const bottom = body.boundingBox().min[2] + 0.02;
-        parts2 = parts2.flatMap((m) => (fitsBed(m) ? [m] : step(() => cx.whole(m, step(() => cx.bedCut(flat(w, m), rts, taken, endKeeps(m.boundingBox()), after))).map((m2) => (b.alongTrack ? m2 : edgeGrip(scad, track, m2, gridPose, bottom, copt.grip))))));
+        parts2 = parts2.flatMap((m) => (fitsBed(m) ? [m] : step(() => cx.whole(m, step(() => cx.bedCut(flat(w, m), rts, taken, endKeeps(m), after))).map((m2) => (b.alongTrack ? m2 : edgeGrip(scad, track, m2, gridPose, bottom, copt.grip))))));
       }
       // (the track on from each far end of a bought switch a part of its own: partedAtSwitches)
       // (pieces of it that don't touch, each a part of its own: a file held two or three loose ones (past a three-way's frogs, the middle track and each branch's end))

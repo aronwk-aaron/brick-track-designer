@@ -294,13 +294,8 @@ function fdbLayout(v: SetLike, p: BaseParams, rails: [Route, number, number][], 
   for (const [rt, o, s0] of rails) {
     let run: Pt[] = [];
     const L = routeLength(rt), flush = () => { if (run.length > 1) keep.push(run); run = []; };
-    // (how far the rail goes at most for each mm of its track's middle: further out on a curve. A point well outside the
-    // points' room has none of the ones after it inside till the rail's gone that far: passed over, not worked out. A
-    // yard's every rail was walked from end to end for each place its levers were tried)
-    const gain = rt.segments.reduce((m, sg) => (sg.kind === 'arc' ? Math.max(m, 1 + Math.abs(o) / sg.radius) : m), 1);
     for (let s = Math.max(0, s0); s <= L + 1e-9; s += 0.5) {
-      const q = railPoint(rt, s, o), out = Math.max(y0 - q[1], q[1] - y1, Math.abs(q[0]) - (3 * G + 40));
-      if (out > 1) { flush(); for (let k = Math.floor(out / (0.5 * gain)) - 1; k > 0; k--) s += 0.5; continue; }
+      const q = railPoint(rt, s, o);
       if (q[1] < y0 || q[1] > y1 || Math.abs(q[0]) > 3 * G + 40 || own.some((r) => [-G, G].some((oo) => Math.abs(routeLat(r, q) - oo) < 0.6))) { flush(); continue; }
       run.push(q);
     }
