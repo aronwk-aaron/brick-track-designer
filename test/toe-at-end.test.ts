@@ -71,4 +71,27 @@ describe('a switch with its points at the end of its first part', { timeout: 300
     }
     clearBuildCache();
   });
+  // (the same user, 2026-12-02: with Supports under rail ends off, a strip of supports still stood at the cut between the
+  // two parts, under the rail tongues there: off now leaves every rail-end support to the slicer, at the cuts too)
+  it('with Supports under rail ends off, no track part has rail-end supports, at its ends or at the cut', async () => {
+    const w = await kernel();
+    const on = buildDesign(w, withOptions({ ballast: 'ballast' })).pieces.filter((p) => /^track/.test(p.name));
+    expect(on.some((p) => (p.supports?.length ?? 0) > 0), 'on: the tracks have supports').toBe(true);
+    const off = buildDesign(w, withOptions({ ballast: 'ballast', endSupports: false })).pieces.filter((p) => /^track/.test(p.name));
+    for (const p of off) expect(p.supports?.length ?? 0, `${p.name}: support triangles`).toBe(0);
+    clearBuildCache();
+  });
+  // (and on ballast the peg and the clip's tab at that cut hang out past its face over nothing of their own part: each
+  // held up by a breakaway support reaching to 0.2 under it, as an end connector's are)
+  it('on ballast, the peg and clip at the cut have breakaway supports under them', async () => {
+    const w = await kernel();
+    const tracks = buildDesign(w, withOptions({ ballast: 'ballast' })).pieces.filter((p) => /^track/.test(p.name));
+    for (const p of tracks) {
+      const S = p.supports ?? new Float32Array();
+      let under = 0;
+      for (let i = 2; i < S.length; i += 3) if (Math.abs(S[i] - -0.2) < 0.03) under++;
+      expect(under, `${p.name}: support vertices 0.2 under the peg or clip`).toBeGreaterThan(0);
+    }
+    clearBuildCache();
+  });
 });

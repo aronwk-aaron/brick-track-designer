@@ -149,7 +149,10 @@ describe('the build', { timeout: 300000 }, () => {
       const p = b.pieces.find((q) => q.name === 'track1')!;
       expect(prints(w, p, APP.printBedX!, APP.printBedY!)).toEqual([]);
       const part = solid(w, p.positions)!, sup = solid(w, p.supports!)!;
-      expect(sup.decompose()).toHaveLength(3);
+      // (three under rail ends; and one under each peg and clip's tab at its cuts, on ballast: from the bed to 0.2 under them, z 0)
+      const tops = sup.decompose().map((q) => q.boundingBox().max[2]);
+      expect(tops).toHaveLength(5);
+      expect(tops.filter((z) => Math.abs(z + SUPPORT_GAP) < 0.03)).toHaveLength(2);
       expect(part.minGap(sup, 1)).toBeGreaterThanOrEqual(SUPPORT_GAP);
       // (it still prints there: nothing said)
       expect(b.info.warnings.filter((q) => /support/.test(q))).toEqual([]);
