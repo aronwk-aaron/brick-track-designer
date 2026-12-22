@@ -1451,7 +1451,8 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
       const spots = scadParity() ? dedupe(fill, grid) : grid;
       // (with ballast, kept within its top layer: the ends don't stick out over the step below)
       const tie = cube([xr - xl, sleeperW, PLATE_H], [xl, y - sleeperW / 2, 0]);
-      out.push(s.difference(g.ballast ? s.intersection(tie, s.union(routes.map((rt) => sweep(sq([g.ballastTopW, PLATE_H + 2], [-g.ballastTopW / 2, -1]), rt)))) : tie,
+      // (but the ballast printed apart: its seat is for the track as printed on its own, its ties whole)
+      out.push(s.difference(g.ballast && p.ballastOnly === undefined ? s.intersection(tie, s.union(routes.map((rt) => sweep(sq([g.ballastTopW, PLATE_H + 2], [-g.ballastTopW / 2, -1]), rt)))) : tie,
         [endKeepout()]));
       for (const q of spots) if (claimStud(q, 'turnout')) out.push(T(t.stud(tc.postD, tc.postH), [q[0], q[1], PLATE_H - 0.2]));
     }
@@ -2558,11 +2559,14 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   /** (throwBt) In the way of the stand's slider: it goes in from beside the ballast, over its step (r: the stud's reach). */
   const inBtWay = (q: Pt, r: number) => sets.some((v) => v.bt && Math.abs(q[1] - v.throwY) < BT_TAB.eyeD / 2 + c + r
     && btEyes(v, G).some((e) => Math.sign(e[0]) * (q[0] - e[0]) > -r && Math.abs(q[0] - e[0]) < 40));
+  /** (the ballast printed apart) its seat's outline, from above: no stud of the step it's cut down to (the bed's bottom) in it, or in part. */
+  let seatCS: CS | undefined;
+  const inSeat = (q: Pt, z: number) => !!seatCS && z + p.studH > 0.01 && seatCS.intersect(W.CrossSection.circle(studD / 2 + 0.05, 24).translate(q)).area() > 0.01;
   const stepStuds = (o: number, z: number, hwUp: number) => {
     const last = nRoutes - 1;
     const pts = dedupe([...routeRowPts(0, +o, hwUp), ...routeRowPts(last, -o, hwUp),
       ...routes.flatMap((_, i) => (i === 0 ? [-1] : i === last ? [+1] : [-1, +1]).flatMap((sd) => routeRowPts(i, sd * o, hwUp)))], [], gap);
-    return s.union(pts.filter((q) => !inBtWay(q, studD / 2)).map((q) => T(t.stud(), [q[0], q[1], z - 0.01])));
+    return s.union(pts.filter((q) => !inBtWay(q, studD / 2) && !inSeat(q, z)).map((q) => T(t.stud(), [q[0], q[1], z - 0.01])));
   };
   const nearLever = (q: Pt, r: number) => {
     const earHw = leverT() / 2 + c + g.leverEarT, wf = leverT() / 2 + c;
@@ -2713,13 +2717,14 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   };
   if (parts) Object.assign(parts, named, { throwArms: s.union(sets.map(throwArm)), throwChannels: s.union(sets.map(throwChannel)) });
   if (g.ballast) {
-    // on ballast: the ballast (less the points' pockets) under the track, the anti-stud bottom or a flat one
-    const bal = s.difference(s.union([switchBallast(), ...sets.flatMap((_, k) => throwSteps(k))]), sets.map(pointsPockets));
-    const ast = g.antistud ? antistudParts() : undefined;
     // (the ballast alone, printed apart from the track: everything over the track's outline (its connectors with the peg
     // and clip, its throw arms) from the bed up taken out, the seat a little bigger all round; no supports)
     const alone = p.ballastOnly !== undefined;
     const seat = alone ? trackSeat(s, s.union([...Object.values(named), connectors(true), ...sets.map(throwArm)]), p.ballastOnly ?? 0) : undefined;
+    seatCS = seat?.project();
+    // on ballast: the ballast (less the points' pockets) under the track, the anti-stud bottom or a flat one
+    const bal = s.difference(s.union([switchBallast(), ...sets.flatMap((_, k) => throwSteps(k))]), sets.map(pointsPockets));
+    const ast = g.antistud ? antistudParts() : undefined;
     const bodyB = s.difference(s.union([bal, ...Object.values(named), ...sets.map(throwArm)]), [...sets.map(throwChannel), ...(ast ? [ast.under] : []), seat]);
     const supportZ = pieceBottomZ - 0.02;
     return s.union([
