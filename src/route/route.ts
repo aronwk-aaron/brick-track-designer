@@ -268,14 +268,13 @@ export function segStarts(rt: Route): number[] {
 
 /** The pose at arc length s along a route (route_pose); clamped to its ends. */
 export function routePose(rt: Route, s: number): Pose {
-  let p = rt.start;
-  for (const sg of rt.segments) {
-    const l = segLength(sg);
-    if (s <= l) return poseAfter(p, subSeg(sg, Math.max(0, s)));
+  const { poses, lens, end } = walked(rt), sgs = rt.segments;
+  for (let i = 0; i < sgs.length; i++) {
+    const l = lens[i];
+    if (s <= l) return poseAfter(poses[i], subSeg(sgs[i], Math.max(0, s)));
     s -= l;
-    p = poseAfter(p, sg);
   }
-  return p;
+  return [end[0], end[1], end[2]]; // (its own: some turn the pose they get)
 }
 
 /** The point at arc length s, offset o to the right of the centre line (rail_point). */
@@ -310,18 +309,21 @@ export function routeLat(rt: Route, pt: Pt): number {
   return best;
 }
 
-// (each segment's start pose, kept per route: routeLat is called a great many
-// times on the same routes; worked out again if the route is changed)
-const startCache = new WeakMap<Route, { start: Pose; segments: Segment[]; n: number; poses: Pose[] }>();
-function startPoses(rt: Route): Pose[] {
-  const c = startCache.get(rt);
-  if (c && c.start === rt.start && c.segments === rt.segments && c.n === rt.segments.length) return c.poses;
-  const poses: Pose[] = [];
+// (each segment's start pose and length, and the route's end, kept per route: routeLat and routePose are called a great
+// many times on the same routes; worked out again if the route is changed)
+interface Walked { start: Pose; segments: Segment[]; n: number; poses: Pose[]; lens: number[]; end: Pose }
+const walkCache = new WeakMap<Route, Walked>();
+function walked(rt: Route): Walked {
+  const c = walkCache.get(rt);
+  if (c && c.start === rt.start && c.segments === rt.segments && c.n === rt.segments.length) return c;
+  const poses: Pose[] = [], lens: number[] = [];
   let p = rt.start;
-  for (const sg of rt.segments) { poses.push(p); p = poseAfter(p, sg); }
-  startCache.set(rt, { start: rt.start, segments: rt.segments, n: rt.segments.length, poses });
-  return poses;
+  for (const sg of rt.segments) { poses.push(p); lens.push(segLength(sg)); p = poseAfter(p, sg); }
+  const w = { start: rt.start, segments: rt.segments, n: rt.segments.length, poses, lens, end: p };
+  walkCache.set(rt, w);
+  return w;
 }
+const startPoses = (rt: Route): Pose[] => walked(rt).poses;
 
 /** Arc length along a route of the point on its centre line level with pt (route_s_of). */
 export function routeSOf(rt: Route, pt: Pt, lo = 0, hi = -1, n = 40): number {
