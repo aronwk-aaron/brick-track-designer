@@ -1104,7 +1104,13 @@ function solveTrackwork(w: Wasm, design: Design, o: PieceOptions, step: (what: s
     // a sleeper in the double crossover's dead centre)
     const j = joinedEnds(routes), baseAEnds = bought.filter((bs) => bs.kind === BRICKTRACKS_SWITCH_BASE_A).flatMap((bs) => bs.legs.map((lg) => routePose(lg, routeLength(lg))));
     const atBaseA = (P: Pose) => baseAEnds.some((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) < 0.5);
-    routes = routes.map((rt, i) => ({ ...rt, sleeperFrame: { s0: 0, L: routeLength(rt), in0: j.has(`${i}:start`) && !atBaseA(routePose(rt, 0)), in1: j.has(`${i}:end`) && !atBaseA(routePose(rt, routeLength(rt))) } }));
+    // (a curve on its own, spread evenly end to end, as the plan draws it: laid as a straight's are, an R40 curve of 22.5
+    // degrees had two sleepers and 5 studs of bare rail at one end)
+    const inWork = new Set([...sol.splits.flatMap((sp) => sp.routes), ...sol.crossings.flatMap((c) => [c.a.route, c.b.route])]);
+    routes = routes.map((rt, i) => {
+      const in0 = j.has(`${i}:start`) && !atBaseA(routePose(rt, 0)), in1 = j.has(`${i}:end`) && !atBaseA(routePose(rt, routeLength(rt)));
+      return { ...rt, sleeperFrame: { s0: 0, L: routeLength(rt), in0, in1, ...(!in0 && !in1 && !inWork.has(i) && rt.segments.every((sg) => sg.kind === 'arc') && { even: true }) } };
+    });
   }
   // (guard rails and third rails: where each may run, clear of the other routes, worked out on the whole design so its parts agree)
   if (routes.some((rt) => rt.extra)) routes = markClear(routes, gauge + 24);
