@@ -59,6 +59,8 @@ const bankedLong = [{ name: 'A', x: 0, y: 0, heading: 0, segs: [{ kind: 'straigh
 const banked = [{ name: 'A', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 48 }, { kind: 'curve', radius: 40, angle: 90, bank: 6 }, { kind: 'straight', studs: 48 }] }];
 const raised = [st(32, { monoHeight: 9 })];
 const mono = (studs: number, more = {}) => st(studs, { system: 'monorail', ...more });
+/** A monorail curve between two straights (R28, a quarter turn: LEGO's long curves). */
+const MONO_BEND = [{ name: 'A', x: 0, y: 0, heading: 0, system: 'monorail', segs: [{ kind: 'straight', studs: 8 }, { kind: 'curve', radius: 28, angle: 90 }, { kind: 'straight', studs: 8 }] }];
 const bought = (p: P) => (!p.lego ? '4f78a8' : p.lego.some((l) => l.shop) ? 'a070d8' : '4caf50');
 // (the points' close-up: at the toe; the tines' under the bed)
 const tinesUnder: Cam = { dir: '0.8,-0.7,-1', r: 200, at: () => [4, 44, 0] };
@@ -91,7 +93,7 @@ export const SPECS: OptionSpec[] = [
   // Underside
   { key: 'bottomStyle', values: ['antistud', 'float'], base: D([st(16)], { ballast: 'ballast' }), cam: under },
   { key: 'undersideGrid', values: ['baseplate', 'track'], base: D([st(12, { heading: 17 })]), cam: { dir: '0.5,-0.6,-1', r: 230, at: (ps) => { const b = box(ps); return [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, 0]; } } },
-  { key: 'grip', values: ['edges', 'all'], base: D([st(16)], { undersideGrid: 'baseplate', sleepers: 'bed' }), cam: under },
+  { key: 'grip', values: ['edges', 'all', 'cells'], base: D([st(6)], { undersideGrid: 'baseplate', sleepers: 'bed' }), cam: under },
   // Switches: points
   { key: 'mechStyle', values: ['plates', 'tines'], base: D(sw), cam: toe },
   { key: 'pointBlades', values: ['2', '1'], base: D(sw), cam: toe },
@@ -101,6 +103,10 @@ export const SPECS: OptionSpec[] = [
   { key: 'bladeLip', values: ['pin', 'front'], base: D(sw, { bladeStyle: 'prototype' }), cam: { dir: '1,-1.1,1', r: 80, at: () => [-14, 22, 7] } },
   { key: 'pointThrow', values: [3, 6], base: D(sw), cam: { dir: '0.3,-0.5,1', r: 120, at: () => [0, 40, 6] } },
   { key: 'pointClearance', values: [0.3, 0.8], base: D(sw), cam: { dir: '0.3,-0.5,1', r: 90, at: () => [0, 36, 6] } },
+  // (a switch long enough past its frog for the branch's own ties: an R40 branch of 56.25 degrees off a 48-stud straight, from above, lying along the picture, filling it)
+  { key: 'tiesPastFrog', values: ['long', 'route'], base: D([st(48), { name: 'B', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 56.25 }], throwSide: 'left' }]), pick: /base/, cam: { dir: '0.3,0.04,1', r: 455, at: () => [-55, 192, 3] } },
+  // (two tracks crossing at 45 degrees on sleepers, from above: the crossing's bed solid, or the long ties on through it)
+  { key: 'diamondBed', values: ['solid', 'ties'], base: D([st(32, { y: -16 }), { name: 'B', x: -11.313708, y: -11.313708, heading: -45, segs: [{ kind: 'straight', studs: 32 }] }]), cam: { dir: '0.2,-0.3,1', r: 190, at: () => [0, 0, 3] } },
   { key: 'springPreload', values: [0, 3], base: D(sw, { bladeStyle: 'sprung' }), cam: { dir: '0.3,-0.5,1', r: 120, at: () => [0, 40, 6] } },
   // Switches: tines mechanism
   { key: 'pointsPieces', values: ['1', '2'], base: D(sw, { mechStyle: 'tines' }), cam: tinesUnder },
@@ -109,7 +115,9 @@ export const SPECS: OptionSpec[] = [
   { key: 'springLength', values: [5, 8], base: D(sw, { mechStyle: 'tines' }), cam: tinesUnder },
   { key: 'bladeDiscD', values: [14, 22], base: D(sw, { mechStyle: 'tines' }), cam: tinesUnder },
   // Switches: throw
-  { key: 'throwStyle', values: ['built-in', 'bracket', 'stand', 'nail'], base: D(sw), cam: throwCam },
+  { key: 'throwStyle', values: ['built-in', 'bracket', 'stand', 'nail', 'bricktracks'], base: D(sw), cam: throwCam },
+  // (the BrickTracks stand's eyes, both sides, from above)
+  { key: 'btEyeHole', values: [3.3, 3.8], base: D(sw, { throwStyle: 'bricktracks' }), cam: { dir: '0.15,-0.5,1', r: 150, at: () => [0, 28, 4] } },
   // (the cross-bar: from above the throw, both ends of the bar in view)
   { key: 'leverHousing', values: ['arm', 'crossbar'], base: D(sw), cam: { dir: '0.1,-0.6,1', r: 190, at: () => [0, 26, 6] } },
   // (each lever set by hand how far along it is: its slider not moved along to clear the next set's, so each pair's meet)
@@ -175,7 +183,12 @@ export const SPECS: OptionSpec[] = [
   { key: 'labelParts', values: [true, false], base: D(bend, { ...label, splitTrack: 'bed', printBedX: 200, printBedY: 200, labelText: 'YARD' }), pick: /^track1$/, cam: underClose },
   // LEGO fit (close on a stud and the tubes underneath)
   { key: 'studFit', values: [0.18, 0.5], base: D([st(4)], { ballast: 'ballast', legoTrack: 'print', sleepers: 'bed' }), cam: { dir: '0.3,-1,0.6', r: 45, at: (ps) => { const b = box(ps); return [b[3] - 6, b[1] + 6, b[5] - 1]; } } },
-  { key: 'antistudFit', values: [0.06, 0.4], base: D([st(4)], { ballast: 'ballast', legoTrack: 'print' }), cam: { dir: '0.3,-0.6,-1', r: 70, at: (ps) => mid(ps) } },
+  { key: 'antistudFit', values: [-0.09, 0.4], base: D([st(4)], { ballast: 'ballast', legoTrack: 'print' }), cam: { dir: '0.3,-0.6,-1', r: 70, at: (ps) => mid(ps) } },
+  // Fit coupons (Test print 11: the row from above; underneath for the anti-stud fit)
+  { key: 'couponStudFit', values: [0.18, 0.3], base: TEMPLATES['Test print 11: fit coupons'], cam: above },
+  { key: 'couponAntistudFit', values: [-0.09, 0.1], base: TEMPLATES['Test print 11: fit coupons'], cam: under },
+  { key: 'couponStep', values: [0.05, 0.1], base: TEMPLATES['Test print 11: fit coupons'], cam: above },
+  { key: 'couponCount', values: [7, 5, 9], base: TEMPLATES['Test print 11: fit coupons'], cam: above },
   // Monorail
   { key: 'monoEndStuds', values: ['side', 'top', 'none'], base: D([mono(8)]), cam: { dir: '1,-1,0.8', r: 100, at: () => [0, 4, 7] } },
   { key: 'monoAxleHoles', values: [true, false], base: D([mono(8)]), cam: { dir: '0.6,-1,0.4', r: 90, at: () => [0, 0, 7] } },
@@ -184,6 +197,8 @@ export const SPECS: OptionSpec[] = [
   { key: 'monoLegoAntistud', values: ['short', 'lego'], base: D([mono(8)]), cam: { dir: '0.5,-0.7,-1', r: 110, at: () => [0, 32, 0] } },
   { key: 'monoLabels', values: ['name', 'part', 'none'], base: D([mono(16)], { labelText: 'LOOP' }), cam: underClose },
   { key: 'monoSwitchFit', values: [0.3, 0.6], base: D(TEMPLATES['Monorail points right (as LEGO\'s)'].routes), cam: above },
+  { key: 'monoBank', values: [0, 10], base: D(MONO_BEND), cam: { dir: '1,-0.25,0.3', dist: 1.5 } },
+  { key: 'monoBankRampStuds', values: [10, 20], base: D(MONO_BEND, { monoBank: 10 }), cam: { dir: '1,-0.25,0.3', dist: 1.5 } },
   { key: 'monoSupportStuds', values: [0, 16], base: D([mono(32)]), cam: { dir: '1,-0.9,0.5', dist: 1.9 } },
   { key: 'monoSupportBricks', values: [5, 10], base: D([mono(16)], { monoSupportStuds: 16 }), cam: { dir: '1,-0.9,0.4', dist: 1.9 } },
   { key: 'monoSupportPlates', values: [0, 2], base: D([mono(16)], { monoSupportStuds: 16 }), cam: { dir: '1,-0.9,0.4', dist: 1.9 } },

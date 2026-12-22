@@ -79,6 +79,10 @@ If you'd rather your slicer made the rail-end supports, turn Supports under rail
   by a test print:* watch the layers over the hollows, and use your slicer's bridge settings.
 - **Sleepers with gaps** (Settings › Track › Under the rails): the rails print as bridges over the gaps between
   sleepers. Solid bed has none.
+- **Ties past the frog** (Settings › Points and levers): *Long ties, square to the straight* is the default.
+  *Square to each route* stops the long ties just past the frog; after that each route has its own ties, square to it
+  and cut short in whole studs towards the other route. The rails bridge a wider gap where the ties change direction,
+  and on a short switch the branch can end before its own ties fit.
 - **Studs at cuts:** where a cut passes a stud, the setting Studs a cut goes through decides. *Whole on one part*
   leaves studs standing a little over the joint's edge: printed on the edge, they can snap off.
 - **A part that is too long for your bed** is cut to fit (Settings › Print bed and cutting into parts). Enter your
@@ -91,13 +95,16 @@ LEGO studs and tubes need a fit tuned to your printer. Two numbers do it (Settin
 | Setting | Today | Bigger means |
 |---|---|---|
 | Stud fit, mm | 0.18 | Studs bigger: bricks grip tighter. |
-| Anti-stud fit, mm | 0.06 | Tubes underneath looser: grips the baseplate less. |
+| Anti-stud fit, mm | -0.09 | Tubes underneath looser: grips the baseplate less. |
 
 The **test prints** (Templates › Test prints) are five small coupons that find them, and check the joints, a
 switch and the seat for bought track. [docs/test-prints.md](test-prints.md) says what to print, in what order, how
 to put each together, and has the form to fill in. Print them before a whole layout. The first one is five
 two-stud straights with 1 to 5 ribs on a sleeper end: the number of ribs that fits your baseplate and bricks
-says what to set.
+says what to set. The quickest way to the two fits is **Test print 11: fit coupons**: seven small plates (20 g in
+all), each with its stud fit and anti-stud fit in raised text on its tab (`S.18`, `A-.09`). Settings › Fit coupons
+sets the middle coupon's two values (the defaults above), the step between coupons (0.05 mm; 0.01 to 0.1) and how many
+there are (5, 7 or 9; 7).
 
 ## Putting plain track together
 
@@ -259,6 +266,21 @@ LEGO's ramp pieces have it: 5 plates up under the lower one's middle, a brick be
 under a joint between two parts half of it is on each part's end and hangs a little below the beam. (Settings › Monorail supports › Ramp joint over a support: with No axle holes there, those two ends have no axle holes and the half pads sit up in the beam as mid-part, the support LEGO's height; with Never cut over a support, ramps are cut clear of their supports, so every pad is mid-part.) Ramp parts print
 tilted on thin ribs that break away (0.25 mm clear of the part); a pad has ribs of its own, pull them out of it too.
 
+**Banked curves** (Settings › Monorail banked curves › Bank curves, degrees; 0, the default, is level): every monorail
+curve leans in, the outer side up. Only the top tilts: the running surface turns about its inner edge, so the inner
+side keeps its height and the outer side is taller by the beam's width × tan(bank) (about 5.6 mm at 10°), and the
+ridge and its rack stand square to the tilted top. Both sides stay upright, and the footprint, the flat underside,
+its anti-studs, the support sockets and the label are as on a level part, so a banked part prints flat with no
+supports and stands on its support columns as level track does. The side studs and axle holes stay where they are on
+a level part, so parts join as usual, mid-curve too (both sides of a joint have the same tilt there). The tilt eases
+in from level and out again inside each curve (Bank transition, studs: 20 by default, made longer by itself so the
+outer edge never climbs steeper than 1 in 8; the top twists smoothly, in steps of 2 mm at most), so the beam is level
+where a curve meets straight track, points, a crossing, a ramp or the end of the beam; a curve too short for both
+transitions tilts less, and the build says so. Set 10° at most: in a reference design's tests 10° ran well, at 15°
+the train derailed leaving the curve and at 20° it fell off (the build warns above 10°). A curve can have a tilt of
+its own (its card › bank °; 0 keeps that curve level). Curves on a ramp are not banked. Not test-printed yet: print
+one banked curve and run a train through it before a whole loop.
+
 **Monorail points** are LEGO's own points (2889 right, 2890 left): 32 studs straight, the branch ending 20 studs on and
 8 studs to the side at 45°, so a set drops in where a LEGO one goes. Nine parts (`monorail-points-…`): **base**, **deck**,
 **slide** (the two racks), **wheel**, **link**, **linkb** (the second link), **lever**, and the two teeth, **tootha**
@@ -292,7 +314,7 @@ parts.
 
 | What you see | Try (Settings) |
 |---|---|
-| Track is too hard to press onto the baseplate | Anti-stud fit, mm: **bigger** (0.06 today; the test print's ribs 1 to 5 run 0.16 to -0.04) |
+| Track is too hard to press onto the baseplate | Anti-stud fit, mm: **bigger** (-0.09 today; the test print's ribs 1 to 5 run 0.01 to -0.19) |
 | Track is loose on the baseplate | Anti-stud fit, mm: smaller |
 | A brick is too tight on the track's studs | Stud fit, mm: smaller (0.18 today) |
 | A brick is loose on the studs | Stud fit, mm: bigger |

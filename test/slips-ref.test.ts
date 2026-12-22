@@ -98,7 +98,11 @@ describe('the TrixBrix slips: ends, points, throws and levers as the parts\'', {
       try {
         const w = await kernel();
         clearBuildCache();
-        const b = buildDesign(w, structuredClone(TEMPLATES[name]));
+        // (the levers where the part's are only with slipLevers 'reference': the templates now take the default, each
+        // lever beside its throw bar (Aaron, 2026-12-15))
+        const d = structuredClone(TEMPLATES[name]);
+        d.options = { ...d.options, slipLevers: 'reference' };
+        const b = buildDesign(w, d);
         expect(b.overlay.issues).toEqual([]);
         const sets = new Map<string, typeof b.pieces>();
         for (const p of b.pieces) { const m = /^(points\d+)/.exec(p.name); if (m) sets.set(m[1], [...(sets.get(m[1]) ?? []), p]); }

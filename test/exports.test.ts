@@ -156,7 +156,7 @@ describe('the downloads', { timeout: 300000 }, () => {
       expect(files.map((f) => f.name)).toEqual([...b.pieces.map((p) => `test-1-fits-${p.name}.stl`), 'README.txt']);
       const readme = new TextDecoder().decode(files.at(-1)!.data);
       for (const k of d.kit!) expect(readme).toContain(`${k.name}: ${k.note}`);
-      expect(readme).toMatch(/3 ribs: stud fit 0\.18 mm, anti-stud fit 0\.06 mm \(today's settings\)/);
+      expect(readme).toMatch(/3 ribs: stud fit 0\.18 mm, anti-stud fit -0\.09 mm \(today's settings\)/);
       // (a plan-only build of a kit: every coupon's trackwork sent, nothing built)
       let early: { items?: unknown[] } | undefined;
       expect(() => buildDesign(w, structuredClone(TEMPLATES['Test print 4: points three ways']), undefined, (ov) => { early = ov as typeof early; }, { planOnly: true })).toThrow();

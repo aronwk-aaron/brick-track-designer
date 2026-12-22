@@ -4,7 +4,7 @@ import { forFingers } from './hints';
 import * as THREE from 'three';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { BANK_MAX, type BankRamps, type Design, type DRoute, type DSeg, OPTION_DEFAULTS, type PieceOptions, RAIL_DEFAULTS, TEMPLATES, type Trackwork, endOf, freeName, isMono, readDesign, routeGaugeStuds, setSystem, toRoutes } from './design';
+import { BANK_MAX, MONO_BANK_MAX, type BankRamps, type Design, type DRoute, type DSeg, OPTION_DEFAULTS, type PieceOptions, RAIL_DEFAULTS, TEMPLATES, type Trackwork, endOf, freeName, isMono, readDesign, routeGaugeStuds, setSystem, toRoutes } from './design';
 import { ISSUE_R, TrackCanvas, type OverlayItem, dialogOpen, eachLever, leverSide, leverSlides, typingIn } from './canvas';
 import { describe } from './planner';
 import { BRICKTRACKS_COLOR, gradeOf, LEGO_COLOR, type LegoPart, legoParts, type Piece } from './build';
@@ -15,7 +15,7 @@ import { layoutParts } from './layoutparts';
 import { freeStart, type LaidFrom, PALETTE, partDesign, placePart } from './palette';
 import { BuildRunner, dropsBuild, planOnlyFor, type WorkerPort } from './buildrun';
 import { History, loadHistory, saveHistory } from './history';
-import { fileBase as fileBaseOf, partsDownload, plainKind, printedKinds, stlDownload, turnedText } from './exports';
+import { fileBase as fileBaseOf, partsDownload, plainKind, printedKinds, sliceDownload, stlDownload, threeMfDownload, turnedText } from './exports';
 import { clamp, LIMITS, radiusRange, type Range, rangeText } from './limits';
 import { dualEndMismatches, mirrorRoute, reseatOnDual, reversedRoute } from './routeedits';
 import { TabStore, unsaved } from './session';
@@ -265,7 +265,21 @@ function extraRailFields(r: DRoute, body: HTMLElement, which: 'guard' | 'dual') 
 
 /** A curve's bank (superelevation): how far it leans in, and where it ramps from level. Always shown; locked on a straight, the ramps until there's a bank. */
 function bankFields(sg: DSeg, mono: boolean): HTMLElement[] {
-  // (a straight, or monorail track: no bank at all, so no rows for it)
+  // (a monorail curve: its own tilt, over the design's (Settings, Monorail banked curves); empty: the design's)
+  if (sg.kind === 'curve' && mono) {
+    const i = document.createElement('input');
+    i.type = 'number'; i.step = '1'; i.min = '0'; i.max = String(MONO_BANK_MAX); i.value = sg.bank === undefined ? '' : String(sg.bank);
+    i.placeholder = String(design.options?.monoBank ?? OPTION_DEFAULTS.monoBank ?? 0);
+    i.title = `This curve's own tilt, degrees: its top leans in, the outer side up; sides upright, underside flat. Empty: the design's (Settings › Monorail banked curves › Bank curves, shown grey). 0 = level. Range 0 to ${MONO_BANK_MAX}; 10 at most advised.`;
+    i.addEventListener('change', () => {
+      const n = Number(i.value);
+      if (i.value.trim() === '' || !Number.isFinite(n)) { delete sg.bank; i.value = ''; } else { sg.bank = Math.min(Math.max(n, 0), MONO_BANK_MAX); i.value = String(sg.bank); }
+      delete sg.bankRamps;
+      changed();
+    });
+    return [field('bank °', i)];
+  }
+  // (a straight: no bank at all, so no rows for it)
   const curve = sg.kind === 'curve' && !mono ? sg : undefined;
   if (!curve) return [];
   const noBank = 'only curves bank';
@@ -1739,12 +1753,17 @@ function updateExports() {
   const why = building ? 'Wait for the build to finish' : !pieces.length ? 'Nothing built yet' : stale ? 'The 3D view is out of date: rebuild first' : '';
   const tips: Record<string, string> = {
     'export-stl': 'Download the parts for printing as STL (a zip when there are several)',
+    'export-3mf': 'Download the parts for printing as one 3MF, for any slicer: packed onto beds of the print bed\'s size (Settings), a big part alone on its bed, small ones together (OrcaSlicer and Bambu Studio open each bed as its own plate)',
     'export-lego': 'Download the parts to buy (a CSV, and a BrickLink wanted list of the LEGO ones): plain track as LEGO straights and R40 curves or BrickTracks curves, switches as LEGO\'s or BrickTracks\', the straights\' ballast as LEGO plates',
     'parts-open': 'The parts list: what to buy (plain track as LEGO straights and R40 curves or BrickTracks curves, the straights\' ballast as LEGO plates) and what to print',
+    'print-easyprint': 'Send the parts to EasyPrint, Prusa\'s slicer on the web, to slice and print them (this uploads them to Prusa; you sign in there)',
+    'print-prusaslicer': 'Open the parts in PrusaSlicer on this computer (this uploads them to Prusa, which hands them to PrusaSlicer)',
+    'print-orcaslicer': 'Open the parts in OrcaSlicer on this computer (this uploads them to Prusa for half an hour, and OrcaSlicer downloads them from there)',
+    'print-bambustudio': 'Open the parts in Bambu Studio on this computer (this uploads them to Prusa for half an hour, and Bambu Studio downloads them from there)',
     'export-layout': 'Download a parts library for the layout designer (a zip): one part per printed track part, each with its picture and connection points, and a set of them all as designed. Help says how to load it',
   };
-  for (const id of ['export-stl', 'export-layout', 'export-lego', 'parts-open']) {
-    const b = $<HTMLButtonElement>(id), none = id === 'export-lego' ? !legoParts(pieces).length : id === 'export-stl' ? !pieces.some((p) => !p.lego) : false;
+  for (const id of ['export-stl', 'export-3mf', 'print-easyprint', 'print-prusaslicer', 'print-orcaslicer', 'print-bambustudio', 'export-layout', 'export-lego', 'parts-open']) {
+    const b = $<HTMLButtonElement>(id), none = id === 'export-lego' ? !legoParts(pieces).length : id === 'export-stl' || id === 'export-3mf' || id.startsWith('print-') ? !pieces.some((p) => !p.lego) : false;
     b.disabled = !!why || none;
     b.title = why ? `${why}` : none ? (id === 'export-lego' ? 'No LEGO parts: every piece is printed (Settings: Bought track)' : 'Nothing to print: every piece is LEGO\'s own') : tips[id];
   }
@@ -2386,6 +2405,64 @@ $('export-stl').addEventListener('click', () => {
   const d = stlDownload(pieces, fileBase(), design.kit);
   if (d) download(new Blob([d.data as BlobPart], { type: d.type }), d.name);
 });
+// The parts as one 3MF: packed onto the print bed's size (Settings), a big part alone on its bed, small ones together.
+const bedSize = (): [number, number] => { const o = { ...OPTION_DEFAULTS, ...design.options } as PieceOptions; return [o.printBedX, o.printBedY]; };
+$('export-3mf').addEventListener('click', () => {
+  if (!pieces.length || building || stale) return;
+  if (!design.name && !askName()) return;
+  const d = threeMfDownload(pieces, fileBase(), bedSize());
+  if (d) download(new Blob([d.data as BlobPart], { type: d.type }), d.name);
+});
+// The parts to a slicer through Prusa's import (slicer.printables.com/developers/import): one STL, or a 3MF of them
+// all. EasyPrint: a form posted to a new tab, which lands in EasyPrint with them loaded. PrusaSlicer: uploaded first,
+// then its link (prusaslicer://) opened. Only on these clicks does anything leave the browser.
+const PRUSA_IMPORT = 'https://slicer.printables.com/import';
+const APP_URL = 'https://aronwk-aaron.github.io/brick-track-designer/';
+function sliceFile(): File | undefined {
+  if (!pieces.length || building || stale) return undefined;
+  const d = sliceDownload(pieces, fileBase(), bedSize());
+  return d && new File([d.data as BlobPart], d.name, { type: d.type });
+}
+$('print-easyprint').addEventListener('click', () => {
+  const file = sliceFile();
+  if (!file) return;
+  const form = document.createElement('form');
+  form.method = 'POST'; form.action = PRUSA_IMPORT; form.enctype = 'multipart/form-data'; form.target = '_blank'; form.hidden = true;
+  const field = (name: string, value: string | File) => {
+    const input = document.createElement('input'); input.name = name;
+    if (typeof value === 'string') { input.type = 'hidden'; input.value = value; } else { input.type = 'file'; const dt = new DataTransfer(); dt.items.add(value); input.files = dt.files; }
+    form.appendChild(input);
+  };
+  field('file', file); field('file_source_name', 'Brick Track Designer'); field('file_source_url', APP_URL);
+  document.body.appendChild(form); form.submit(); form.remove();
+});
+// (the desktop slicers are for Windows, macOS and Linux only: not offered on a phone or tablet)
+const desktop = !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) && !(/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+// A desktop slicer: the parts uploaded to Prusa's import (kept there half an hour), then the slicer's own link opened,
+// which downloads them from there. PrusaSlicer's link is the import's own (its handler takes only Prusa's hosts);
+// OrcaSlicer's and Bambu Studio's are their open?file= links, as Printables' and MakerWorld's buttons use.
+const SLICERS: [id: string, name: string, link: (j: { file_url: string; prusaslicer_url: string }) => string][] = [
+  ['print-prusaslicer', 'PrusaSlicer', (j) => j.prusaslicer_url],
+  ['print-orcaslicer', 'OrcaSlicer', (j) => `orcaslicer://open?file=${encodeURIComponent(j.file_url)}`],
+  ['print-bambustudio', 'Bambu Studio', (j) => `bambustudio://open?file=${encodeURIComponent(j.file_url)}`],
+];
+for (const [id, name, link] of SLICERS) {
+  $(id).hidden = !desktop;
+  $(id).addEventListener('click', async () => {
+    const file = sliceFile();
+    if (!file) return;
+    const info = infoEl.textContent ?? '';
+    setStatus(info, `Sending the parts to ${name}…`, false, true);
+    try {
+      const body = new FormData(); body.append('file', file); body.append('file_source_name', 'Brick Track Designer'); body.append('file_source_url', APP_URL);
+      const r = await fetch(PRUSA_IMPORT, { method: 'POST', headers: { Accept: 'application/json' }, body });
+      const j = await r.json() as { file_url?: string; prusaslicer_url?: string; error?: string; details?: string };
+      if (!r.ok || !j.file_url || !j.prusaslicer_url) throw new Error(j.error ? `${j.error}${j.details ? ` (${j.details})` : ''}` : `HTTP ${r.status}`);
+      const a = document.createElement('a'); a.href = link({ file_url: j.file_url, prusaslicer_url: j.prusaslicer_url }); a.click();
+      setStatus(info);
+    } catch (err) { setStatus(info, `Couldn't send the parts to ${name}: ${err instanceof Error ? err.message : err}`); }
+  });
+}
 // The LEGO parts the design uses instead of printing (plain straights as LEGO track, their ballast as plates): a list,
 // and a BrickLink wanted list to upload, in a zip.
 $('export-lego').addEventListener('click', () => {

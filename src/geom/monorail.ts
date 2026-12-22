@@ -12,7 +12,7 @@ import { made, type Wasm } from './kernel';
 import { M, R, T, type CS, type Man, type Scad, type Vec2 } from './scad';
 import { arcSegments, sweepRoute } from './sweep';
 import { sizeForCap, textOutline, textWidth } from './labels';
-import { poseToWorld, routeLength, routePose, segLength, segStarts, type Pose, type Route } from '../route/route';
+import { poseToWorld, routeLength, routePose, routeSOf, segLength, segStarts, worldToPose, type Pose, type Route } from '../route/route';
 
 /** The monorail settings (monorail_lib.scad's Details). */
 export interface MonoOptions {
@@ -216,7 +216,59 @@ export class Mono {
     if (label) cuts.push(placeAt(label, routePose(rt, (a + b) / 2)));
     return s.difference(s.union(body), cuts);
   }
+  /**
+   * The highest a level part's own features reach below its top (mm): the side studs, the axle holes, a top recess's
+   * studs; a banked part keeps everything up to here as the level part's (what joins parts stays where it was, level),
+   * and only above it stretches its sides up to the tilted top (bankLift).
+   */
+  get bankKeep(): number {
+    const tops = [MONO.pinZ + 2.4];
+    if (this.o.axleHoles) tops.push(this.axleZ + (4.8 + 2 * this.o.holeFit) / 2);
+    if (this.o.endStuds === 'top') tops.push(MONO.beamTop - 3.2 + 1.8);
+    return Math.min(MONO.beamTop - 0.7, Math.max(...tops) + 0.15);
+  }
+  /**
+   * A banked piece of beam along sub (all of it), in the design's frame: the level piece (footprint, underside,
+   * anti-studs, sockets, label, side studs, axle holes, tab and notch as they are) with only its top tilted, by
+   * bank(s) degrees (s along sub; + on a left curve, - on a right one: the outer side up). The running surface turns
+   * about the inner top edge, so the inner side keeps its height and the outer side grows by its width x tan(bank);
+   * both sides stay upright (each point of them keeps its place across); the ridge and its rack sit square to the
+   * tilted top. The mesh is cut into lengths of 2 mm at most first, so where the tilt changes (a transition) the top
+   * twists smoothly. Each cross-section's tilt is bank's there alone, so two parts cut where the tilt is the same meet
+   * face to face.
+   */
+  banked(sub: Route, gaps: RackGap[], bank: (s: number) => number, sockets: number[] = [], label?: Man, noAxles: [boolean, boolean] = [false, false]): Man {
+    const L = routeLength(sub), keep = this.bankKeep;
+    const flat = this.piece(sub, 0, L, gaps, [true, true], sockets, label, [false, false], noAxles);
+    return flat.refineToLength(2).warp((v) => {
+      if (v[2] <= keep) return;
+      const sv = Math.min(L, Math.max(0, routeSOf(sub, [v[0], v[1]]))), deg = bank(sv);
+      if (!deg) return;
+      const P = routePose(sub, sv), l = worldToPose(P, [v[0], v[1]]), t = bankLift(l[0], v[2], deg, keep), q = poseToWorld(P, [t[0], l[1]]);
+      v[0] = q[0]; v[1] = q[1]; v[2] = t[1];
+    });
+  }
 }
+
+/**
+ * A point of a level beam's cross-section (x across, + right; z up) on the beam banked deg degrees (+: the right side
+ * up, a left curve's; -: the left). Up to keep (mm) nothing moves. Above it, the beam's body keeps its x (its sides
+ * upright) and is stretched up to the tilted top: z = beamTop + d tan(bank) at d from the inner side. The ridge (and
+ * the top under it) is turned rigidly by the bank, its middle on that tilted top: square to it, its shape the level one's.
+ */
+export function bankLift(x: number, z: number, deg: number, keep: number): Vec2 {
+  if (!deg || z <= keep) return [x, z];
+  const sg = Math.sign(deg), th = (Math.abs(deg) * Math.PI) / 180, bt = MONO.beamTop, tn = Math.tan(th);
+  const mid = bt + MONO.beamHw * tn;
+  if (z >= bt - 0.02 && Math.abs(x) <= MONO.ridgeHw + 1.3) {
+    const c = Math.cos(th), sn = Math.sin(th), h = z - bt;
+    return [x * c - sg * h * sn, mid + sg * x * sn + h * c];
+  }
+  const d = sg * x + MONO.beamHw, f = Math.min(1, (z - keep) / (bt - keep));
+  return [x, z + d * tn * f];
+}
+/** How far a beam banked deg degrees rises at its outer edge, mm (what its transitions climb). */
+export const bankRise = (deg: number) => 2 * MONO.beamHw * Math.tan((Math.abs(deg) * Math.PI) / 180);
 
 /** rt from a to b, as a route of its own. */
 export function subOf(rt: Route, a: number, b: number): Route {

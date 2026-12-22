@@ -80,7 +80,9 @@ describe('banked curves', { timeout: 120000 }, () => {
     expect(routeRoll(kept, 0)).toBe(3);
     // monorail routes are left alone
     const mono = design([curve(5)]); mono.routes[0].system = 'monorail';
-    expect(toRoutes(mono)[0].segments[0].roll).toBeUndefined();
+    expect(toRoutes(mono)[0].segments[0].roll).toEqual([[0, 5]]);   // (a monorail curve's own bank is carried as its roll; the design's bank is not)
+    const mono0 = design([curve()]); mono0.routes[0].system = 'monorail';
+    expect(toRoutes(mono0)[0].segments[0].roll).toBeUndefined();
     // a bank of 0 leaves the routes as they were
     expect(JSON.stringify(toRoutes(design([curve(0)])))).toBe(JSON.stringify(toRoutes(design([curve()]))));
   });

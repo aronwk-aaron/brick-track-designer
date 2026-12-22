@@ -46,7 +46,7 @@ const PINNED: Part[] = JSON.parse(fs.readFileSync(new URL('./fixtures/xyard-part
 describe('the X yard is pinned', { timeout: 1200000 }, () => {
   it(`${NAME}: every part's volume and box as on 5669d85`, async () => {
     const saved = { ...OPTION_DEFAULTS };
-    Object.assign(OPTION_DEFAULTS, APP);
+    Object.assign(OPTION_DEFAULTS, APP, { antistudFit: 0.06 }); // (the fit it was pinned at)
     try {
       const w = await kernel();
       clearBuildCache();

@@ -10,7 +10,7 @@ import { handForward, handS, hasRoll, hostedEnds, poseToWorld, railPoint, routeL
 import { solve, type Solution, type SolverOptions, SOLVER_DEFAULTS } from '../route/solver';
 import { clipNear, Scad, T, R, type CS, type Man, type Vec2 } from './scad';
 import { type Bank, bankPoint, sweepRoute, trackBank } from './sweep';
-import { connectorKeep, connectorUnderside, hollowGrid, rowUnderside, sleeperUnderside } from './underside';
+import { ANTISTUD_FIT, connectorKeep, connectorUnderside, type Grip, hollowGrid, rowUnderside, sleeperUnderside } from './underside';
 import { type ExtraBuilt, extraRails } from './extrarails';
 import { laySleepers, localSleepers, shapedSleeper } from './handsleepers';
 import { DEFAULTS, PLATE_H, RAIL_PROFILE, scadParity, STUD, Track, type TrackOptions } from './track';
@@ -29,9 +29,10 @@ export interface CrossingOptions extends TrackOptions {
    * Underside: 'edges' is hollow like a LEGO plate, with anti-stud tubes that
    * grip along the edges and every 4 studs inside, and thin posts elsewhere;
    * 'all' has a tube at every corner between four studs, as a LEGO plate
-   * (holds harder).
+   * (holds harder); 'cells' a square cell for each stud, the rest solid, so
+   * the first layer is one web (underside.ts cellGrid).
    */
-  grip: 'edges' | 'all';
+  grip: Grip;
   /** On ballast (switch.scad's generate_ballast), with the wider bottom ("buddy") layer, or none: track only. */
   ballast?: 'none' | 'ballast' | 'buddy';
   /** With ballast: the underside, anti-stud (hollow with tubes) or float (flat). */
@@ -55,6 +56,14 @@ export interface CrossingOptions extends TrackOptions {
   /** Track only: the underside's tubes on the baseplate's stud grid ('baseplate'), or in rows along the track and turned with it ('track', as LEGO track's: for track off the grid, or on other studs) */
   undersideGrid?: 'baseplate' | 'track';
   sleeperGapStuds?: number;
+  /**
+   * Track only, on sleepers: the ties where routes part past a frog. 'long' (or left out): long ties square to the first
+   * route, across them all, for as long as their sleepers would overlap. 'route': past the frog each route has its own,
+   * square to it, cut short in whole studs on its side of the line midway to the other route (ownTie).
+   */
+  tiesPastFrog?: 'long' | 'route';
+  /** Track only, on sleepers: where routes cross at 50 degrees or less, a solid bed ('solid', or left out) or long ties through the crossing ('ties'). */
+  diamondBed?: 'solid' | 'ties';
   /** (buffer.scad) Route ends that end in a buffer stop, by where they are (mm), and the buffers' settings. */
   buffers?: [number, number][]; buffer?: BufferOptions;
   /** (straight.scad's technic_axle_holes) On ballast with the buddy: LEGO axle holes through each end. */
@@ -480,6 +489,37 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
   const autoSpots = (i: number) => ownSleeperSpots(routes[i], x.innerEnds?.has(`${i}:start`) ?? false, x.innerEnds?.has(`${i}:end`) ?? false, o.sleeperGapStuds ?? 2, o.sleeperWidthStuds);
   const spacing = ((o.sleeperGapStuds ?? 2) + (o.sleeperWidthStuds ?? 2)) * STUD;
   const laidOf = routes.map((rt, i) => { const hs = sleepered ? localSleepers(rt) : []; return hs.length ? laySleepers(autoSpots(i), hs, spacing / 2).laid : undefined; });
+  /**
+   * (Ties past the frog: Square to each route) Route i's own tie at v (P), square to it, where the tracks beside it there
+   * have parted from it past a frog (their rails no longer between its own): its reach across, lo to hi, cut back on a
+   * side in whole studs from its own sleeper's end until it's on its own side of the line midway to the track on that
+   * side (so two routes' ties never overlap, nor run under the other's rails, and every stud on one is whole).
+   * undefined: not there (before the frog; so near it that the tie would end short of its own rail; beside a track
+   * running along it, not parting from it; where another tie or an end connector lies): the long ties as ever.
+   */
+  const ownTie = (i: number, P: Pose): [number, number] | undefined => {
+    const rt = routes[i], q = [P[0], P[1]] as Vec2, half = lenOf[i] / 2, w = cOf[i].sleeperW, cover = gOf[i] + 3.9;
+    if (hasRoll(rt)) return undefined;
+    let lo = -half, hi = half, any = false;
+    for (const [k, r2] of routes.entries()) {
+      if (k === i || (x.groups && x.groups[i] !== x.groups[k])) continue;
+      const sk = routeSOf(r2, q), Lk = routeLength(r2);
+      if (sk <= 0.01 || sk >= Lk - 0.01) continue;
+      const p2 = routePose(r2, sk), lat = routeLat(r2, q), dh = headingDiff(P[2], p2[2]);
+      if (Math.abs(lat) > 2 * lenOf[i] || dh > 35) continue;
+      if (dh < 2 || Math.abs(lat) < gOf[i] + gOf[k] + 1) return undefined;
+      const sd = worldToPose(P, [p2[0], p2[1]])[0] > 0 ? 1 : -1;
+      const mine = (r: number) => [-w / 2, w / 2].every((dv) => Math.abs(routeLat(r2, poseToWorld(P, [sd * r, dv]))) >= r + 0.5);
+      let r = half;
+      while (r >= cover && !mine(r)) r -= STUD;
+      if (r < cover) return undefined;
+      if (sd > 0) hi = Math.min(hi, r); else lo = Math.max(lo, -r);
+      any = true;
+    }
+    if (!any) return undefined;
+    const span = tieClear(i, P, lo, hi);
+    return span && span[0] <= -cover && span[1] >= cover ? span : undefined;
+  };
   const sharedV = routes.map(() => new Set<number>()), noOwn: [number, number][][] = routes.map(() => []);
   if (sleepered) routes.forEach((rt, i) => {
     const h = rt.hand;
@@ -761,6 +801,8 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       const underServed: number[] = [];
       for (const v of spotsAll.filter((v2) => inTie(i, v2))) {
         const P = routePose(rt, v);
+        const own = o.tiesPastFrog === 'route' ? ownTie(i, P) : undefined;
+        if (own) { handTie(i, v, P, own[0], own[1], bareAt.has(v)); continue; }
         // (served by another route's tie; but one that stops part way under this track, a rail of it off the tie's
         // end (the R40 double crossover's straights' ties reach the other straight's middle), gets its own sleeper
         // there too: its far rail had nothing under it)
@@ -1037,7 +1079,7 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
   // the roof up without touching the studs, so it is easy to pull off ('all':
   // a tube at every corner). No socket for a stud of its own anywhere: every
   // stud under the piece is in a hollow (underside.ts).
-  const WALL = 1.39, TUBE_OD = 6.51 - (o.antistudFit ?? 0.06), TUBE_ID = 4.8;
+  const WALL = 1.39, TUBE_OD = 6.51 - (o.antistudFit ?? ANTISTUD_FIT), TUBE_ID = 4.8;
   const hwOf = (i: number) => lenOf[i] / 2 - WALL;
   // each route's bed, less the rim, cut square to each end's frame (on a
   // curve a cut across the bed at one arc length isn't square to the end)
@@ -1188,13 +1230,14 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     const P = P1 ?? routePose(routes[i], v), ha = (nW * STUD) / 2 - WALL;
     if (hi - lo > 2 * WALL + 1) beds.push(s.w.CrossSection.square([hi - lo - 2 * WALL, 2 * ha]).translate([lo + WALL, -ha]).rotate(P[2]).translate([P[0], P[1]]));
   }
-  const keepOf = new Map<Track, CS[]>();
+  const keepOf = new Map<Track, CS[]>(), offConn: CS[] = [], offKeep: CS[] = [];
   for (const { P, i } of connPoses.filter(({ P: P2 }) => !onGrid(P2))) {
     const half = lenOf[i] / 2 - WALL;
     let keep = keepOf.get(tOf[i]);
     if (!keep) keepOf.set(tOf[i], keep = connectorKeep(s, tOf[i]));
     const strip = s.w.CrossSection.square([2 * half, STUD - 2 * WALL], true);
     beds.push((keep.length ? strip.subtract(s.w.CrossSection.union(keep)) : strip).rotate(P[2]).translate([P[0], P[1]]));
+    if (o.grip === 'cells') { offConn.push(beds[beds.length - 1]); offKeep.push(...keep.map((cs) => cs.rotate(P[2]).translate([P[0], P[1]]))); }
   }
   const cuts: Man[] = [];
   if ((beds.length || oneRows.size) && spots.length) {
@@ -1213,7 +1256,7 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     // hollow beside a row stood 4 mm from a pin, the two one lump; a 1 x N plate's channel has none beside it)
     const rowKeep = connCSAll.length ? s.w.CrossSection.union(connCSAll).offset(ROW_GAP, 'Round', 2, 16) : undefined;
     const okAll = (cs: CS) => ok(cs) && (!rowKeep || cs.intersect(rowKeep).area() < 1e-4) && (!high || (() => { const b = cs.bounds(); return cs.subtract(high([(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2])).area() < 0.01; })());
-    const hg = hollowGrid(s, t, beds.length ? s.w.CrossSection.union(beds) : foot.subtract(foot), world, Math.min(...is), Math.max(...is), Math.min(...js), Math.max(...js), o.grip, { ok: okAll, skip: inConn, foot, stubs: anyBank, bare: !beds.length });
+    const hg = hollowGrid(s, t, beds.length ? s.w.CrossSection.union(beds) : foot.subtract(foot), world, Math.min(...is), Math.max(...is), Math.min(...js), Math.max(...js), o.grip, { ok: okAll, skip: inConn, foot, stubs: anyBank, bare: !beds.length, ...(offConn.length && { open: s.w.CrossSection.union(offConn), ...(offKeep.length && { keep: s.w.CrossSection.union(offKeep) }) }) });
     grips?.push(...hg.grips);
     // (nothing to cut: a piece that's all channel, no stud of the plate's standing in its walls)
     if (!hg.cut.isEmpty()) cuts.push(T(s.extrude(tidy(hg.tubes ? hg.cut.subtract(hg.tubes) : hg.cut), cavH), [0, 0, -0.01]));
@@ -1243,7 +1286,8 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       const meets = (r2: Route, j: number) => near2[j] && (!x.groups || x.groups[i] === x.groups[j]) && !shared[j].some((e) => Math.hypot(q[0] - e[0], q[1] - e[1]) < lenOf[i])
           && [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].some((f) => Math.abs(routeLat(r2, [q[0] + nx * half * f, q[1] + ny * half * f])) < lenOf[j] / 2 + 1);
       // (a track beside this one at a small angle: long ties there; one crossing it at an angle: solid)
-      const steep = (r2: Route) => headingDiff(routePose(rt, sAt)[2], routePose(r2, Math.min(Math.max(routeSOf(r2, q), 0), routeLength(r2)))[2]) > 35;
+      // (diamondBed 'ties': a diamond of 50 degrees or less on long ties too, as a real double crossover's)
+      const steep = (r2: Route) => headingDiff(routePose(rt, sAt)[2], routePose(r2, Math.min(Math.max(routeSOf(r2, q), 0), routeLength(r2)))[2]) > (o.diamondBed === 'ties' ? 50 : 35);
       const nearAny = routes.some((r2, j) => meets(r2, j));
       const near = routes.some((r2, j) => meets(r2, j) && steep(r2))
         || addBb.some((bb) => q[0] > bb.min[0] - half && q[0] < bb.max[0] + half && q[1] > bb.min[1] - half && q[1] < bb.max[1] + half)

@@ -2,14 +2,15 @@
 
 A web app for designing LEGO-compatible train track pieces with complex
 trackwork (switches, crossings, double slips, switch fields), previewing them
-in 3D and exporting STL for printing.
+in 3D and exporting STL or 3MF for printing.
 
 How it was planned, as written at the time (not kept up to date with the app): [docs/history/PLAN.md](docs/history/PLAN.md),
 [PHASE2.md](docs/history/PHASE2.md), [PHASE3.md](docs/history/PHASE3.md) and [THREEWAY.md](THREEWAY.md).
 
 Live at **https://aronwk-aaron.github.io/brick-track-designer/** (GitHub Pages: `.github/workflows/pages.yml`
 publishes the newest commit on `main` that CI has passed, never one that failed). It runs entirely in the browser:
-the geometry kernel is WebAssembly, and nothing is uploaded anywhere.
+the geometry kernel is WebAssembly, and nothing is uploaded anywhere, unless you send the parts to a slicer
+(Print: EasyPrint, PrusaSlicer, OrcaSlicer or Bambu Studio, through Prusa's import).
 
 ```
 pnpm install
@@ -38,7 +39,8 @@ underside, the switches' mechanism and throw, check rails, the print bed and
 joints, monorail); Undo and Redo, pan and zoom. Over the track the plan shows where flangeways cut the rails, check
 rails, rail crossings, points (click to take them out or force them) and each
 switch's lever (drag it across to swap sides; hover it to see what set its
-side); below it, the pieces in 3D, which download as STL, with a list of the
+side); below it, the pieces in 3D, which download as STL or as one 3MF (packed onto print beds: a big
+part alone on its bed, small ones together), with a list of the
 parts to buy and to print, and as a parts library for a layout designer.
 Templates give starting points (switches, crossings, yards, monorail): a
 browser with a picture for each, in sections, with search and filters, left and

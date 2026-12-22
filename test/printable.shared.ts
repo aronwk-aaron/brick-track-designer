@@ -50,6 +50,7 @@ export const DESIGNS: Record<string, Design> = {
   'monorail points, right': TEMPLATES['Monorail points right (as LEGO\'s)'],
   'monorail points, left': TEMPLATES['Monorail points left (as LEGO\'s)'],
   'test-print coupon: fits': TEMPLATES['Test print 1: stud and anti-stud fits'],
+  'test-print coupon: fit coupons': TEMPLATES['Test print 11: fit coupons'],
 };
 
 /** What isn't put right yet, by design and part (its file's name part): where it is (x, y over the bed, z up from its bottom, mm) and how much. */
@@ -104,7 +105,10 @@ export const PINNED: Record<string, Record<string, Pin>> = {
     'switch-throw': { hang: { area: 3, where: '-19.8..-18.9 0.9..2.7 0.6..0.6' }, why: 'unheld by height (mm2 at z): 3 at 0.6' },
   },
   'three-way, one lever': {
-    'switch-base': { hang: { area: 2469, where: '-87.3..89.1 -121.7..118.7 2.0..5.4' }, why: 'unheld by height (mm2 at z): 2368 at 2.0, 52 at 3.5, 47 at 2.4' },
+    // (2026-12-04: the template 8 studs longer past its frogs (Ties past the frog), so at 288 mm it's cut in two for the bed:
+    // the same hollows' roofs, in two parts (2528 mm2 between them, where the one part had 2469))
+    'switch-base1': { hang: { area: 1255, where: '-97.5..97.7 -109.5..112.4 2.0..5.4' }, why: 'unheld by height (mm2 at z): 1107 at 2.0, 77 at 3.5, 71 at 2.4' },
+    'switch-base2': { hang: { area: 1273, where: '-117.2..117.6 -44.8..38.5 2.0..3.5' }, why: 'unheld by height (mm2 at z): 1076 at 2.0, 104 at 3.5, 93 at 2.4' },
   },
   'crossing': {
     'track1': { hang: { area: 733, where: '-67.2..67.5 -67.5..67.2 2.0..3.5' }, why: 'unheld by height (mm2 at z): 623 at 2.0, 59 at 2.4, 50 at 3.5' },
@@ -144,14 +148,15 @@ export const PINNED: Record<string, Record<string, Pin>> = {
     'monorail-support3': { hang: { area: 48, where: '-4.0..4.0 -3.6..3.6 22.0..40.7' }, why: 'unheld by height (mm2 at z): 43 at 40.7, 2 at 22.1, 1 at 22.0' },
   },
   'test-print coupon: fits': {
-    'fit1-stud0.08-tube0.16-track1': { hang: { area: 62, where: '-23.2..22.7 -11.4..11.2 2.0..3.5' }, why: 'unheld by height (mm2 at z): 29 at 2.4, 25 at 3.5, 7 at 2.0' },
-    'fit2-stud0.13-tube0.11-track1': { hang: { area: 62, where: '-23.2..22.7 -11.4..11.2 2.0..3.5' }, why: 'unheld by height (mm2 at z): 29 at 2.4, 25 at 3.5, 7 at 2.0' },
-    'fit3-stud0.18-tube0.06-track1': { hang: { area: 62, where: '-23.2..22.7 -11.4..11.2 2.0..3.5' }, why: 'unheld by height (mm2 at z): 29 at 2.4, 25 at 3.5, 7 at 2.0' },
-    'fit4-stud0.23-tube0.01-track1': { hang: { area: 62, where: '-23.2..22.7 -11.4..11.2 2.0..3.5' }, why: 'unheld by height (mm2 at z): 29 at 2.4, 25 at 3.5, 7 at 2.0' },
-    'fit5-stud0.28-tube-0.04-track1': { hang: { area: 62, where: '-23.2..22.7 -11.4..11.2 2.0..3.5' }, why: 'unheld by height (mm2 at z): 29 at 2.4, 25 at 3.5, 7 at 2.0' },
+    'fit1-stud0.08-tube0.01-track1': { hang: { area: 46.1, where: '-23.2..22.7 -10.8..11.2 2.4..3.5' }, why: 'unheld by height (mm2 at z): 25 at 3.5, 21 at 2.4' },
+    'fit2-stud0.13-tube-0.04-track1': { hang: { area: 46.1, where: '-23.2..22.7 -10.8..11.2 2.4..3.5' }, why: 'unheld by height (mm2 at z): 25 at 3.5, 21 at 2.4' },
+    'fit3-stud0.18-tube-0.09-track1': { hang: { area: 46.1, where: '-23.2..22.7 -10.8..11.2 2.4..3.5' }, why: 'unheld by height (mm2 at z): 25 at 3.5, 21 at 2.4' },
+    'fit4-stud0.23-tube-0.14-track1': { hang: { area: 46.1, where: '-23.2..22.7 -10.8..11.2 2.4..3.5' }, why: 'unheld by height (mm2 at z): 25 at 3.5, 21 at 2.4' },
+    'fit5-stud0.28-tube-0.19-track1': { hang: { area: 46.1, where: '-23.2..22.7 -10.8..11.2 2.4..3.5' }, why: 'unheld by height (mm2 at z): 25 at 3.5, 21 at 2.4' },
   },
   'double slip': {
-    // (2026-11-12: the levers in housings at the corners, hollow underneath as the arms: more anti-stud roof at 2.0; no islands now)
+    // (2026-11-12: the levers in housings at the corners, hollow underneath as the arms: more anti-stud roof at 2.0. 2026-12-15: each
+    // lever beside its throw bar, as any switch's; the detent holes, close on its short travel, flat across their top: no islands)
     'track1': { hang: { area: 2901, where: '-85.6..81.3 -87.4..82.4 2.0..22.8' }, why: 'unheld by height (mm2 at z): 2804 at 2.0, 49 at 6.0, 25 at 3.5' },
     'track2': { hang: { area: 2825, where: '-81.3..85.6 -82.4..87.4 2.0..22.8' }, why: 'unheld by height (mm2 at z): 2722 at 2.0, 49 at 6.0, 28 at 3.5' },
   },

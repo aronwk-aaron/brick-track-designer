@@ -62,7 +62,8 @@
  ],
  "grip": [
   "edges",
-  "all"
+  "all",
+  "cells"
  ],
  "mechStyle": [
   "plates",
@@ -93,6 +94,14 @@
   "0.3",
   "0.8"
  ],
+ "tiesPastFrog": [
+  "long",
+  "route"
+ ],
+ "diamondBed": [
+  "solid",
+  "ties"
+ ],
  "springPreload": [
   "0",
   "3"
@@ -121,7 +130,12 @@
   "built-in",
   "bracket",
   "stand",
-  "nail"
+  "nail",
+  "bricktracks"
+ ],
+ "btEyeHole": [
+  "3.3",
+  "3.8"
  ],
  "leverHousing": [
   "arm",
@@ -320,8 +334,25 @@
   "0.5"
  ],
  "antistudFit": [
-  "0.06",
+  "-0.09",
   "0.4"
+ ],
+ "couponStudFit": [
+  "0.18",
+  "0.3"
+ ],
+ "couponAntistudFit": [
+  "-0.09",
+  "0.1"
+ ],
+ "couponStep": [
+  "0.05",
+  "0.1"
+ ],
+ "couponCount": [
+  "7",
+  "5",
+  "9"
  ],
  "monoEndStuds": [
   "side",
@@ -352,6 +383,14 @@
  "monoSwitchFit": [
   "0.3",
   "0.6"
+ ],
+ "monoBank": [
+  "0",
+  "10"
+ ],
+ "monoBankRampStuds": [
+  "10",
+  "20"
  ],
  "monoSupportStuds": [
   "0",

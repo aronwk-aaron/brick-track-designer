@@ -9,11 +9,11 @@ import { sweepRoute } from '../geom/sweep';
 import { stlBytes } from '../geom/stl';
 import { bedFit } from '../geom/bedfit';
 import { printedWith, support } from '../geom/supports';
-import { MONO, MONO_DEFAULTS, Mono, type MonoOptions, rackGaps, type RackGap, SUPPORT_DEFAULTS, type SupportOptions, endFrame, placeAt, subOf, supportHeight, supportPart, underLabel } from '../geom/monorail';
+import { bankRise, MONO, MONO_DEFAULTS, Mono, type MonoOptions, rackGaps, type RackGap, SUPPORT_DEFAULTS, type SupportOptions, endFrame, placeAt, subOf, supportHeight, supportPart, underLabel } from '../geom/monorail';
 import { monoSwitch, type PointsPart, type SwitchPlan, planSwitch } from '../geom/monoswitch';
 import { poseToWorld, routeLat, routeLength, routePose, routeSOf, segLength, segStarts, type Pose, type Route } from '../route/route';
 import { reversedRoute } from '../switch/reverse';
-import { type PieceOptions } from './design';
+import { BANK_EASE_PEAK, bankEase, MONO_BANK_MAX, type PieceOptions } from './design';
 import type { Piece } from './build';
 import { SolidCache } from './solidcache';
 
@@ -306,6 +306,55 @@ function bakeRamp(scad: Scad, mono: Mono, flat: Man, sub: Route, z: (s: number) 
   return { positions: meshPositions(world.getMesh(), 0), stl: stlBytes(local.getMesh(), true), volume: world.volume(), box: world.boundingBox() };
 }
 
+/** The steepest a banked beam's outer edge climbs along a transition, at its steepest: 1 mm in this many. */
+export const MONO_BANK_CLIMB = 8;
+/** The tilt advised at most (degrees): what ran well in a reference design's tests. */
+export const MONO_BANK_ADVISED = 10;
+/** A banked stretch of a chain: from a to b (its s), which way it leans (+1 a left curve), its tilt mid-way (degrees) and what was asked, each transition's length. */
+export interface BankZone { a: number; b: number; sign: 1 | -1; peak: number; want: number; ramp: number }
+/**
+ * Where a chain's beam is banked, and how much: each run of curves the same way (and the same tilt: `deg`, or a
+ * curve's own, its roll), less the stretches that stay level (`level`: points, crossings, ramps, with an end's
+ * length either side; and an end's length at each end of an open beam, where it joins other track). Along each the
+ * tilt eases in from level over a transition and out again over another (bankEase: no kink), both inside the curve,
+ * so wherever a banked stretch ends the beam is level. A transition is `rampMm` long, or longer where the outer
+ * edge would climb steeper than 1 in MONO_BANK_CLIMB; a stretch too short for two of them tilts less (in
+ * proportion: as gentle as asked). A loop's zones are in its route twice round.
+ */
+export function monoBankZones(c: Chain, deg: number, rampMm: number, level: [number, number][] = []): BankZone[] {
+  const st = segStarts(c.route), span = c.closed ? 2 * c.L : c.L, E = MONO.endLen;
+  const runs: { a: number; b: number; sign: 1 | -1; want: number }[] = [];
+  c.route.segments.forEach((sg, i) => {
+    if (sg.kind !== 'arc') return;
+    const want = Math.min(MONO_BANK_MAX, Math.max(0, sg.roll?.length ? Math.abs(sg.roll[0][1]) : deg)), sign = sg.angle > 0 ? 1 : -1, a = st[i], b = a + segLength(sg), last = runs[runs.length - 1];
+    if (last && Math.abs(last.b - a) < 1e-6 && last.sign === sign && last.want === want) last.b = b; else runs.push({ a, b, sign, want });
+  });
+  const flat: [number, number][] = level.flatMap(([p, q]): [number, number][] => (c.closed ? [-c.L, 0, c.L, 2 * c.L] : [0]).map((k) => [p + k - E, q + k + E]));
+  if (!c.closed) flat.push([-1, E], [span - E, span + 1]);
+  flat.sort((x, y) => x[0] - y[0]);
+  const out: BankZone[] = [];
+  for (const r of runs) {
+    if (!(r.want > 0)) continue;
+    let p = r.a;
+    const piece = (a: number, b: number) => {
+      const len = b - a;
+      if (len < 4 * MONO.stud) return;
+      const need = Math.max(rampMm, BANK_EASE_PEAK * MONO_BANK_CLIMB * bankRise(r.want)), ramp = Math.min(need, len / 2, c.closed ? c.L / 2 : Infinity);
+      out.push({ a, b, sign: r.sign, want: r.want, peak: (r.want * ramp) / need, ramp });
+    };
+    for (const [x, y] of flat) { if (y <= p || x >= r.b) continue; if (x > p) piece(p, x); p = Math.max(p, y); }
+    if (p < r.b) piece(p, r.b);
+  }
+  return out;
+}
+/** A chain's tilt at s (degrees, signed: + a left curve's, the right side up). */
+export function monoBankAt(c: Chain, zones: BankZone[], s: number): number {
+  if (!zones.length) return 0;
+  const x = c.closed ? ((((s - c.L / 2) % c.L) + c.L) % c.L) + c.L / 2 : s;
+  const z = zones.find((q) => x > q.a && x < q.b);
+  return z ? z.sign * z.peak * Math.min(bankEase((x - z.a) / z.ramp), bankEase((z.b - x) / z.ramp)) : 0;
+}
+
 /** The monorail settings from the piece options. */
 export function monoOptions(o: Partial<PieceOptions>): MonoOptions {
   return { endStuds: o.monoEndStuds ?? MONO_DEFAULTS.endStuds, axleHoles: o.monoAxleHoles ?? MONO_DEFAULTS.axleHoles, legoAntistud: o.monoLegoAntistud ?? MONO_DEFAULTS.legoAntistud,
@@ -461,6 +510,10 @@ export function buildMonorail(w: Wasm, routes: Route[], o: Partial<PieceOptions>
   // within a stud and a half of an end's length of a support, so every one's mid-part)
   const rampJoint = o.monoRampJoint ?? 'axles';
   // ---- the plain beam: each chain's stretches outside the switches, cut for the bed ----
+  // ---- banked curves: the tilt asked for (the design's, or a curve's own) ----
+  const bankDeg = Math.min(MONO_BANK_MAX, Math.max(0, o.monoBank ?? 0)), bankRamp = Math.min(64, Math.max(4, o.monoBankRampStuds ?? 20)) * MONO.stud;
+  const tilts = chains.flatMap((c) => c.route.segments.flatMap((sg) => (sg.kind !== 'arc' ? [] : [sg.roll?.length ? Math.min(MONO_BANK_MAX, Math.abs(sg.roll[0][1])) : bankDeg])));
+  const bankMax = Math.max(0, ...tilts), anyBank = bankMax > 0;
   type Part = { c: number; a: number; b: number };
   const parts: Part[] = [];
   const supportsAt: { c: number; s: number; H?: number }[] = [];
@@ -548,6 +601,30 @@ export function buildMonorail(w: Wasm, routes: Route[], o: Partial<PieceOptions>
     }
   }
 
+  // ---- banked curves: where, and how much (level at points, crossings and ramp parts, and where the beam ends) ----
+  const zones: BankZone[][] = chains.map(() => []);
+  if (anyBank) {
+    let onRamp = false;
+    chains.forEach((c, ci) => {
+      const ramps = parts.filter((p) => p.c === ci && isRamp(p)).map((p): [number, number] => [p.a, p.b]);
+      const all = monoBankZones(c, bankDeg, bankRamp, [...taken[ci], ...ramps]);
+      zones[ci] = all;
+      const st = segStarts(c.route);
+      if (ramps.some(([a, b]) => c.route.segments.some((sg, i) => sg.kind === 'arc' && st[i] < b - 1 && st[i] + segLength(sg) > a + 1))) onRamp = true;
+      // (said once each: a loop's zones are there twice)
+      for (const z of all) {
+        const mid = (z.a + z.b) / 2;
+        if ((c.closed && (mid < c.L / 2 || mid >= 1.5 * c.L)) || z.peak > z.want - 0.5) continue;
+        const at = routePose(c.route, mid);
+        issue([at[0], at[1]], 48, `This monorail curve tilts ${z.peak.toFixed(1)}°, not ${z.want}°: too short for both transitions`);
+        res.warnings.push(`a monorail curve at ${studs([at[0], at[1]])} (studs) tilts ${z.peak.toFixed(1)}°, not the ${z.want}° asked: its banked stretch is ${((z.b - z.a) / MONO.stud).toFixed(0)} studs, too short for a transition in and one out as gentle as asked (${((2 * z.ramp * z.want) / z.peak / MONO.stud).toFixed(0)} studs needed); lengthen the curve, lower the tilt, or shorten Bank transition (Settings › Monorail banked curves)`);
+      }
+    });
+    if (bankMax > MONO_BANK_ADVISED) res.warnings.push(`monorail curves tilt ${bankMax}°: more than ${MONO_BANK_ADVISED}°. In a reference design's tests ${MONO_BANK_ADVISED}° ran well, at 15° the train derailed leaving the curve and at 20° it fell off: set ${MONO_BANK_ADVISED}° or less (Settings › Monorail banked curves › Bank curves, or the curve's own bank)`);
+    if (onRamp) res.warnings.push('a monorail curve on a ramp isn\'t banked: parts that climb stay upright (banked curves are level track only)');
+  }
+  const bankAt = (ci: number, s: number) => monoBankAt(chains[ci], zones[ci], s);
+
   // ---- build them ----
   const names = new Map<number, number>();
   parts.forEach((p, k) => {
@@ -565,10 +642,14 @@ export function buildMonorail(w: Wasm, routes: Route[], o: Partial<PieceOptions>
     // (its pads: a ramp part's only (a level part's underside is the support's top as it is))
     const pq = padsOf.get(p) ?? [];
     const noAx: [boolean, boolean] = [bareAt(p, p.a), bareAt(p, p.b)], anyBare = noAx[0] || noAx[1];
-    const key = JSON.stringify({ seg: sub.segments, start: sub.start, gaps, sock, lines, mo, elev, zs, pads: pq.length ? pq.map((q) => [q.s - p.a, q.H, q.at]) : undefined, ...(anyBare && { noAx }) });
+    // (its tilt along it, if it's banked: never a ramp part)
+    const bk = ramp || !zones[p.c].length ? [] : Array.from({ length: 65 }, (_, k) => bankAt(p.c, p.a + ((p.b - p.a) * k) / 64)), banked = bk.some((v) => v !== 0);
+    const key = JSON.stringify({ seg: sub.segments, start: sub.start, gaps, sock, lines, mo, elev, zs, pads: pq.length ? pq.map((q) => [q.s - p.a, q.H, q.at]) : undefined, ...(anyBare && { noAx }), ...(banked && { bk }) });
     const turn = fitAngle(footprint(c.route, p.a, p.b), X, Y);
     const b = cached(`mp:${key}:${turn}${ramp ? `:${X}x${Y}` : ''}`, () => arena(w, () => {
       const label = underLabel(scad, lines, p.b - p.a - 20);
+      // (banked: only its top tilts; its footprint, underside, sides and joints the level part's: it prints and stands as one)
+      if (banked) return bake(mono.banked(sub, gaps, (sl) => bankAt(p.c, p.a + sl), sock, label, noAx), turn ?? 0, elev);
       const flat = mono.piece(sub, 0, p.b - p.a, gaps, [true, true], sock, label, [pq.some((q) => q.at === 'a'), pq.some((q) => q.at === 'b')], noAx);
       if (!ramp) return bake(flat, turn ?? 0, elev);
       const pads = pq.map((q): Pad => {
@@ -581,7 +662,7 @@ export function buildMonorail(w: Wasm, routes: Route[], o: Partial<PieceOptions>
       });
       return bakeRamp(scad, mono, flat, sub, (sl) => zAt(p.c, p.a + sl), turn ?? 0, X, Y, pads);
     }, () => []));
-    res.pieces.push({ name, color: 0x9aa3ad, positions: b.positions.slice(), stl: b.stl.slice() });
+    res.pieces.push({ name, color: 0x9aa3ad, positions: b.positions.slice(), stl: b.stl.slice(), monoBeam: { chain: p.c, a: p.a, b: p.b } });
     res.volume += b.volume;
     if (turn === undefined) {
       const bb = b.box;

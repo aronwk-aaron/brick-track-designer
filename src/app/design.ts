@@ -122,8 +122,10 @@ export interface Design {
  * built with over the design's (a fit, a blade shape), the number marked on its track parts (ribs on a short
  * straight's side, 1 to 7; markBoth: on both its sides, a kit's second ladder), and what it is, for the README in the
  * STL zip. Its parts' names start with its name.
+ * coupon: not track at all but a fit coupon (Test print 11: geom/coupon.ts), a small plate where its route starts, with
+ * the coupon's stud fit and anti-stud fit.
  */
-export interface KitPart { name: string; routes: string[]; options?: Partial<PieceOptions>; mark?: number; markBoth?: boolean; note?: string }
+export interface KitPart { name: string; routes: string[]; options?: Partial<PieceOptions>; mark?: number; markBoth?: boolean; note?: string; coupon?: boolean }
 
 /** Hand edits (each also says where on its route it is, on: twfollow.ts): check rails lengthened (+) or shortened (-) at each end, moved, or taken out; flangeway cuts lengthened; points moved along, taken out or forced; levers moved. */
 export interface Trackwork {
@@ -174,7 +176,7 @@ export interface PieceOptions {
   /** How parts cut for the bed or the baseplates join: 'lego' rail-end tongues with a peg and C-clip (as LEGO track); 'dovetail' rail tongues with dovetails through the bed; 'axle' rail tongues with LEGO cross axles across the cut; 'flataxle' cut straight, rails and all, pinned with LEGO axles; 'butt' straight cuts, held only by the baseplate under them. */
   joint?: 'lego' | 'dovetail' | 'butt' | 'axle' | 'flataxle';
   /** Underside: hollow with anti-stud tubes at the edges and every 4 studs (default), or a tube at every corner between four studs, as a LEGO plate. */
-  grip?: 'edges' | 'all';
+  grip?: 'edges' | 'all' | 'cells';
   /** Switches' points: one part (both blades on one pivot) or two (each blade on its own, as the plate-style). */
   pointsPieces?: 1 | 2;
   /** Moving blades per set: 2, or 1 (a single-point switch: the other side's rail fixed; the plate-style points, not a three-way). */
@@ -190,7 +192,9 @@ export interface PieceOptions {
   /** The studs on the sleepers: on the baseplate's grid, or in rows following the track (as the OpenSCAD curves). */
   curveStuds?: 'grid' | 'follow';
   /** The throw: 'bracket' (the plate-style: the lever on its own 3 x 3 stud bracket, on studs on the arm), 'built-in' (the ears part of the arm) or 'stand' (a switch stand, a ground throw as Caboose Industries': a handle swung over on an eccentric, locked at each end; plate-style points). */
-  throwStyle?: 'bracket' | 'built-in' | 'stand' | 'nail';
+  throwStyle?: 'bracket' | 'built-in' | 'stand' | 'nail' | 'bricktracks';
+  /** (Throw: BrickTracks switch stand) The eye's hole the stand's peg goes in, across, mm (left out: 3.3). */
+  btEyeHole?: number;
   /** (blades on top, the lever built in) The lever's housing: the arm out to the lever ('arm', default), or a cross-bar 16 studs long with a 4 x 3 stud block at each end, the lever in the block on its side ('crossbar', as the reference range's). */
   leverHousing?: 'arm' | 'crossbar';
   /** (blades on top) A double slip's levers, where they're worked out: in a housing at each corner, 5.5 studs in from where the roads part ('corner', default), or where the reference's are ('reference': 3 studs past the acute frog, 7 studs out, on the nearest half stud). */
@@ -205,6 +209,10 @@ export interface PieceOptions {
   bladeStyle?: 'simple' | 'prototype' | 'sprung';
   /** (plate-style points, rigid blades) What holds each blade down: 'pin' (a snap lip on its pin) or 'front' (a lip on the bed over its plate's front, as the sprung blades', and a plain pin). */
   bladeLip?: 'pin' | 'front';
+  /** The ties where a switch's routes part, past the frog: long ties square to the first route across them all ('long', or left out), or each route's own, square to it, cut short of the other's ('route'). */
+  tiesPastFrog?: 'long' | 'route';
+  /** Track on sleepers: where two tracks cross at an angle of 50 degrees or less (a double crossover's diamond), a solid bed under the crossing ('solid', or left out), or the long ties on through it, as a real diamond's ('ties'). */
+  diamondBed?: 'solid' | 'ties';
   /** The points' mechanism: 'tines' (switch.scad's: under the bed, from below) or 'plates' (each blade on a plate on top of the bed on a pin, a slider bar through the bed; the blades go in from above). */
   mechStyle?: 'tines' | 'plates';
   /** Ballast under the track: none, ballast, or ballast with the wider buddy layer under it. */
@@ -248,6 +256,8 @@ export interface PieceOptions {
   tongueRails?: 'all' | 'square';
   /** LEGO fit: added to the studs' 4.8 mm (mm); the anti-stud tubes' outside smaller and bore bigger by this (mm). */
   studFit: number; antistudFit: number;
+  /** The fit coupons' ladder (Test print 11; fitCoupons): the stud fit and the anti-stud fit of the middle coupon (left out: the defaults of Stud fit and Anti-stud fit), the step between coupons (mm; 0.05), and how many coupons (5, 7 or 9; 7). */
+  couponStudFit?: number; couponAntistudFit?: number; couponStep?: number; couponCount?: number;
   /** (switch.scad's blade_disc_d) The tines mechanism's points: the round disc they pivot on, its diameter, mm. */
   bladeDiscD?: number;
   /** (switch.scad's throw_ballast) On ballast: the ballast's steps carried on round the lever's arm, so the lever stands on ballast. */
@@ -275,6 +285,8 @@ export interface PieceOptions {
   monoSupportAntistud?: boolean; monoSupportBaseStuds?: boolean; monoSupportSolid?: boolean;
   /** A ramp's joint over a support: 'axles' (default), the ends keep their axle holes, the support stands under the beam (a plate or two short of LEGO's); 'noaxles', those two ends without axle holes, the support's pad up in the beam, LEGO's height; 'apart', ramps never cut over a support (the cut moved off it), every support mid-part. */
   monoRampJoint?: 'axles' | 'noaxles' | 'apart';
+  /** Monorail curves banked: the tilt in degrees (0: level), and the least length of each eased ramp from level to it, studs (monobuild.ts monoBankZones). A monorail curve's own `bank` is its own tilt, over this one. */
+  monoBank?: number; monoBankRampStuds?: number;
   /** Banked curves: the shortest ramp from level to the full bank, studs (curves.scad's superelevation_ramp_studs), lengthened to keep the outer rail's climb within 1 in bankClimb; ramps on the straights either side ('straight') or inside the curve ('curve', as curves.scad's pieces). */
   bankRampStuds?: number; bankClimb?: number; bankRampAt?: 'straight' | 'curve';
   /** No two studs on a part closer than a stud's pitch, 8 mm (geom/studpitch.ts): the ones that would be are left out, the ballast's rows spaced along their own line. Off (default): only never touching. */
@@ -342,7 +354,7 @@ export function readDesign(v: unknown): Design {
   else delete d.options;
   // (a kit's coupons: the ones with a name and their routes' names; their settings as the design's)
   const kit = (Array.isArray(d.kit) ? d.kit : []).filter((k: unknown): k is Record<string, unknown> => obj(k) && typeof k.name === 'string' && !!k.name && Array.isArray(k.routes) && k.routes.every((n) => typeof n === 'string'))
-    .map((k): KitPart => ({ name: k.name as string, routes: k.routes as string[], ...(obj(k.options) && { options: opts(k.options) }), ...(fin(k.mark) && { mark: Math.min(7, Math.max(0, Math.round(k.mark))) }), ...(k.markBoth === true && { markBoth: true }), ...(typeof k.note === 'string' && { note: k.note }) }));
+    .map((k): KitPart => ({ name: k.name as string, routes: k.routes as string[], ...(obj(k.options) && { options: opts(k.options) }), ...(fin(k.mark) && { mark: Math.min(7, Math.max(0, Math.round(k.mark))) }), ...(k.markBoth === true && { markBoth: true }), ...(typeof k.note === 'string' && { note: k.note }), ...(k.coupon === true && { coupon: true }) }));
   if (kit.length) d.kit = kit; else delete d.kit;
   // (each edit's place on its route, where it isn't one, left out: it's worked out again from where the edit is)
   const anchor = (a: unknown) => Array.isArray(a) && a.length === 4 && typeof a[0] === 'string' && (a[1] === 's' || a[1] === 'e') && fin(a[2]) && fin(a[3]);
@@ -392,13 +404,13 @@ export function readDesign(v: unknown): Design {
 }
 export const OPTION_DEFAULTS: PieceOptions = {
   throwSide: 'auto', threeWayLevers: 2, leverOffset: 8, pointThrow: 3, pointClearance: 0.3, springPreload: 1, springThickness: 0.9, springLength: 40,
-  flangeway: 3, flangewayDepth: 3, checkRailLen: 30, checkRailW: 1, checkRailFlare: 1.5, printBedX: 256, printBedY: 256, baseplate: 0, baseplateX: 0, baseplateY: 0, ballast: 'none', bottomStyle: 'antistud', joint: 'lego', pointsModule: 'built-in', endSupports: true, tongueRails: 'all', grip: 'edges', pointsPieces: 1, pointBlades: 2, throwStyle: 'built-in', mechStyle: 'plates', curveStuds: 'follow',
-  throwAction: 'detent', leverHousing: 'arm', slipLevers: 'corner', slipCuts: 'none', bladeStyle: 'sprung', bladeLip: 'pin', sleepers: 'sleepers', undersideGrid: 'baseplate', cutParts: 'yes', splitTrack: 'lengths', pieceLengthStuds: 16, studsAtCuts: 'off', legoTrack: 'lego', axleStuds: 2, sleeperWidthStuds: 2, sleeperGapStuds: 2, studFit: 0.18, antistudFit: 0.06,
+  flangeway: 3, flangewayDepth: 3, checkRailLen: 30, checkRailW: 1, checkRailFlare: 1.5, printBedX: 256, printBedY: 256, baseplate: 0, baseplateX: 0, baseplateY: 0, ballast: 'none', bottomStyle: 'antistud', joint: 'lego', pointsModule: 'built-in', endSupports: true, tongueRails: 'all', grip: 'edges', pointsPieces: 1, pointBlades: 2, throwStyle: 'built-in', btEyeHole: 3.3, mechStyle: 'plates', curveStuds: 'follow',
+  throwAction: 'detent', leverHousing: 'arm', slipLevers: 'straight', slipCuts: 'none', bladeStyle: 'sprung', bladeLip: 'pin', sleepers: 'sleepers', undersideGrid: 'baseplate', cutParts: 'yes', splitTrack: 'lengths', pieceLengthStuds: 16, studsAtCuts: 'off', legoTrack: 'lego', axleStuds: 2, sleeperWidthStuds: 2, sleeperGapStuds: 2, studFit: 0.18, antistudFit: -0.09,
   bladeDiscD: 14, throwBallast: false, pathSquare: false, jointCuts: false, axleHoles: false, pegOnBallast: false,
   bufferStyle: 'frame', bufferPostPlates: 8, bufferBeamBottom: 2, bufferBeamTop: 12, bufferPinHoles: true,
   trackBallast: 'together', trackFitTol: 0.2, labelText: '', labelSize: true, labelGauge: false, labelParts: true,
   monoEndStuds: 'side', monoAxleHoles: true, monoLegoAntistud: false, monoAxleLengthStuds: 2, monoHoleFit: 0.1, monoLabels: 'name', monoSwitchFit: 0.3,
-  monoSupportStuds: 0, monoSupportBricks: 5, monoSupportPlates: 0, monoSupportBaseXStuds: 4, monoSupportBaseYStuds: 4, monoSupportAntistud: true, monoSupportBaseStuds: true, monoSupportSolid: false, bankRampStuds: 40, bankClimb: 100, bankRampAt: 'straight',
+  monoSupportStuds: 0, monoSupportBricks: 5, monoSupportPlates: 0, monoSupportBaseXStuds: 4, monoSupportBaseYStuds: 4, monoSupportAntistud: true, monoSupportBaseStuds: true, monoSupportSolid: false, monoBank: 0, monoBankRampStuds: 20, bankRampStuds: 40, bankClimb: 100, bankRampAt: 'straight',
 };
 
 /** A route made train track or monorail (its card's System): a monorail has no buffer stops, so its ends are ordinary again. */
@@ -475,6 +487,8 @@ export function toRoutes(d: Design): Route[] {
 
 /** The longest bank (degrees), as curves.scad's superelevation_angle. */
 export const BANK_MAX = 10;
+/** The most a monorail curve tilts (degrees): past 10 a train comes off (settings.ts says so). */
+export const MONO_BANK_MAX = 20;
 /** A level stretch at a route's end before a ramp: the end connector (curves.scad's bank_flat_end), mm. */
 const BANK_FLAT_END = 8;
 /** The ramp's shape: smoothstep (3t^2 - 2t^3), so the outer rail's slope is 0 at both ends of the ramp (no kink) and at most 1.5 x its mean in the middle. */
@@ -497,14 +511,17 @@ export const BANK_EASE_PEAK = 1.5;
  * level stretch for its connector) unless the curve there says it stays
  * banked; two curves banked the same way the same amount run on with no ramp;
  * a reverse curve's bank eases through level across the change. Monorail
- * routes are left alone.
+ * routes' tilt is worked out with their parts (monobuild.ts).
  */
 /** A track's own bank ramp settings (DRoute.own), the ones it has. */
 const bankOwn = (r: DRoute) => (r.own ? Object.fromEntries(BANK_KEYS.filter((k) => r.own![k] !== undefined).map((k) => [k, r.own![k]])) : {});
 export function bankRolls(d: Design, r: DRoute): { rolls: (Roll | undefined)[]; warnings: string[] } {
   const segs = r.segs, n = segs.length, warnings: string[] = [];
   const v = segs.map((sg) => (sg.kind === 'curve' && sg.bank ? Math.sign(sg.angle) * Math.min(Math.max(sg.bank, 0), BANK_MAX) : 0));
-  if (isMono(r) || !v.some((x) => x !== 0)) return { rolls: segs.map(() => undefined), warnings }; // (monorail: never banked)
+  // (monorail: its curves' tilt is the design's (Settings, Monorail), worked out with its parts (monobuild.ts); a curve with
+  // a tilt of its own carries it as a roll, the same all along it, for that to read: 0 is level)
+  if (isMono(r)) return { rolls: segs.map((sg) => (sg.kind === 'curve' && sg.bank !== undefined ? [[0, Math.sign(sg.angle) * Math.min(Math.max(sg.bank, 0), MONO_BANK_MAX)] as [number, number]] : undefined)), warnings };
+  if (!v.some((x) => x !== 0)) return { rolls: segs.map(() => undefined), warnings };
   // (its own ramp settings over the design's: a track's banks are its own, whatever it's one part with)
   const o = { ...OPTION_DEFAULTS, ...d.options, ...bankOwn(r) };
   const L = segs.map((sg) => (sg.kind === 'straight' ? sg.studs * STUD : (Math.abs(sg.angle) * Math.PI * sg.radius * STUD) / 180));
@@ -594,17 +611,6 @@ const sin = (d: number) => Math.sin((d * Math.PI) / 180), cos = (d: number) => M
 const tan = (d: number) => sin(d) / cos(d);
 /** (a double slip's R40 slip road at 22.5 degrees, tangent to both tracks) how far before the crossing it leaves one track, studs */
 const SLIP_LEAD = 40 * sin(22.5) - (40 * (1 - cos(22.5))) / tan(22.5);
-/** Levers set by hand (Design.trackwork.throw), each by its points' toe (studs) and its side, in the points' own frame (looking the way the routes part). */
-const leversAt = (sets: [number, number, 'left' | 'right'][], more: Omit<NonNullable<Trackwork['throw']>[string], 'side'> = {}): NonNullable<Trackwork['throw']> =>
-  Object.fromEntries(sets.map(([x, y, side]) => [`${Math.round(x * STUD)},${Math.round(y * STUD)}`, { side, ...more }]));
-/**
- * (a double slip as Aaron's reference photo has it) Where each set's lever's housing is, studs along its points from
- * where its routes part: at its own outer corner, 5.5 studs in from its track's end (the reference's housings are 3.5
- * to 8 in), beyond its points, a tie-rod out to it from the slider (switch/base.ts rodPart). from: how far the routes
- * part from the track's end (studs).
- */
-const CORNER_LEVER = 5.5;
-const cornerLever = (from: number) => CORNER_LEVER - from;
 /** A reference slip's points and levers set by hand (Design.trackwork): each set by its toe's key (mm), with its lever's side (in the points' own frame, looking the way the routes part): the lever 7 studs from its track's centre line (3 past the sleepers' ends), as the reference's; and the points' own edits (toe, heel, single). */
 const slipWork = (sets: Record<string, 'left' | 'right'>, points: (key: string) => NonNullable<Trackwork['points']>[string], leverAt?: number): Trackwork => ({
   points: Object.fromEntries(Object.keys(sets).map((k) => [k, points(k)])),
@@ -627,7 +633,7 @@ function r104Diagonal(turn: 1 | -1): DSeg[] {
 function r104Slip(hand: 1 | -1): Design {
   // (the R104 switch's branch: 22.5 degrees of R104 and 0.218 studs straight end 40 on and 8 over)
   const lead = 0.218121;
-  return { version: 1, gaugeStuds: 4, options: { legoTrack: 'print', pointBlades: 1, slipLevers: 'reference', slipCuts: 'reference' }, routes: [
+  return { version: 1, gaugeStuds: 4, options: { legoTrack: 'print', pointBlades: 1, slipCuts: 'reference' }, routes: [
     { name: 'Straight', x: 0, y: -20, heading: 0, segs: [{ kind: 'straight', studs: 40 }] },
     { name: 'Diagonal', x: 8 * hand, y: -20, heading: 22.5 * hand, segs: [{ kind: 'straight', studs: lead }, { kind: 'curve', radius: 208, angle: -0.754152 * hand }, { kind: 'straight', studs: 37.169679 }, { kind: 'curve', radius: 208, angle: 0.754152 * hand }, { kind: 'straight', studs: lead }] },
     { name: 'Slip A', x: 0, y: -20, heading: 0, segs: [{ kind: 'curve', radius: 104, angle: 22.5 * hand }, { kind: 'straight', studs: lead }] },
@@ -666,6 +672,7 @@ export function slipCrossover(): Design {
   const diagonal = (name: string, x: number, h: 1 | -1): DRoute => ({ name, x, y: -20, heading: 22.5 * h, segs: [{ kind: 'straight', studs: lead }, ...run(h), { kind: 'straight', studs: 2 * lead }, ...run(h), { kind: 'straight', studs: lead }] });
   const tracks: DRoute[] = [0, 16].map((x, k) => ({ name: `T${k + 1}`, x, y: -20, heading: 0, segs: [{ kind: 'straight', studs: 80 }] }));
   // (its sections as the reference's (slipCuts): each slip's middle cut out, right across both tracks; between them the inner ends, both tracks' in one)
+  // (its levers as the reference's (slipLevers 'reference'): straight out, the X centre's sets have no room on either side)
   return { version: 1, gaugeStuds: 4, options: { legoTrack: 'print', pointBlades: 1, slipLevers: 'reference', slipCuts: 'reference' }, routes: [...tracks, diagonal('D1', -8, -1), diagonal('D2', 24, 1),
     ...slipRoads('D1-T1', [0, 0], -1), ...slipRoads('D1-T2', [16, 40], -1), ...slipRoads('D2-T2', [16, 0], 1), ...slipRoads('D2-T1', [0, 40], 1)] };
 }
@@ -699,7 +706,7 @@ export function slipMonster(): Design {
   // along the first one's joints)
   const c2 = [...half(-24).slice(0, -2), [-24, Y - 2], [-12, Y - 2], [-12, Y]] as [number, number][];
   const cuts = [{ id: 'c1', pts: [...half(-8), ...mirrorY(half(-8)).reverse()] }, { id: 'c2', pts: c2 }, { id: 'c3', pts: mirrorY(half(-24)) }];
-  // (its levers as the reference's (slipLevers))
+  // (its levers as the reference's (slipLevers 'reference'): straight out, the X centres' sets have no room on either side)
   return { version: 1, gaugeStuds: 4, options: { legoTrack: 'print', pointBlades: 1, threeWayLevers: 2, splitTrack: 'lengths', slipLevers: 'reference', slipCuts: 'reference' }, routes: [...tracks, ...side(1, 'R'), ...side(-1, 'L'),
     ...slipRoads('QR-T1', [0, 0], 1), ...slipRoads('PR-T1', [0, 40], -1), ...slipRoads('QL-T3', [-32, 0], -1), ...slipRoads('PL-T3', [-32, 40], 1)],
     expert: { cutPaths: cuts } };
@@ -847,7 +854,7 @@ export const TEMPLATE_GROUPS: [string, string[]][] = [
   ['Layouts', ['Oval (LEGO R40)', 'Crossover (R40)', 'Double crossover (R56)', 'Yard ladder (R40)', 'Yard (R56)', 'X yard (6 tracks, double slips)', 'Wye with a crossover', 'Double-track return loop (turning right)', 'Double-track return loop (turning left)']],
   ['Features', ['Grade up at 2.5%', 'Helix (R104, two turns)', 'Siding ending in a buffer stop', 'Bridge with guard rails', 'Straight cut into parts by hand', 'Curve and straights cut into parts by hand', 'Double track, one on sleepers, one on ballast', 'Station track on a solid bed, the line beyond on sleepers', 'Wye, the line into it on a solid bed', 'Track on sleepers, a stretch of it on a solid bed', 'Sleepers edited by hand', 'Double track on shared sleepers', 'Siding on ballast wider on one side, stepped round its buffer stop', 'Rails edited by hand', 'Rails taken out one at a time', 'Rails and sleepers laid by hand', 'Points, one blade longer', 'Connectors set by hand', 'Labels placed by hand', 'Ballast edges and stud-off areas by hand', 'Crossover with points of their own', 'Dual gauge track', 'Dual gauge crossing 90°', 'Dual gauge crossing 45°', 'Dual gauge track, narrow gauge centred', 'Dual gauge crossing 90°, narrow gauge centred', ...Object.keys(GAUGE_SPLITS), ...Object.keys(DUAL_BRANCHES), 'Narrow gauge beside and across standard track', 'Banked curve', 'Crossing on sleepers']],
   ['Monorail', ['Monorail oval on supports', 'Monorail siding (points and a short curve)', 'Monorail level crossing (experimental)']],
-  ['Test prints', ['Test print 1: stud and anti-stud fits', 'Test print 2: track joints', 'Test print 3: switch as built', 'Test print 4: points three ways', 'Test print 5: seat for a LEGO curve', 'Test print 6: seat fits', 'Test print 7: clearance round the points', 'Test print 8: flangeway width', 'Test print 9: monorail hole fit', 'Test print 10: LEGO tolerance']],
+  ['Test prints', ['Test print 1: stud and anti-stud fits', 'Test print 2: track joints', 'Test print 3: switch as built', 'Test print 4: points three ways', 'Test print 5: seat for a LEGO curve', 'Test print 6: seat fits', 'Test print 7: clearance round the points', 'Test print 8: flangeway width', 'Test print 9: monorail hole fit', 'Test print 10: LEGO tolerance', 'Test print 11: fit coupons']],
   ['TrixBrix trackwork', ['Switch R40 left', 'Switch R40 right', 'Switch R40 left, 28-stud straight', 'Switch R40 right, 28-stud straight', 'Yard switch R40 left', 'Yard switch R40 right', 'Switch R56 left', 'Switch R56 right', 'Switch R72 left', 'Switch R72 right', 'Switch R104 left', 'Switch R104 right', 'Switch R104 left, lever on the straight side', 'Switch R104 right, lever on the straight side', 'Switch R120 left', 'Switch R120 right', 'Switch R148 left', 'Switch R148 right', 'Switch R148 left, lever on the straight side', 'Switch R148 right, lever on the straight side', 'Curved switch R40 45° left', 'Curved switch R40 45° right', 'Curved switch R40 90° left', 'Curved switch R40 90° right', 'Curved switch R56 90° left', 'Curved switch R56 90° right', 'Curved switch R104 90° left', 'Curved switch R104 90° right', 'Wye R40', 'Wye R40, 8-stud spacing', 'Wye R104', 'Wye R40 left, R56 right', 'Wye R56 left, R40 right', 'Wye R104 left, R120 right', 'Wye R120 left, R104 right', 'Three-way R40', 'Three-way R104', 'Switch to the next track, no gap, left', 'Switch to the next track, no gap, right', 'Switch, 2-stud gap, left', 'Switch, 2-stud gap, right', 'Switch, 4-stud gap, left', 'Switch, 4-stud gap, right', 'Three-way, no gap', 'Three-way, 2-stud gap', 'Three-way, 4-stud gap', 'Crossing 90°, 8 studs', 'Crossing 45° left', 'Crossing 45° right', 'Crossing 45°, 27 studs', 'Crossing 22.5° left', 'Crossing 22.5° right', 'Star crossing 22.5°', 'Curved crossing R24', 'Curved crossing R40', 'Curved crossing R56', 'Curved crossing R72', 'Curved crossing R88', 'Curved crossing R104', 'Crossing of two R120 curves', 'Pass-through crossing R56 left', 'Pass-through crossing R72 (A) left', 'Pass-through crossing R72 (B) left', 'Pass-through crossing R120 left', 'Pass-through crossing R56 right', 'Pass-through crossing R72 (A) right', 'Pass-through crossing R72 (B) right', 'Pass-through crossing R120 right', 'T-junction core R56', 'Double slip R40 45°', 'Single slip R40 45°', 'Double slip R104 left', 'Double slip R104 right', 'Double crossover R40', 'Crossover, 4-stud gap, left', 'Crossover, 4-stud gap, right', 'Buffer stop', 'Narrow-gauge crossing 90°', 'Narrow-gauge crossing of standard track 90°', 'Narrow-gauge crossing of standard track 45° left', 'Narrow-gauge crossing of standard track 45° right', 'Narrow-gauge buffer stop', 'Narrow-gauge switch R36 left', 'Narrow-gauge switch R36 right', 'Narrow-gauge switch R48 left', 'Narrow-gauge switch R48 right', 'Narrow-gauge switch R84 left', 'Narrow-gauge switch R84 right', 'Narrow-gauge wye R36', 'Narrow-gauge switch R36 left, lever on the branch side', 'Narrow-gauge switch R36 right, lever on the branch side', 'Narrow-gauge double crossover R36', 'Narrow-gauge crossing 22.5° left', 'Narrow-gauge crossing 22.5° right', 'Narrow-gauge crossing 33.75° left', 'Narrow-gauge crossing 33.75° right', 'Wye R104, 8-stud gap', 'Dual gauge switch R40 left', 'Dual gauge switch R40 right', 'Dual gauge turnout R36 left', 'Dual gauge turnout R36 right', 'Dual gauge slide, centre to left', 'Dual gauge slide, centre to right', 'Dual gauge switch R36, narrow gauge branch, left', 'Dual gauge switch R36, narrow gauge branch, right', 'Crossover, three tracks, R104', 'Switch R104 left, base and detachable modules', 'Switch R104 right, base and detachable modules', 'Three-way R104, base and detachable modules', 'Double slip R104 left, middle and detachable sections', 'Double slip R104 right, middle and detachable sections', 'Double slip crossover R104', 'Double slip monster crossover R104', ...Object.keys(REF_KITS), ...Object.keys(REF_MODULES), ...Object.keys(REF1_PLAIN), ...Object.keys(REF1_SETS), ...Object.keys(REF_COMBOS), ...Object.keys(REF_LOOPS), ...Object.keys(REF_JOINTS)]],
   ['4DBrix trackwork', Object.keys(RANGE2)],
   ['BrickTracks trackwork', ['Left switch (BrickTracks R104)', 'Right switch (BrickTracks R104)', ...Object.keys(BRICKTRACKS_PARTS), ...Object.keys(BRICKTRACKS_SETS)]],
@@ -860,7 +867,7 @@ const pointsCoupon = (id: string, x: number): Design['routes'] => [
   { name: `${id} branch`, x, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 17.4576 }] },
 ];
 /** The fit ladder (Test print 1): stud fit and anti-stud fit, loosest to tightest, the default in the middle. */
-export const FIT_LADDER: [stud: number, antistud: number][] = [[0.08, 0.16], [0.13, 0.11], [0.18, 0.06], [0.23, 0.01], [0.28, -0.04]];
+export const FIT_LADDER: [stud: number, antistud: number][] = [[0.08, 0.01], [0.13, -0.04], [0.18, -0.09], [0.23, -0.14], [0.28, -0.19]];
 /**
  * The LEGO tolerance ladders (Test print 10): the stud fit alone, then the anti-stud fit alone, each loosest to tightest
  * with the default in the middle and the other fit left at its default. Seven rungs 0.05 mm apart: a 0.4 mm nozzle on a
@@ -868,7 +875,7 @@ export const FIT_LADDER: [stud: number, antistud: number][] = [[0.08, 0.16], [0.
  * reach the 0.15 mm that printers and plastics differ by (PLA against PETG, a little over- or under-extrusion).
  */
 export const STUD_LADDER = [0.03, 0.08, 0.13, 0.18, 0.23, 0.28, 0.33];
-export const ANTISTUD_LADDER = [0.21, 0.16, 0.11, 0.06, 0.01, -0.04, -0.09];
+export const ANTISTUD_LADDER = [0.06, 0.01, -0.04, -0.09, -0.14, -0.19, -0.24];
 /** A tolerance coupon's place (Test print 10): four across, 7 studs apart, the rows 6 apart; the anti-stud ladder two rows down. */
 const tolAt = (ladder: number, k: number) => ({ x: 7 * (k % 4), y: -6 * (2 * ladder + Math.floor(k / 4)) });
 /** The seat ladder (Test print 6): Track fit in the seat, mm, tightest to loosest, the default (0.2) in the middle. */
@@ -879,6 +886,38 @@ export const CLEARANCE_LADDER = [0.2, 0.3, 0.4];
 export const FLANGEWAY_LADDER = [2.5, 3, 3.5];
 /** The monorail hole ladder (Test print 9): Hole fit, mm, the default (0.1) in the middle. */
 export const HOLE_LADDER = [0, 0.05, 0.1, 0.15, 0.2];
+/** The fit coupons (Test print 11): the step between two coupons' fits (mm), how many coupons, and the numbers it may be. */
+export const COUPON_STEP = 0.05, COUPON_COUNT = 7, COUPON_COUNTS = [5, 7, 9];
+/** A coupon's length, studs: its studs and its tab (geom/coupon.ts COUPON_L + COUPON_TAB; not imported here, the app's design code staying clear of the geometry). */
+export const COUPON_LONG = 5;
+/** A fit as a coupon's tab says it: no nought before the point (0.18: ".18", -0.09: "-.09"). */
+export const couponText = (v: number) => String(v).replace(/^(-?)0\./, '$1.');
+/**
+ * The fit coupons' ladder for these settings: each coupon's stud fit and anti-stud fit, loosest to tightest (studs
+ * bigger, tubes and pins bigger), the middle coupon at the middle values, the others a step apart.
+ */
+export function couponLadder(o: Partial<PieceOptions> = {}): [stud: number, antistud: number][] {
+  const n = COUPON_COUNTS.includes(o.couponCount ?? 0) ? o.couponCount! : COUPON_COUNT, step = Math.min(0.1, Math.max(0.01, o.couponStep ?? COUPON_STEP));
+  const mid = o.couponStudFit ?? OPTION_DEFAULTS.studFit, amid = o.couponAntistudFit ?? OPTION_DEFAULTS.antistudFit, r = (v: number) => Math.round(v * 1000) / 1000 + 0;
+  return Array.from({ length: n }, (_, k) => [r(mid + (k - (n - 1) / 2) * step), r(amid - (k - (n - 1) / 2) * step)]);
+}
+/** Does the design have fit coupons? */
+export const hasCoupons = (d: Design) => !!d.kit?.some((k) => k.coupon);
+/**
+ * The design's fit coupons set out again from its settings (couponLadder), in place: a route each (a coupon's length,
+ * where it lies) and its kit part (its two fits, its name, what its tab says). In rows from where the first one was
+ * (at: where, with none yet), 4 studs apart, as many in a row as the print bed is wide; other routes and kit parts are
+ * left alone.
+ */
+export function setCoupons(d: Design, at: { x: number; y: number } = { x: 0, y: 0 }): Design {
+  const old = new Set((d.kit ?? []).filter((k) => k.coupon).flatMap((k) => k.routes)), first = d.routes.find((r) => old.has(r.name)) ?? at;
+  const ladder = couponLadder(d.options), n = ladder.length, bed = d.options?.printBedX ?? OPTION_DEFAULTS.printBedX;
+  const rows = Math.ceil(n / Math.max(1, Math.floor((bed - 10 - 24) / 32) + 1)), per = Math.ceil(n / rows);
+  d.routes = [...d.routes.filter((r) => !old.has(r.name)), ...ladder.map((_, k) => ({ name: `Coupon ${k + 1}`, x: first.x + 4 * (k % per), y: first.y - (COUPON_LONG + 1) * Math.floor(k / per), heading: 0, segs: [{ kind: 'straight' as const, studs: COUPON_LONG }] }))];
+  d.kit = [...(d.kit ?? []).filter((k) => !k.coupon), ...ladder.map(([studFit, antistudFit], k): KitPart => ({ name: `fit${k + 1}-stud${studFit}-anti${antistudFit}`, routes: [`Coupon ${k + 1}`], options: { studFit, antistudFit }, coupon: true,
+    note: `S${couponText(studFit)} over A${couponText(antistudFit)} on its tab: stud fit ${studFit} mm, anti-stud fit ${antistudFit} mm${k === (n - 1) / 2 ? ' (the middle values)' : k === 0 ? ' (loosest)' : k === n - 1 ? ' (tightest)' : ''}` }))];
+  return d;
+}
 /** The note for a rung: which of how many, and where the default is. */
 const rungNote = (k: number, n: number, what: string) => `${k + 1} rib${k ? 's' : ''}: ${what}${k === (n - 1) / 2 ? " (today's setting)" : k === 0 ? ' (the first)' : k === n - 1 ? ' (the last)' : ''}`;
 export const TEMPLATES: Record<string, Design> = {
@@ -951,6 +990,10 @@ export const TEMPLATES: Record<string, Design> = {
       ...ANTISTUD_LADDER.map((antistudFit, k) => ({ name: `tube${k + 1}-fit${antistudFit}`, routes: [`Tube ${k + 1}`], options: { antistudFit }, mark: k + 1, markBoth: true,
         note: `${k + 1} rib${k ? 's' : ''} on both sides: anti-stud fit ${antistudFit} mm${k === 3 ? " (today's setting)" : k === 0 ? ' (loosest)' : k === 6 ? ' (tightest)' : ''}; stud fit as today` })),
     ] },
+  // (fit coupons: small plates, no track, each a rung of the stud ladder on top and the same rung of the anti-stud
+  // ladder underneath, its two values on its tab. Set out from the settings (Settings: Fit coupons; setCoupons), so the
+  // ladder is centred where it's wanted. The narrow gauge only so each is drawn its own width on the plan)
+  'Test print 11: fit coupons': setCoupons({ version: 1, gaugeStuds: 2, name: 'test-11-fit-coupons', options: { legoTrack: 'print' }, routes: [] }),
   '90° crossing': { version: 1, gaugeStuds: 4, routes: [
     { name: 'A', x: 0, y: -8, heading: 0, segs: [{ kind: 'straight', studs: 16 }] },
     { name: 'B', x: 8, y: 0, heading: 90, segs: [{ kind: 'straight', studs: 16 }] },
@@ -969,11 +1012,9 @@ export const TEMPLATES: Record<string, Design> = {
   // both near the crossing's end, are staggered, one nearer its toes (network.ts). Not nail switches, as it was: the
   // middle points are too close for their springs, each set's lying where the next set's blade plate is)
   'Double slip (22.5°)': { version: 1, gaugeStuds: 4, options: { pointBlades: 1 },
-    // (each set's lever in a housing at its own outer corner, as Aaron's reference photo has them: a tie-rod out to it
-    // from the slider (Trackwork.throw leverAt), 2 studs past the sleepers' ends: further, the diagonal track's arms,
-    // sloping, reach across its middle, where it's cut in two for the print bed)
-    trackwork: { throw: leversAt([[0, -SLIP_LEAD, 'left'], [SLIP_LEAD * sin(22.5), -SLIP_LEAD * cos(22.5), 'right'], [0, SLIP_LEAD, 'left'], [-SLIP_LEAD * sin(22.5), SLIP_LEAD * cos(22.5), 'right']],
-      { leverOffset: 16, leverAt: cornerLever(20 - SLIP_LEAD) }) }, routes: [
+    // (each set's lever beside its own throw bar, outside, as any switch's (slipLevers 'straight', the default): Aaron,
+    // 2026-12-15, no housings out at the corners, no tie-rods)
+    routes: [
       { name: 'A', x: 0, y: -20, heading: 0, segs: [{ kind: 'straight', studs: 40 }] },
       { name: 'B', x: 20 * tan(22.5), y: -20, heading: 22.5, segs: [{ kind: 'straight', studs: 40 / cos(22.5) }] },
       { name: 'A to B', x: 0, y: -SLIP_LEAD, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 22.5 }] },
@@ -1017,19 +1058,25 @@ export const TEMPLATES: Record<string, Design> = {
     { name: 'Right', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: -22.5 }, { kind: 'straight', studs: 16 }] },
   ] },
   // (a lever to each side's blade at the two ends of one cross-bar, as the reference's triple switches: the default)
+  // (8 studs longer past the frogs than it was (the straight 28 to 36 studs, each branch's straight 14 to 22): room for
+  // ties of each branch's own there, so Ties past the frog: Square to each route shows on it (two each; one each where the
+  // base is cut for the bed, the cut's long tie in the other's place); its ends level as before. At 288 mm it's cut in two
+  // for a 256 mm bed, where it was one part)
   'Three-way switch': { version: 1, gaugeStuds: 4, routes: [
-    { name: 'Straight', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 28 }] },
-    { name: 'Left', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 22.5 }, { kind: 'straight', studs: 14 }] },
-    { name: 'Right', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: -22.5 }, { kind: 'straight', studs: 14 }] },
+    { name: 'Straight', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 36 }] },
+    { name: 'Left', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 22.5 }, { kind: 'straight', studs: 22 }] },
+    { name: 'Right', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: -22.5 }, { kind: 'straight', studs: 22 }] },
   ] },
-  // (the same, worked by one lever with three positions)
+  // (the same, worked by one lever with three positions; 8 studs longer too)
   'Three-way switch (one throw)': { version: 1, gaugeStuds: 4, options: { threeWayLevers: 1 }, routes: [
-    { name: 'Straight', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 28 }] },
-    { name: 'Left', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 22.5 }, { kind: 'straight', studs: 14 }] },
-    { name: 'Right', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: -22.5 }, { kind: 'straight', studs: 14 }] },
+    { name: 'Straight', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 36 }] },
+    { name: 'Left', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 22.5 }, { kind: 'straight', studs: 22 }] },
+    { name: 'Right', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: -22.5 }, { kind: 'straight', studs: 22 }] },
   ] },
   // (the first branch's rail runs on through the second points: their blades' plates are cut clear of it, the pin moved in;
   // rigid blades: the sprung blades' plate, wider for its springs, doesn't fit there)
+  // (not made longer for Ties past the frog: Square to each route, as the three-ways above were: 8 studs longer it can't be
+  // cut for a 256 mm bed, and 6 longer the cut's long tie lies where the branches' own ties would)
   'Three-way switch (tandem, two throws)': { version: 1, gaugeStuds: 4, options: { bladeStyle: 'simple' }, routes: [
     { name: 'Straight', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 36 }] },
     { name: 'Left', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 22.5 }, { kind: 'straight', studs: 23 }] },

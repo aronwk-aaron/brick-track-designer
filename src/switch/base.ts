@@ -13,14 +13,14 @@ import { poseToWorld, railOffsetOf, railPoint, routeLat, routeLength, routePose,
 import { M, R, T, type CS, type Man, type Scad, type Vec2, type Vec3 } from '../geom/scad';
 import { sweepRoute } from '../geom/sweep';
 import { rectFits } from '../geom/bedfit';
-import { ANTISTUD_FIT, BOTTOM_WALL, connectorKeep, connectorUnderside, hollowGrid, TUBE_ID, TUBE_OD } from '../geom/underside';
+import { ANTISTUD_FIT, BOTTOM_WALL, connectorKeep, connectorUnderside, type Grip, hollowGrid, TUBE_ID, TUBE_OD } from '../geom/underside';
 import { DEFAULTS as TRACK_DEFAULTS, scadParity, PLATE_H, RAIL_PROFILE, STUD, tongueLeans, Track } from '../geom/track';
 import { couplerSupports, trackSeat } from '../geom/extras';
 import { StudPlaces } from '../geom/studs';
 import { rowGaps, studGap } from '../geom/studpitch';
 import { support } from '../geom/supports';
 import { type P2, SNAP, snapGeo, type SnapGeo, snapHalf } from './snap';
-import { SPRUNG_SLIDER, type FdbBladeLayout, sprungLow, squareGrid, HEAD_HW, type Notch, pointsSet, type PointsSetValues, STAND, SWITCH_DEFAULTS, type SwitchParams, switchGlobals } from './context';
+import { BT_TAB, SPRUNG_SLIDER, type FdbBladeLayout, sprungLow, squareGrid, HEAD_HW, type Notch, pointsSet, type PointsSetValues, STAND, SWITCH_DEFAULTS, type SwitchParams, switchGlobals } from './context';
 
 export interface BaseParams extends SwitchParams {
   flangeway: number;        // 3
@@ -30,8 +30,8 @@ export interface BaseParams extends SwitchParams {
   checkRailFlare: number;   // 1.5
   printBedX: number;        // 256
   printBedY: number;        // 256
-  /** Underside (switch.scad's stud_grip): 'edges' = hollow with anti-stud tubes, 'all' = a tube at every corner between four studs. */
-  studGrip: 'edges' | 'all';
+  /** Underside (switch.scad's stud_grip): 'edges' = hollow with anti-stud tubes, 'all' = a tube at every corner between four studs, 'cells' = a square cell for each stud, the rest solid (underside.ts cellGrid). */
+  studGrip: Grip;
   /** (track alone) The underside lined up with the baseplate's stud grid (the switch's own frame), or with the track (its end connectors on their own ends' frames). */
   undersideGrid?: 'baseplate' | 'track';
   /**
@@ -207,6 +207,18 @@ export function thirdRailAt(rt: Route, s: number, gaugeStuds: number): number | 
 /** A true three-way's routes (straight, left, right) and half its one slider's travel; own: a lever to each blade instead (SetSpec's blade), each set one blade's. */
 interface ThreeWay { S: Route; L: Route; R: Route; half: number; own?: boolean }
 type SetLike = PointsSetValues & { three?: ThreeWay };
+/**
+ * (throwBt) Where BrickTracks' stand's eyes are, the slider at rest: each side's, in the sleeper end's middle row by the
+ * stock rail, on the first stud column clear of the rail's foot (as their R104 base "A": the stand's first column of
+ * studs over it, its two outer rows on the sleeper end's studs). A three-way's blade's, on a slider of its own: on its
+ * blade's side only (the other side is the other blade's: a stand each side).
+ */
+function btEyes(v: SetLike, G: number): Pt[] {
+  return ([-1, 1] as const).filter((d) => !v.three?.own || d === (v.fixed === 0 ? 1 : -1)).map((d) => {
+    const rt = d > 0 ? v.ra : v.rb, x = railPoint(rt, routeSOf(rt, [0, v.throwY]), d * G)[0];
+    return [d * (Math.ceil((d * x + 3.9 + 0.5 - 4) / STUD - 1e-6) * STUD + 4), v.throwY];
+  });
+}
 /** How many throws a blade swings open by: a three-way's on one slider twice (the middle has both closed, each end one open: the other's post goes on); with a lever to each blade, once. */
 const swingsOf = (v: { three?: { own?: boolean } }) => (v.three && !v.three.own ? 2 : 1);
 /** A blade plate's width. */
@@ -818,25 +830,67 @@ export function switchPlan(routes: Route[], specs: SetSpec[], p: BaseParams = BA
   for (let n = 1; ; n++) { if (n > 6) { baseCuts = cutsFor(6); break; } if (planOk(cutsFor(n))) { baseCuts = cutsFor(n); break; } }
 
   // Each route's own sleepers (arc lengths), counting back from its end.
+  // (Ties past the frog: Square to each route) A route's own tie at s, cut short on the side (or sides) another route is
+  // on: how far it reaches there from the route's centre line, whole studs back from the sleeper's end until its corners
+  // are on its own side of the line midway to that route (so two routes' ties never overlap nor run under each other's
+  // rails, and no stud on one is cut). undefined: none fits (before the frog, the other's rail still between its own;
+  // or so near it that the tie would stop short of its own rail): the long ties carry on there.
+  const perRoute = p.tiesPastFrog === 'route' && !scadParity();
+  const innerOf = (i: number) => (i === 0 ? [-1] : i === nRoutes - 1 ? [+1] : [-1, +1]);
+  const ownReach = (i: number, s: number): number | undefined => {
+    const rt = routes[i];
+    if (s < 0 || s > routeLength(rt) || latOthers(i, railPoint(rt, s, 0)) < 2 * G + 1) return undefined;
+    for (let r = sleeperLen / 2; r >= G + 3.9; r -= STUD)
+      if (innerOf(i).every((sd) => [-sleeperW / 2, sleeperW / 2].every((ds) => latOthers(i, railPoint(rt, s + ds, sd * r)) >= r + 0.5))) return r;
+    return undefined;
+  };
+  /** (a route tie's reach across, lo to hi: the whole sleeper, or cut short towards the other routes) */
+  const routeTieSpan = (i: number, s: number): [number, number] => {
+    const r = perRoute ? ownReach(i, s) ?? sleeperLen / 2 : sleeperLen / 2, inner = innerOf(i);
+    return [inner.includes(-1) ? -r : -sleeperLen / 2, inner.includes(1) ? r : sleeperLen / 2];
+  };
   const routeTieSs = (i: number) => {
     const rt = routes[i], acc: number[] = [];
-    const inner = i === 0 ? [-1] : i === nRoutes - 1 ? [+1] : [-1, +1];
+    const inner = innerOf(i);
     for (let k = 0; ; k++) {
       const s = routeLength(rt) - 8 - 2 * STUD - sleeperW / 2 - k * swTiePitch;
       const ends = inner.flatMap((sd) => [-sleeperW / 2, sleeperW / 2].map((ds) => railPoint(rt, s + ds, sd * (G + 3.9 + 1))));
-      const clearOther = Math.min(...ends.map((e) => latOthers(i, e))) >= sleeperLen / 2 + 1;
+      const clearOther = perRoute ? ownReach(i, s) !== undefined : Math.min(...ends.map((e) => latOthers(i, e))) >= sleeperLen / 2 + 1;
       if (s < set0.sHeel || !clearOther) return acc;
       acc.push(s);
     }
   };
   const clearOfCuts = (rt: Route, ss: number[]) => ss.filter((s) => Math.min(1e9, ...baseCuts.map((c) => Math.abs(railPoint(rt, s, 0)[1] - c))) >= sleeperW + 2 * STUD);
-  const tieCornersY = (i: number, s: number) => [-sleeperW / 2, sleeperW / 2].flatMap((ds) => [-1, 1].map((o) => railPoint(routes[i], s + ds, (o * sleeperLen) / 2)[1]));
+  const tieCornersY = (i: number, s: number) => [-sleeperW / 2, sleeperW / 2].flatMap((ds) => routeTieSpan(i, s).map((o) => railPoint(routes[i], s + ds, o)[1]));
+  /** (a long tie's reach at y under every route that hasn't come to its end connector there: longTieSpan's, with each route's own ties cut short) */
+  const longSpanOf = (y: number): [number, number] | undefined => {
+    const open = routes.map((_, i) => i).filter((i) => sOf(routes[i], [0, y]) <= routeLength(routes[i]) - 8 - 2 * STUD - sleeperW / 2);
+    if (!open.length) return undefined;
+    const dys = [-sleeperW / 2, sleeperW / 2];
+    return [Math.min(...open.flatMap((i) => dys.map((dy) => railCross(routes[i], -G, y + dy)[0]))) - 12, Math.max(...open.flatMap((i) => dys.map((dy) => railCross(routes[i], +G, y + dy)[0]))) + 12];
+  };
   let routeTieList = routes.map((rt, i) => clearOfCuts(rt, routeTieSs(i)));
   let longTieYs: number[];
   if (scadParity()) {
     // (switch.scad's: the long ties stop short of the first route's own sleeper, whichever route that is)
     const firstRouteY = Math.min(1e9, ...routeTieList.flatMap((ss, i) => ss.flatMap((s) => tieCornersY(i, s))));
     longTieYs = tieYs().filter((y) => y + sleeperW / 2 + 2 * STUD <= firstRouteY + 0.01 || baseCuts.some((c) => Math.abs(c - y) < 0.01));
+  } else if (perRoute) {
+    // (the long ties only as far as a route can't have a tie of its own yet, cut short: to the frog and a little past
+    // it, where the rails are still too close. Each route's own start as soon after the last of those as they clear it
+    // (half a stud, at the corner nearest it: square to a route that has turned, they can't keep the full gap), and
+    // keep clear of a long tie kept further on at a cut)
+    longTieYs = tieYs().filter((y) => baseCuts.some((c) => Math.abs(c - y) < 0.01) || routes.some((rt, i) => ownReach(i, sOf(rt, [0, y])) === undefined && sOf(rt, [0, y]) <= routeLength(rt) - 8 - 2 * STUD - sleeperW / 2));
+    // (clear of each long tie as it lies, by half a stud: the tie's outline and the long tie's corners, each off the other)
+    const gap = STUD / 2 - 0.01, spans = longTieYs.map((y) => [y, ...(longSpanOf(y) ?? [0, 0])]);
+    const clearOfLong = (i: number, s: number) => {
+      const P = routePose(routes[i], s), [lo, hi] = routeTieSpan(i, s), hw = sleeperW / 2;
+      const edge: Pt[] = [];
+      for (let o = lo; o <= hi + 1e-6; o += 4) for (const dy of [-hw, hw]) edge.push(poseToWorld(P, [o, dy]) as Pt);
+      return spans.every(([y, xl, xr]) => xr <= xl || (edge.every((q) => q[0] < xl - gap || q[0] > xr + gap || Math.abs(q[1] - y) > hw + gap)
+        && [xl, xr].every((x0) => [-hw, hw].every((dy) => { const l = worldToPose(P, [x0, y + dy]); return l[0] < lo - gap || l[0] > hi + gap || Math.abs(l[1]) > hw + gap; }))));
+    };
+    routeTieList = routeTieList.map((ss, i) => ss.filter((s) => clearOfLong(i, s)));
   } else {
     // (the long ties carry on as long as any route can't have sleepers of its own yet (still too near another), as a
     // real turnout's do; the routes' own sleepers start after them: stopping them at the first route's own sleeper
@@ -852,7 +906,8 @@ export function switchPlan(routes: Route[], specs: SetSpec[], p: BaseParams = BA
   }
   const routeServed = (i: number, y: number) => {
     const rt = routes[i], sp = sOf(rt, [0, y]), L = routeLength(rt);
-    return sp > L - 8 - 2 * STUD - sleeperW / 2 || routeTieList[i].some((s) => Math.abs(sp - s) < sleeperW + 2 * STUD);
+    // (each route's own ties cut short: they come nearer the long ties, which still reach under every route)
+    return sp > L - 8 - 2 * STUD - sleeperW / 2 || (!perRoute && routeTieList[i].some((s) => Math.abs(sp - s) < sleeperW + 2 * STUD));
   };
   const longTieSpan = (y: number): [number, number] | undefined => {
     const open = routes.map((_, i) => i).filter((i) => !routeServed(i, y));
@@ -981,6 +1036,8 @@ export function switchPlan(routes: Route[], specs: SetSpec[], p: BaseParams = BA
   const clampAsked = p.mechStyle === 'plates' && p.throwAction === 'snap';
   if (clampAsked) for (const v of sets as SetLike[]) if (!v.three) v.snap = snapPlace(v, p);
   for (const v of sets as SetLike[]) {
+    // (BrickTracks' stand: a nail switch's slider, no spring, run out both sides to the stand's eyes)
+    if (p.throwBt && p.mechStyle === 'plates' && (!v.three || v.three.own)) { v.nail = true; v.bt = true; v.stand = false; continue; }
     if (p.throwNail && p.mechStyle === 'plates' && (!v.three || v.three.own)) { v.nail = true; v.stand = false; continue; }
     const xIn = v.throwStockX + v.throwDir * 2 * 3.9, xOut = v.leverX + v.throwDir * 10;
     v.under = fRails.length > 0 && railIn(fRails, Math.min(xIn, xOut), Math.max(xIn, xOut), v.throwY - 3, v.throwY + 3);
@@ -1017,7 +1074,7 @@ export function switchPlan(routes: Route[], specs: SetSpec[], p: BaseParams = BA
   return {
     warnings, notes,
     p, g, G, tc, sleeperW, sleeperLen, routes, nRoutes, specs, sets, others, latOthers, isStock, railFixS, frogs, checkList,
-    setData, tieYs, baseXRange, baseY0, baseY1, baseCuts, routeTieList, longTieYs, longTieSpan, routeServed, endPoses,
+    setData, tieYs, baseXRange, baseY0, baseY1, baseCuts, routeTieList, longTieYs, longTieSpan, routeServed, perRoute, routeTieSpan, endPoses,
     inEndKeepout, nearCheckRail, railCross,
   };
 }
@@ -1409,9 +1466,20 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
         const keep: Pt[] = [];
         for (const o of offs) for (const dy of [-4, 4])
           if (plan.latOthers(i, railPoint(rt, st + dy, o)) > sleeperLen / 2 + 1 + TRACK_DEFAULTS.studD / 2 + 0.3) keep.push([o, dy]);
-        out.push(s.difference(atPose(cube([sleeperLen, sleeperW, PLATE_H], [-sleeperLen / 2, -sleeperW / 2, 0]), ps), [
-          ...plan.others(i).map((j) => sweep(sq([sleeperLen + 2, PLATE_H + 10], [-sleeperLen / 2 - 1, -1]), routes[j])),
-        ]));
+        const span = plan.routeTieSpan(i, st);
+        // (Ties past the frog: Square to each route: cut short of the other routes already, in whole studs: nothing more to take off it; its studs whole on it and clear of their rails)
+        if (plan.perRoute) {
+          out.push(atPose(cube([span[1] - span[0], sleeperW, PLATE_H], [span[0], -sleeperW / 2, 0]), ps));
+          keep.length = 0;
+          for (const o of offs) for (const dy of [-4, 4]) {
+            const q = railPoint(rt, st + dy, o), r = TRACK_DEFAULTS.studD / 2 + 0.3;
+            if (o - r >= span[0] - 1e-6 && o + r <= span[1] + 1e-6 && plan.others(i).every((j) => [-G, G].every((g2) => Math.abs(routeLat(routes[j], q) - g2) >= 3.9 + r)) && !plan.nearCheckRail(q, routes.map((r2) => routeLat(r2, q)), r)) keep.push([o, dy]);
+          }
+        } else {
+          out.push(s.difference(atPose(cube([sleeperLen, sleeperW, PLATE_H], [-sleeperLen / 2, -sleeperW / 2, 0]), ps), [
+            ...plan.others(i).map((j) => sweep(sq([sleeperLen + 2, PLATE_H + 10], [-sleeperLen / 2 - 1, -1]), routes[j])),
+          ]));
+        }
         for (const k of keep) if (!bladePlates().some((ring) => nearRing(ring, poseToWorld(ps, k) as Pt, TRACK_DEFAULTS.studD / 2 + c + 0.3)) && claimStud(poseToWorld(ps, k) as Pt, `tie${i}`)) out.push(atPose(T(t.stud(tc.postD, tc.postH), [k[0], k[1], PLATE_H - 0.2]), ps));
       }
     });
@@ -1472,10 +1540,16 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
         cylY(7, g.leverEarT, 32, [v.leverX, ey, pz]),
         ...(v.stand ? [] : [cylY(2 * g.leverBumpR * sind(v.leverAng) + 3.4, g.leverEarT, 32, [v.leverX, ey, g.leverPz + g.leverBumpR])]),
       ]);
+      // (the detent dimples' holes: where they run into each other (a short lever travel: a slip's short blades, its throw
+      // bar near their pivot), the point left between them at the top would start in mid air, so the top's flat across
+      // them (the waist below, that the lever's bump clicks past, kept))
+      const dents = !leverDetent(v) ? [] : v.three && !v.three.own ? [-v.leverAng, 0, v.leverAng] : [-v.leverAng, v.leverAng];
+      const dx = g.leverBumpR * sind(v.leverAng), dz = g.leverPz + g.leverBumpR * cosd(v.leverAng);
       if (sg > 0)
         ear = s.difference(ear, [
           cylY(2.4 + 2 * c, 10, 24, [v.leverX, ey, pz]),
-          ...(!leverDetent(v) ? [] : (v.three && !v.three.own ? [-v.leverAng, 0, v.leverAng] : [-v.leverAng, v.leverAng]).map((a) => cylY(1.4, 10, 12, [v.leverX + g.leverBumpR * sind(a), ey, g.leverPz + g.leverBumpR * cosd(a)]))),
+          ...dents.map((a) => cylY(1.4, 10, 12, [v.leverX + g.leverBumpR * sind(a), ey, g.leverPz + g.leverBumpR * cosd(a)])),
+          ...(dents.length && (dents.length > 2 ? dx : 2 * dx) < 1.4 ? [cube([2 * dx, 10, 0.7], [v.leverX - dx, ey - 5, dz])] : []),
         ]);
       out.push(ear);
       if (sg < 0) {
@@ -1500,7 +1574,9 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   /** (the plate-style throw) the studs on the arm the bracket sits on: two rows of three round the lever, clear of its slot. */
   const bracketStuds = (v: SetV) => [-1, 0, 1].flatMap((i) => [-1, 1].map((j): [number, number] => [v.leverX + i * STUD, v.throwY + j * STUD]));
   const throwArm = (v: SetV) => {
-    if (v.nail) return s.union([]); // (a nail switch: no arm, no lever)
+    // (a nail switch: no arm, no lever. BrickTracks' stand's: the two studs either side of each eye the stand sits on)
+    if (v.bt) return s.union(btEyes(v, G).flatMap((e) => [-STUD, STUD].map((dy) => T(t.stud(), [e[0], e[1] + dy, bedTop - 0.01]))));
+    if (v.nail) return s.union([]);
     // (the arm's end out to the next stud line, so it sits square on the studs)
     const xIn = v.throwStockX, xEnd = v.leverX + v.throwDir * 10, parts: Man[] = [];
     const xOut = scadParity() ? xEnd : v.throwDir * Math.ceil((v.throwDir * xEnd) / STUD - 1e-6) * STUD;
@@ -1587,13 +1663,14 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
     cav = cav.subtract(W.CrossSection.union(allConnFrames().map((P) => strip(P, sq([2 * half + 2, 9 + BOTTOM_WALL], [-half - 1, -5])))));
     const keep = connectorKeep(s, t), off = allConnFrames().filter((P) => !cs.some((Q) => Q[0] === P[0] && Q[1] === P[1]));
     const chan = sq([2 * (half - BOTTOM_WALL), STUD - 2 * BOTTOM_WALL], [-(half - BOTTOM_WALL), -(STUD / 2 - BOTTOM_WALL)]);
-    if (off.length) cav = W.CrossSection.union([cav, ...off.map((P) => strip(P, keep.length ? chan.subtract(W.CrossSection.union(keep)) : chan))]);
+    const offCS = off.map((P) => strip(P, keep.length ? chan.subtract(W.CrossSection.union(keep)) : chan));
+    if (off.length) cav = W.CrossSection.union([cav, ...offCS]);
     if (cav.isEmpty()) return { cut: undefined, grips: [] as [number, number][] };
     // (no tube on a tie the base is cut through for the print bed: the cut and its pegs would leave half rings)
     const ok = (cs: CS) => { const b = cs.bounds(), cy = (b.min[1] + b.max[1]) / 2; return !plan.baseCuts.some((yc) => Math.abs(cy - yc) < 6); };
     const bb = cav.bounds(), box = [[bb.min[0], bb.min[1]], [bb.max[0], bb.min[1]], [bb.min[0], bb.max[1]], [bb.max[0], bb.max[1]]].map((q) => worldToPose(GR, q as Pt).map((v) => v / 8));
     const hg = hollowGrid(s, t, cav, (lx, ly) => poseToWorld(GR, [lx, ly]), Math.floor(Math.min(...box.map((q) => q[0]))) - 2, Math.ceil(Math.max(...box.map((q) => q[0]))) + 1,
-      Math.floor(Math.min(...box.map((q) => q[1]))) - 2, Math.ceil(Math.max(...box.map((q) => q[1]))) + 1, p.studGrip, { foot, skip: inConn, ok });
+      Math.floor(Math.min(...box.map((q) => q[1]))) - 2, Math.ceil(Math.max(...box.map((q) => q[1]))) + 1, p.studGrip, { foot, skip: inConn, ok, ...(p.studGrip === 'cells' && offCS.length && { open: W.CrossSection.union(offCS), ...(keep.length && { keep: W.CrossSection.union(off.flatMap((P) => keep.map((k) => strip(P, k)))) }) }) });
     return { cut: T(s.extrude(hg.tubes ? hg.cut.subtract(hg.tubes) : hg.cut, p.studH + 0.21), [0, 0, -0.01]), grips: hg.grips };
   };
 
@@ -1849,6 +1926,8 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
     // (a nail switch: under the points only, its posts' and the over-centre spring's post's travel)
     if (v.nail) {
       const xn = nailXs(v), lo = Math.min(...xn) - v.leverTravel - 4, hi = Math.max(...xn) + v.leverTravel + 4;
+      // (BrickTracks' stand's: out to each eye, its travel either way and its ring round it)
+      if (v.bt) return W.CrossSection.union([sq([hi - lo, rodW + 2 * (c + m)], [lo, v.throwY - rodW / 2 - c - m]), ...btEyes(v, G).map((e) => btEyeRoom(v, e, m))]);
       return sq([hi - lo, rodW + 2 * (c + m)], [lo, v.throwY - rodW / 2 - c - m]);
     }
     const xs = [...fdbPostAt(v).map((q) => q[0]), ...snapXs(v), ...(ocOn(v) ? [ocGeo(v).P[0]] : []), fx(v), ...fdbMouth(v), ...(split(v) ? [fdbSplit(v, p).a, fdbSplit(v, p).b] : [])];
@@ -1857,6 +1936,19 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
     const lo = v.throwDir > 0 ? x0 : a, hi = v.throwDir > 0 ? a : x1;
     return sq([hi - lo, rodW + 2 * (c + m)], [lo, v.throwY - rodW / 2 - c - m]);
   };
+  /** (throwBt) Room for an eye and the bar to it: from the slider's posts' side out past the eye's travel either way (a little off the far end's). */
+  // (the slider slides in along it from one end, its far eye first: as wide as an eye all along)
+  const btEyeRoom = (v: SetV, e: Pt, m: number) => {
+    // (a three-way's, one side only: from its own post's far side, not the middle, where the other blade's slider may be)
+    const d = Math.sign(e[0]), xn = nailXs(v), from = !v.three ? 0 : d > 0 ? Math.min(...xn) - v.leverTravel - 4 : Math.max(...xn) + v.leverTravel + 4;
+    const r = BT_TAB.eyeD / 2 + c + m, T2 = v.leverTravel + 1, x0 = Math.min(from, e[0] - BT_TAB.eyeX - c - m - T2), x1 = Math.max(from, e[0] + BT_TAB.eyeX + c + m + T2);
+    return sq([x1 - x0, 2 * r], [x0, v.throwY - r]);
+  };
+  /** (throwBt) The stand's way down to each eye: open from above over its travel, out through the bed's side. */
+  const btNotch = (v: SetV) => s.union(btEyes(v, G).map((e) => {
+    const r = BT_TAB.eyeD / 2 + c, T2 = v.leverTravel + 1, d = Math.sign(e[0]), x0 = e[0] - d * (r + T2), x1 = e[0] + d * 40;
+    return cube([Math.abs(x1 - x0), 2 * r, 30], [Math.min(x0, x1), v.throwY - r, g.layerTop - 0.01]);
+  }));
   /** The posts' groove up through the bed's top, from their travel out to the lever's opening. */
   const fdbGroove = (v: SetV) => {
     // (the slider in two parts: open only where the posts' piece goes in, at the points, as wide as the bar; up past the posts' tops)
@@ -1864,7 +1956,9 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
     // (and the snap clamp's post)
     const qs = [...fdbPostAt(v), ...snapXs(v).map((x): Pt => [x, v.throwY])], T2 = v.leverTravel + 1, [m0, m1] = v.nail ? [0, 0] : fdbMouth(v);
     // (a nail switch: from post to post, each's travel either way)
-    const mouth = v.nail ? qs.reduce((a, q) => (v.throwDir * q[0] > v.throwDir * a[0] ? q : a))[0] + v.throwDir * T2 : (m0 + m1) / 2;
+    // (BrickTracks' stand's: on out to an eye, whose notch is open on out: the slider goes in along it, posts and all)
+    const eye = v.bt ? btEyes(v, G).find((e) => e[0] * v.throwDir > 0) ?? btEyes(v, G)[0] : undefined;
+    const mouth = eye ? eye[0] : v.nail ? qs.reduce((a, q) => (v.throwDir * q[0] > v.throwDir * a[0] ? q : a))[0] + v.throwDir * T2 : (m0 + m1) / 2;
     // (wide enough for the posts wherever they are as the blades swing: their y moves a little)
     const dy = Math.max(0, ...fdbBlades(v).filter((_, b) => b !== v.fixed).flatMap((f) => [f.open, f.open === 0 ? f.ang : 0].map((a) => Math.abs(rotAbout(f.post, f.pivot, a)[1] - v.throwY)))) + 0.2;
     const far = qs.reduce((a, q) => (v.throwDir * q[0] < v.throwDir * a[0] ? q : a));
@@ -1877,7 +1971,7 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   /** Cut from the bed: the slider's tunnel (floored) and its posts' groove. */
   // (undercut false: without the prototype blades' undercut, for the lips over their fronts: in front of the plates, where no blade goes)
   const fdbPockets = (v: SetV, undercut = true) => s.union([T(s.extrude(fdbSlot2d(v, 0), g.layerTop + c - fdbFloor()), [0, 0, fdbFloor()]), fdbGroove(v),
-    ...(ocOn(v) ? [ocPocket(v)] : []), ...(snapOn(v) ? [snapPocket(v)] : []), ...(protoOn && undercut ? [protoUndercut(v)] : [])]);
+    ...(ocOn(v) ? [ocPocket(v)] : []), ...(snapOn(v) ? [snapPocket(v)] : []), ...(protoOn && undercut ? [protoUndercut(v)] : []), ...(v.bt ? [btNotch(v)] : [])]);
   /** The slider bar: posts up into the blades, the fork for the lever's tip at its end. */
   const fdbSlider = (v: SetV) => {
     const z0 = g.layerZ0, z1 = g.layerTop;
@@ -1885,6 +1979,17 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
       // (a nail switch: the bar under the points only, its posts and the over-centre spring's post on it; no fork)
       const xn = nailXs(v), band = sq([1000, rodW], [-500, v.throwY - rodW / 2]);
       const posts = fdbPostAt(v).map((q) => T(s.extrude(fdbPost2d(q, 0).intersect(band), postTop - z1 + 0.01), [0, 0, z1 - 0.01]));
+      // (BrickTracks' stand's: the bar on out to each eye, as wide as the eyes all along (it prints on its side: an eye
+      // wider than the bar left the bar hanging between them), each eye's hole upright for the stand's peg, a square
+      // on its corner round the peg (printed on its side, a round hole's top hangs; a diamond's faces are at 45))
+      if (v.bt) {
+        const eyes = btEyes(v, G), hole = (p.btEyeHole ?? BT_TAB.hole) / 2 * Math.SQRT2, hw = BT_TAB.eyeD / 2;
+        const wide = sq([1000, 2 * hw], [-500, v.throwY - hw]), postsW = fdbPostAt(v).map((q) => T(s.extrude(fdbPost2d(q, 0).intersect(wide), postTop - z1 + 0.01), [0, 0, z1 - 0.01]));
+        // (from eye to eye; a three-way's, from its eye to past its post)
+        const ends = [...eyes.flatMap((e) => [e[0] - BT_TAB.eyeX, e[0] + BT_TAB.eyeX]), ...xn.flatMap((x) => [x - 3, x + 3])], b0 = Math.min(...ends), b1 = Math.max(...ends);
+        const bar = s.union([cube([b1 - b0, 2 * hw, z1 - z0], [b0, v.throwY - hw, z0]), ...postsW]);
+        return s.difference(bar, eyes.map((e) => T(s.extrude(new W.CrossSection([[[e[0] - hole, e[1]], [e[0], e[1] - hole], [e[0] + hole, e[1]], [e[0], e[1] + hole]]]), z1 - z0 + 2), [0, 0, z0 - 1])));
+      }
       return s.union([cube([Math.max(...xn) - Math.min(...xn) + 6, rodW, z1 - z0], [Math.min(...xn) - 3, v.throwY - rodW / 2, z0]), ...posts, ...fdbSliderExtra(v)]);
     }
     // (the bar as far as the over-centre spring's post, or the snap clamp's: with one moving blade it's past that blade's)
@@ -2002,7 +2107,7 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   const rodPrint = (v: SetV) => { const m = rodPart(v), bb = m.boundingBox(); return T(m, [-(bb.min[0] + bb.max[0]) / 2, -(bb.min[1] + bb.max[1]) / 2, -bb.min[2]]); };
   /** The channel through the arm for the slider's fork and the lever. */
   const fdbChannel = (v: SetV) => {
-    if (v.nail) return s.union([T(s.extrude(fdbSlot2d(v, 0), g.layerTop + c - fdbFloor()), [0, 0, fdbFloor()]), fdbGroove(v)]);
+    if (v.nail) return s.union([T(s.extrude(fdbSlot2d(v, 0), g.layerTop + c - fdbFloor()), [0, 0, fdbFloor()]), fdbGroove(v), ...(v.bt ? [btNotch(v)] : [])]);
     // (wide enough for the slider to go down through, as well as the lever's tip)
     const wf = leverT() + 2 * c, [g0, g1] = fdbMouth(v);
     // (and the posts' groove: the arm's top is over it too)
@@ -2040,7 +2145,11 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
       for (let j = Math.floor(Math.min(...box.map((q) => q[1])) / 8) - 1; j <= Math.ceil(Math.max(...box.map((q) => q[1])) / 8); j++) studs.push(circle(studR, 24, poseToWorld(GR, [4 + 8 * i, 4 + 8 * j])));
     out.push(foot.offset(1, 'Round', 2, 24));
     // (all of it clear of the underside grid's studs: on a frame off that grid the rests too)
-    return s.difference(s.extrude(W.CrossSection.union(out).subtract(W.CrossSection.union(studs)), bedTop), [pointsPockets(v), ch]);
+    // (BrickTracks' stand's: the groove runs on out of the sleepers' ends, open; its rests stop there, not out past them)
+    const xe = v.bt ? Math.max(sleeperLen / 2, ...btEyes(v, G).map((e) => Math.abs(e[0]) + STUD / 2)) : 0;
+    let rests = W.CrossSection.union(out).subtract(W.CrossSection.union(studs));
+    if (v.bt) rests = rests.intersect(sq([2 * xe, 80], [-xe, v.throwY - 40]));
+    return s.difference(s.extrude(rests, bedTop), [pointsPockets(v), ch]);
   };
   /** (blades with a lip over the front) A blade's plate front, closed: where it is (y) and its two ends (x), from the plate's outline. */
   const lipFront = (v: SetV, b: number, plate2d = fdbPlate2d(v, b)) => {
@@ -2124,7 +2233,7 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   // their pins than it's squeezed, and squeezed harder its own bending and the rings' friction would outdo its push
   // (switch/snap.ts). Left as it is, loose and harmless, for the designs that chose it and for nail switches; the
   // settings say so.)
-  const ocOn = (v: SetV) => fdb && (p.throwAction === 'overcentre' || (v.nail && !p.nailNoSpring)) && !v.three && !v.stand && !v.snap;
+  const ocOn = (v: SetV) => fdb && (p.throwAction === 'overcentre' || (v.nail && !p.nailNoSpring && !v.bt)) && !v.three && !v.stand && !v.snap;
   /** (a nail switch) where along the throw its slider has things on it: its posts, and the over-centre spring's. */
   const nailXs = (v: SetV) => [...fdbPostAt(v).map((q) => q[0]), ...(ocOn(v) ? [ocGeo(v).P[0]] : []), ...snapXs(v)];
   /** The post's hole in the middle ring: round its teardrop, which turns a little in it. */
@@ -2446,14 +2555,18 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
     });
     return out;
   };
+  /** (throwBt) In the way of the stand's slider: it goes in from beside the ballast, over its step (r: the stud's reach). */
+  const inBtWay = (q: Pt, r: number) => sets.some((v) => v.bt && Math.abs(q[1] - v.throwY) < BT_TAB.eyeD / 2 + c + r
+    && btEyes(v, G).some((e) => Math.sign(e[0]) * (q[0] - e[0]) > -r && Math.abs(q[0] - e[0]) < 40));
   const stepStuds = (o: number, z: number, hwUp: number) => {
     const last = nRoutes - 1;
     const pts = dedupe([...routeRowPts(0, +o, hwUp), ...routeRowPts(last, -o, hwUp),
       ...routes.flatMap((_, i) => (i === 0 ? [-1] : i === last ? [+1] : [-1, +1]).flatMap((sd) => routeRowPts(i, sd * o, hwUp)))], [], gap);
-    return s.union(pts.map((q) => T(t.stud(), [q[0], q[1], z - 0.01])));
+    return s.union(pts.filter((q) => !inBtWay(q, studD / 2)).map((q) => T(t.stud(), [q[0], q[1], z - 0.01])));
   };
   const nearLever = (q: Pt, r: number) => {
     const earHw = leverT() / 2 + c + g.leverEarT, wf = leverT() / 2 + c;
+    if (inBtWay(q, r)) return true;
     return plan.setData.some((d) => (p.throwModule && Math.abs(q[0] - d.leverX) < 1.5 * STUD + r && Math.abs(q[1] - d.leverY) < 1.5 * STUD + r) // (under the bracket)
       || (Math.abs(q[0] - d.leverX) < 4 + r && Math.abs(q[1] - d.leverY) < earHw + r)
       || (Math.abs(q[0] - d.leverX) < d.leverTravel / 2 + forkHw + 1.5 + r && Math.abs(q[1] - d.leverY) < wf + r));
@@ -2664,9 +2777,12 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   };
   const cz0 = pieceBottomZ, ch = PLATE_H - cz0;
   const atCut = (m: Man, x: number, yc: number, side: number, heading = 0) => T(R(m, [0, 0, heading + (side < 0 ? 180 : 0)]), [x, yc, 0]);
-  const couplerSocket = () => T(s.cylinder(ch + 1, 2.1, 1.9, 32), [0, 0, cz0 - 0.5]);
+  // (the peg grips its clip over the top plate only, as cutter.ts's: on a ballast buddy it was tight over 4.8 mm of its
+  // height, not 1.6, three times as stiff to push in; under the plate the peg's its narrow end's size, the clip its wide)
+  const deep = cz0 < 0 && !scadParity(), gz0 = deep ? 0 : cz0, gh = PLATE_H - gz0;
+  const couplerSocket = () => { const top = T(s.cylinder(gh + 1, 2.1, 1.9, 32), [0, 0, gz0 - 0.5]); return deep ? s.union([top, T(s.cylinder(ch - gh + 0.5, 2.1, 2.1, 32), [0, 0, cz0 - 0.5])]) : top; };
   const couplerNotch = () => T(t.attachPoly(ch + 1), [-4, -0.11, cz0 - 0.5]);
-  const couplerPeg = () => s.difference(s.union([T(s.cylinder(ch, 1, 1, 32), [0, 1.8, cz0]), T(s.cylinder(ch, 1.9, 2.1, 32), [0, 0, cz0])]), [T(s.cylinder(ch + 1, 0.8, 0.8, 32), [0, 0, cz0 - 0.5])]);
+  const couplerPeg = () => s.difference(s.union([T(s.cylinder(ch, 1, 1, 32), [0, 1.8, cz0]), T(s.cylinder(gh, 1.9, 2.1, 32), [0, 0, gz0]), deep && T(s.cylinder(ch - gh + 0.01, 1.9, 1.9, 32), [0, 0, cz0])]), [T(s.cylinder(ch + 1, 0.8, 0.8, 32), [0, 0, cz0 - 0.5])]);
   const couplerTab = () => s.difference(T(M(s.extrude(s.polygon([[-0.3, 0], [1.7, 1.9], [6.3, 1.9], [8.3, 0]]), ch), [0, 1, 0]), [-4, 0.3, cz0]), [couplerSocket()]);
   /** lean: the other way round, for a rail at a slant the way that binds (track.ts tongueLeans) */
   const cutTongue = (type: number, z0: number, lean = false) => { const m = s.union([

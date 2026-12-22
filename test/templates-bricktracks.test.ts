@@ -38,6 +38,15 @@ describe('BrickTracks parts come out as bought', { timeout: 600000 }, () => {
     expect(b.pieces.filter((p) => !p.lego).map((p) => p.name), 'printed').toEqual([]);
     expect(legoParts(b.pieces).map((l) => `${l.part} x${l.qty}`).sort()).toEqual([...want].sort());
   });
+  it('the double crossover, as MackBricks\' segments: four bought bases "A", the middle printed in two, long ties through the diamond', async () => {
+    const b = await built('Double crossover R104 (BrickTracks)');
+    expect(legoParts(b.pieces).map((l) => `${l.part} x${l.qty}`).sort()).toEqual(['BrickTracks R104 switch base A left x2', 'BrickTracks R104 switch base A right x2']);
+    const printed = b.pieces.filter((p) => !p.lego);
+    expect(printed).toHaveLength(2);
+    // (each printed segment from a base "A"'s end, 24 studs on, to the middle: none of the points, nor any of the bases)
+    for (const p of printed) for (let k = 1; k < p.positions.length; k += 3) expect(p.positions[k] / 8).toBeGreaterThan(22.5);
+    expect(b.info.warnings.filter((w) => !/experimental/.test(w))).toEqual([]);
+  });
   it('the R104A turnout curve prints: not a piece the app knows as bought', async () => {
     expect((await built('Curve R104A, turnout (BrickTracks)')).pieces.map((p) => !!p.lego)).toEqual([false]);
   });
