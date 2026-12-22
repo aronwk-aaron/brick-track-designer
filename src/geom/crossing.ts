@@ -208,6 +208,12 @@ export interface CrossingExtras {
    * own start), and the part had a wall of no thickness across the track there: edges shared by four triangles
    */
   fuse?: Map<number, number>;
+  /**
+   * (track only, on the baseplate's grid) asked with the piece all joined, what its underside's hollows and its own cuts
+   * will take out known but not yet taken: is that all that's wanted of it? Then it's handed back as it is. kept: whether
+   * a corner of it is surely in the finished piece too (clear of the hollows and of the piece's cuts)
+   */
+  enough?: (body: Man, kept: (x: number, y: number, z: number) => boolean) => boolean;
 }
 
 /** (mm) How far a piece's rails, bed and ballast run on into the next piece of its track (CrossingExtras.fuse), as sweepRoute runs each segment into the next. */
@@ -1243,6 +1249,7 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     if (o.grip === 'cells') { offConn.push(beds[beds.length - 1]); offKeep.push(...keep.map((cs) => cs.rotate(P[2]).translate([P[0], P[1]]))); }
   }
   const cuts: Man[] = [];
+  let hollowCS: CS | undefined;
   if ((beds.length || oneRows.size) && spots.length) {
     const is = spots.map((q) => q.i), js = spots.map((q) => q.j);
     // (whole tubes only: a sleeper has no floor under the rails' feet, and a tube half under one is a broken ring; a thin
@@ -1262,9 +1269,16 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     const hg = hollowGrid(s, t, beds.length ? s.w.CrossSection.union(beds) : foot.subtract(foot), world, Math.min(...is), Math.max(...is), Math.min(...js), Math.max(...js), o.grip, { ok: okAll, skip: inConn, foot, stubs: anyBank, bare: !beds.length, ...(offConn.length && { open: s.w.CrossSection.union(offConn), ...(offKeep.length && { keep: s.w.CrossSection.union(offKeep) }) }) });
     grips?.push(...hg.grips);
     // (nothing to cut: a piece that's all channel, no stud of the plate's standing in its walls)
+    hollowCS = hg.cut;
     if (!hg.cut.isEmpty()) cuts.push(T(s.extrude(tidy(hg.tubes ? hg.cut.subtract(hg.tubes) : hg.cut), cavH), [0, 0, -0.01]));
   }
   if (connCut) cuts.push(connCut);
+  if (x.enough) {
+    const off = 0.02, boxes2 = (x.cuts ?? []).map((m) => m.boundingBox());
+    const hollows = connCSAll.length || hollowCS ? s.w.CrossSection.union([...connCSAll, ...(hollowCS ? [hollowCS] : [])]).offset(off, 'Miter', 2).toPolygons() as Vec2[][] : [];
+    const inHollow = (px: number, py: number) => { let inside = false; for (const pg of hollows) for (let a = 0, b = pg.length - 1; a < pg.length; b = a++) { const [xa, ya] = pg[a], [xb, yb] = pg[b]; if ((ya > py) !== (yb > py) && px < xa + ((py - ya) * (xb - xa)) / (yb - ya)) inside = !inside; } return inside; };
+    if (x.enough(body, (px, py, pz) => !boxes2.some((b) => px > b.min[0] - off && px < b.max[0] + off && py > b.min[1] - off && py < b.max[1] + off && pz > b.min[2] - off && pz < b.max[2] + off) && !(pz < cavH + off && inHollow(px, py)))) return body;
+  }
   return s.difference(body, [...roofed(cuts), ...(x.cuts ?? [])]);
 
   /**
