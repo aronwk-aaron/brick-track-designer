@@ -15,20 +15,6 @@ const LAYER = 0.1;
 /** (mm) and the part looked at this often up it. */
 const STEP = 0.05;
 /**
- * An outline's corners as a string, the same for the same outline whichever corner each loop starts at: to a hundred
- * thousandth of a mm, and without the corners part way along a straight side (where a slice crosses the edge between
- * two triangles of a wall, at another place at each height).
- */
-function shapeOf(polys: [number, number][][]): string {
-  return polys.map((p) => {
-    const c = p.filter((b, i) => { const a = p[(i + p.length - 1) % p.length], d = p[(i + 1) % p.length]; return Math.abs((b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0])) > 1e-5 * Math.hypot(d[0] - a[0], d[1] - a[1]); })
-      .map((q) => `${Math.round(q[0] * 1e5)},${Math.round(q[1] * 1e5)}`);
-    let i0 = 0;
-    for (let i = 1; i < c.length; i++) if (c[i] < c[i0]) i0 = i;
-    return [...c.slice(i0), ...c.slice(0, i0)].join(' ');
-  }).sort().join('|');
-}
-/**
  * A support cut back from the part near it (near): layer by layer, each layer of it less the part's own outline
  * within the gap above and below, grown by the gap all round. So it's the gap clear every way (up to a layer more, up
  * and down), stepped as the layers are. (The part grown as a solid, by a ball or a cube, took three seconds a support;
@@ -37,20 +23,7 @@ function shapeOf(polys: [number, number][][]): string {
 function cutBack(w: Wasm, one: Man, near: Man): Man {
   const bb = one.boundingBox(), z0 = bb.min[2], n = Math.max(1, Math.round((bb.max[2] - z0) / LAYER)), h = (bb.max[2] - z0) / n, G = SUPPORT_GAP + 0.01, up = SUPPORT_GAP + STEP;
   // (the part's outline every STEP up it, between the faces: a cut through a face's own height is neither side of it)
-  // (mostly the same outline from one height to the next, its walls upright: told by its corners, and each kept once, so
-  // a layer's room is worked out from the few that differ, and once for all the layers with the same ones about them.
-  // The dozen about each layer joined and grown for every layer was a tenth of a big build)
-  const got = new Map<number, number>(), outlines: ReturnType<Man['slice']>[] = [], byShape = new Map<string, number>(), rooms = new Map<string, ReturnType<Man['slice']>>();
-  const at = (k: number) => {
-    let i = got.get(k);
-    if (i === undefined) {
-      const c = near.slice(z0 + (k + 0.5) * STEP), shape = shapeOf(c.toPolygons() as [number, number][][]);
-      i = byShape.get(shape);
-      if (i === undefined) { i = outlines.push(c) - 1; byShape.set(shape, i); }
-      got.set(k, i);
-    }
-    return i;
-  };
+  const got = new Map<number, ReturnType<Man['slice']>>(), at = (k: number) => { let c = got.get(k); if (!c) { c = near.slice(z0 + (k + 0.5) * STEP); got.set(k, c); } return c; };
   // (layers of one outline are one slab; and each slab stands on the one under it exactly, its bottom the very number the
   // other's top is. Each layer a slab of its own, a hair into the next (two that only met, their heights a rounding
   // apart, came out two bodies), left a ledge a thousandth high round every layer, and in the file triangles of no
@@ -66,12 +39,9 @@ function cutBack(w: Wasm, one: Man, near: Man): Man {
     run = undefined;
   };
   for (let i = 0; i < n; i++) {
-    const za = i * h, k0 = Math.ceil((za - up) / STEP - 0.5), k1 = Math.floor((za + h + up) / STEP - 0.5), about = new Set<number>();
-    for (let k = k0; k <= k1; k++) about.add(at(k));
-    const ids = [...about].sort((a, b) => a - b), key = ids.join();
-    let room = rooms.get(key);
-    if (!room) rooms.set(key, room = w.CrossSection.union(ids.map((k) => outlines[k])).offset(G, 'Round', 2, 12));
-    const keep = one.slice(z0 + za + h / 2).subtract(room);
+    const za = i * h, k0 = Math.ceil((za - up) / STEP - 0.5), k1 = Math.floor((za + h + up) / STEP - 0.5), levels: ReturnType<Man['slice']>[] = [];
+    for (let k = k0; k <= k1; k++) levels.push(at(k));
+    const keep = one.slice(z0 + za + h / 2).subtract(w.CrossSection.union(levels).offset(G, 'Round', 2, 12));
     if (keep.area() <= 0.01) { close(); continue; }
     if (run && run.layersTo === i && Math.abs(run.keep.area() - keep.area()) < 1e-9 && run.keep.subtract(keep).area() < 1e-9 && keep.subtract(run.keep).area() < 1e-9) { run.layersTo = i + 1; continue; }
     close();
