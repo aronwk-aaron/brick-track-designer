@@ -79,6 +79,14 @@ describe('hand cuts: the parts', { timeout: 300000 }, () => {
     // (and the same cuts twice: the same parts)
     expect(bytes(buildDesign(w, straight(48, { cuts: [10, 30] })))).toEqual(cut);
   });
+  it('a cut at a guard rail\'s tapered end, or by a check rail added by hand, isn\'t made, and that\'s what\'s said (it said points or a crossing, with none about)', async () => {
+    const w = await kernel(), why = (d: Design) => buildDesign(w, d).info.warnings.filter((x) => /hand cut/.test(x));
+    const said = (at: number) => [`the hand cut at 0, ${at} (studs) isn't made: a guard rail's tapered end or a check rail added by hand is there (move the cut, or the rail)`];
+    expect(why(straight(64, { cuts: [20], railEdits: { guards: [{ from: 18, to: 46 }] } }))).toEqual(said(20));
+    expect(why(straight(64, { cuts: [32], railEdits: { checks: [{ from: 30, to: 36, side: 'left' }] } }))).toEqual(said(32));
+    // (between the guard rail's two points it's made)
+    expect(why(straight(64, { cuts: [32], railEdits: { guards: [{ from: 10, to: 54 }] } }))).toEqual([]);
+  });
   it('one cut moved: the parts it isn\'t an end of are the very same', async () => {
     const w = await kernel();
     const a = bytes(buildDesign(w, straight(64, { cuts: [10, 40], cutsLocked: true })));

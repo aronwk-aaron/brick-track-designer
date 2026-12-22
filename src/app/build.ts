@@ -2125,7 +2125,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
   if (hc) {
     const at = (q: number[]) => `${+(q[0] / 8).toFixed(1)}, ${+(q[1] / 8).toFixed(1)}`;
     for (const c of hc.lost) b.bedWarnings.add(`the hand cut at ${at(c.at)} (studs) on ${c.name} isn't made: it is in points (cut before or after them)`);
-    for (const bl of plan.blocked) b.bedWarnings.add(`the hand cut at ${at(routePose(all[bl.route], bl.s))} (studs) isn't made: ${bl.why === 'laid' ? 'a rail or sleeper laid by hand lies across it there (move the cut, or what\'s laid, 2 studs clear)' : bl.why === 'points' ? 'it is in points or a crossing (cut before or after them)' : 'the track is one part with the track beside it there'}`);
+    for (const bl of plan.blocked) b.bedWarnings.add(`the hand cut at ${at(routePose(all[bl.route], bl.s))} (studs) isn't made: ${bl.why === 'laid' ? 'a rail or sleeper laid by hand lies across it there (move the cut, or what\'s laid, 2 studs clear)' : bl.why === 'rails' ? 'a guard rail\'s tapered end or a check rail added by hand is there (move the cut, or the rail)' : bl.why === 'points' ? 'it is in points or a crossing (cut before or after them)' : 'the track is one part with the track beside it there'}`);
   }
   // (where the track's cut across into pieces: for the plan)
   (b.overlay.joints ??= []).push(...plan.pieces.flatMap(([i, a]) => (a > 0 ? [[routePose(all[i], a)[0], routePose(all[i], a)[1]] as [number, number]] : [])));
