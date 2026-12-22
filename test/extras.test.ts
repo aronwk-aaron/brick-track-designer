@@ -9,6 +9,7 @@ import { BUFFER_DEFAULTS, bufferStop, LEGO_BUFFER } from '../src/geom/extras';
 import { Scad } from '../src/geom/scad';
 import { DEFAULTS, Track } from '../src/geom/track';
 import { type Design, type DRoute, type PieceOptions, TEMPLATES, toRoutes } from '../src/app/design';
+import { solid } from './assembled.shared';
 
 const BED = { printBedX: 600, printBedY: 600 };
 const straight = (studs: number, more: Partial<DRoute> = {}, options: Partial<PieceOptions> = {}): Design =>
@@ -99,6 +100,18 @@ describe('the OpenSCAD extras', { timeout: 120000 }, () => {
     const slept = buildDesign(w, straight(16, {}, { ballast: 'ballast', trackBallast: 'apart', sleepers: 'sleepers' }));
     const sleptTrack = buildDesign(w, straight(16, {}, { sleepers: 'sleepers' }));
     expect(slept.info.volume - sleptTrack.info.volume).toBeGreaterThan(ballast + 1000);
+  });
+  it('the track and ballast printed apart, on sleepers: the track drops into its seat (a curve\'s sleepers, a bend cut in pieces): nothing of the one in the other', async () => {
+    const w = await kernel(), route = (segs: DRoute['segs']): Design => ({ version: 1, gaugeStuds: 4, options: { sleepers: 'sleepers', legoTrack: 'print', splitTrack: 'lengths', ballast: 'ballast', trackBallast: 'apart' }, routes: [{ name: 'A', x: 0, y: 0, heading: 0, segs }] });
+    // (a curve's seat had three pockets for sleepers where its track has two: 1421 mm3 of track in the ballast)
+    for (const segs of [[{ kind: 'curve', radius: 40, angle: 22.5 }], [{ kind: 'straight', studs: 11 }, { kind: 'curve', radius: 56, angle: 30 }, { kind: 'straight', studs: 7 }]] as DRoute['segs'][]) {
+      const b = buildDesign(w, route(segs)), of = (re: RegExp) => b.pieces.filter((p) => re.test(p.name)).map((p) => ({ name: p.name, m: solid(w, p.positions)! }));
+      const track = of(/-track$/), ballast = of(/-ballast$/);
+      expect(track.length).toBeGreaterThan(0);
+      expect(ballast.length).toBeGreaterThan(0);
+      // (as it sits, and lifted out)
+      for (const t of track) for (const q of ballast) for (const dz of [0, 1, 3]) expect(t.m.translate([0, 0, dz]).intersect(q.m).volume(), `${t.name} in ${q.name}, ${dz} mm up`).toBeLessThan(0.5);
+    }
   });
   it('labels under a flat underside: none by default, engraved with text', async () => {
     const w = await kernel();
