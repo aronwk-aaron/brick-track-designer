@@ -1420,6 +1420,21 @@ function tracksOverEachOther(routes: Route[], sol: { splits: Split[]; dropped?: 
   return spots;
 }
 
+/**
+ * Do the beds of two stretches of track (route A from a0 to a1, B from b0 to b1, mm) lie over each other? half: how far a
+ * bed reaches each side. Not where one only runs on from the other's end, nor passing over it on a grade.
+ */
+export function bedsMeet(A: Route, a0: number, a1: number, B: Route, b0: number, b1: number, half: number): boolean {
+  const over = (P: Route, p0: number, p1: number, Q: Route, q0: number, q1: number) => {
+    for (let s = p0; s <= p1 + 1e-6; s += 4) for (let o = -half; o <= half + 1e-6; o += 8) {
+      const q = railPoint(P, Math.min(s, p1), o), t = routeSOf(Q, q);
+      if (t > q0 + 1 && t < q1 - 1 && Math.abs(routeLat(Q, q)) < half - 1 && Math.abs(heightAt(P, s) - heightAt(Q, t)) < GRADE_APART) return true;
+    }
+    return false;
+  };
+  return over(A, a0, a1, B, b0, b1) || over(B, b0, b1, A, a0, a1);
+}
+
 /** A solid's size as a cache key's part: its volume, and its supports' (carried with it, not in its own). */
 const sizeKey = (m: Man) => `${m.volume().toFixed(3)}+${(supportsOf(m)?.volume() ?? 0).toFixed(3)}`;
 /** A part's corners with its supports' (x, y, z each): what lies on the print bed. */
@@ -3022,6 +3037,11 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
   })));
   // (guard rails or a third rail on a switch's routes: built as a network piece too, so their ends meet the switch's in
   // one piece; a switch built on its own has none, and the track's connector there had extra rail ends that met nothing)
+  // (a switch whose bed runs into another switch's, or into other track's: a network piece. Each built on its own, with
+  // rigid blades say (sprung ones at an angle to the grid are a network anyway), two bases stood 375 mm3 in each other)
+  const bedHalf = ((design.gaugeStuds + 1) * 8 + 24 + (o.ballast === 'buddy' ? 32 : o.ballast === 'ballast' ? 16 : 0)) / 2;
+  const switchesMeet = pc.switches.some((sw, k) => sw.covers.some(([ri, a, b2]) => pc.rest.some((rt) => bedsMeet(routes[ri], a, b2, rt, 0, routeLength(rt), bedHalf))
+    || pc.switches.some((sw2, k2) => k2 > k && sw2.covers.some(([rj, a2, b3]) => bedsMeet(routes[ri], a, b2, routes[rj], a2, b3, bedHalf)))));
   const extraOnSwitch = pc.switches.some((sw) => sw.covers.some(([ri]) => !!routes[ri].extra));
   // (points on routes with a gauge of their own, mixed gauges: a network piece, each points set built at its routes' gauge)
   // (expert: sleepers edited by hand or a ballast width of its own on a switch's routes: a network piece, which lays them (a switch built on its own has its own bed);
@@ -3031,7 +3051,7 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
   const offOnSwitch = studsOff.length > 0 && pc.switches.some((sw) => sw.covers.some(([ri, a, b2]) => Array.from({ length: Math.max(2, Math.ceil((b2 - a) / 8)) + 1 }, (_, k) => routePose(routes[ri], a + ((b2 - a) * k) / Math.max(2, Math.ceil((b2 - a) / 8)))).some((q) => studsOff.some((r) => q[0] > r[0] - 64 && q[0] < r[2] + 64 && q[1] > r[1] - 64 && q[1] < r[3] + 64))));
   const ownGaugeSwitch = sol.splits.some((sp) => sp.routes.some((ri) => routes[ri].gauge !== undefined));
   const network = sol.splits.length > 0 && (sol.splits.some((sp) => sp.merge) || pc.warnings.some((w2) => !/print bed/.test(w2))
-    || sol.crossings.some((c) => groupOf(c.a.route) !== groupOf(c.b.route)) || bufOnSwitch || extraOnSwitch || ownGaugeSwitch || handOnSwitch || offOnSwitch || grooveKeeps.length > 0
+    || sol.crossings.some((c) => groupOf(c.a.route) !== groupOf(c.b.route)) || bufOnSwitch || switchesMeet || extraOnSwitch || ownGaugeSwitch || handOnSwitch || offOnSwitch || grooveKeeps.length > 0
     // (expert, stage 5c: a points set with its own blade shape or moving blades: a network piece, which plans each set with its own)
     || Object.values(tw.points ?? {}).some((e) => !!(e.bladeStyle || e.blades || (e.mech && e.mech !== (params.mechStyle ?? 'plates')))));
   const bedWarnings = new Set<string>();
