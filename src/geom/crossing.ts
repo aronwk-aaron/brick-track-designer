@@ -916,7 +916,10 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
   const studPts: [number, number][] = [];
   {
     const gp = x.gridPose ?? routePose(routes[0], 0), clearR = c.postD / 2 + HEAD_HW + 0.6;
-    const partsNow = parts.length ? s.union(parts) : undefined, bb0 = partsNow ? partsNow.boundingBox() : { min: [0, 0, 0], max: [0, 0, 0] };
+    // (the piece so far, by its parts: their boxes together, and below their slices joined in plan. Joined as solids just to
+    // be measured, every part was joined twice, here and again with the studs: the most a big piece's build spent on one thing)
+    const boxes0 = parts.map((m) => m.boundingBox()).filter((b) => b.min[0] <= b.max[0]);
+    const bb0 = boxes0.length ? { min: [0, 1, 2].map((k) => Math.min(...boxes0.map((b) => b.min[k]))), max: [0, 1, 2].map((k) => Math.max(...boxes0.map((b) => b.max[k]))) } : { min: [0, 0, 0], max: [0, 0, 0] };
     const reachS = Math.ceil((Math.hypot(bb0.max[0] - bb0.min[0], bb0.max[1] - bb0.min[1]) + Math.hypot(bb0.min[0] - gp[0], bb0.min[1] - gp[1])) / STUD) + 2;
     const ends = routes.flatMap((rt, i) => [!x.innerEnds?.has(`${i}:start`) && { e: routePose(rt, 0), len: lenOf[i] }, !x.innerEnds?.has(`${i}:end`) && { e: routePose(rt, routeLength(rt)), len: lenOf[i] }]).filter((e): e is { e: Pose; len: number } => !!e);
     // (the spots to try: the stud grid's, or along each track at the straight track's places across it, a stud apart along it)
@@ -953,7 +956,7 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     const free = (q: [number, number], by: number) => {
       let rings = standing.get(by);
       if (!rings) {
-        const secs = [...(partsNow ? [partsNow] : []), ...(x.adds ?? [])].flatMap((m) => [0.05, 0.3, 0.7, 1.2, c.postH - 0.25].map((dz) => m.slice(PLATE_H + dz))), u = s.w.CrossSection.union(secs), g = u.offset(c.postD / 2 + by, 'Round', 2, 24);
+        const secs = [...parts, ...(x.adds ?? [])].flatMap((m) => [0.05, 0.3, 0.7, 1.2, c.postH - 0.25].map((dz) => m.slice(PLATE_H + dz))), u = s.w.CrossSection.union(secs), g = u.offset(c.postD / 2 + by, 'Round', 2, 24);
         rings = g.toPolygons() as [number, number][][];
         standing.set(by, rings);
         for (const k of [...secs, u, g]) k.delete();
