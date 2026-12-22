@@ -816,7 +816,9 @@ export function switchPlan(routes: Route[], specs: SetSpec[], p: BaseParams = BA
     // (turned on the bed any way, as every part's fit is judged: geom/bedfit.ts)
     return rectFits(w, h, p.printBedX, p.printBedY);
   };
-  const cutTies = () => tieYs().filter((t) => Math.min(...frogs.map((f) => Math.abs(t - f.pt[1]))) > p.checkRailLen / 2 + 12 && t < baseY1 - 48);
+  // (and not through a shorter route's end: its end connector, and its rails' tongues on past it)
+  const throughEnd = (t: number) => routes.some((rt) => { const L = routeLength(rt), at = (s0: number) => [-sleeperLen / 2, sleeperLen / 2].map((o) => railPoint(rt, Math.max(0, s0), o)[1]); return t > Math.min(...at(L - 8)) - 8 && t < Math.max(...at(L)) + 8; });
+  const cutTies = () => tieYs().filter((t) => Math.min(...frogs.map((f) => Math.abs(t - f.pt[1]))) > p.checkRailLen / 2 + 12 && t < baseY1 - 48 && (scadParity() || !throughEnd(t)));
   const cutsFor = (n: number) => {
     const ts = cutTies();
     if (n <= 1 || ts.length === 0) return [];
@@ -2761,12 +2763,16 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   // crossing a cut gets interlocking rail-end tongues (the track
   // connectors'), turned to the rail's heading, and the tie halves snap pegs
   // and C-clips, as LEGO track pieces join.
-  const cutRails = (yc: number) => routes.flatMap((rt) => [-G, G].map((o) => { const cr = plan.railCross(rt, o, yc); return [cr[0], cr[1], Math.sign(o)] as const; }));
+  // (the routes that reach the cut: past a branch's end there's only the straight. Cut there too, the branch's rails' line
+  // on past its end had tongues, a peg and a clip of its own, loose in the air)
+  const reach = (yc: number) => (scadParity() ? routes : routes.filter((rt) => railPoint(rt, routeLength(rt), 0)[1] > yc));
+  const cutRails = (yc: number) => reach(yc).flatMap((rt) => [-G, G].map((o) => { const cr = plan.railCross(rt, o, yc); return [cr[0], cr[1], Math.sign(o)] as const; }));
   // (the rails that get tongues: every one, or (tongueRails 'square', as plate-style large switches are split) only those
   // crossing the cut within 12° of square; the others cut flat)
   const tongueRails = (yc: number) => cutRails(yc).filter((r) => (p as { tongueRails?: string }).tongueRails !== 'square' || Math.abs(r[1]) <= 12);
   const couplerXs = (yc: number) => {
-    const rs = cutRails(yc), rL = routes[nRoutes - 1], rR = routes[0];
+    const rs = cutRails(yc), live = reach(yc), rL = live[live.length - 1], rR = live[0];
+    if (!live.length) return [];
     const xl = railPoint(rL, routeSOf(rL, [0, yc], 0, -1, 26), -G)[0] - 12 + 5, xr = railPoint(rR, routeSOf(rR, [0, yc], 0, -1, 26), +G)[0] + 12 - 5;
     const ok: number[] = [];
     for (let x = xl; x <= xr + 1e-9; x += 0.5) if (Math.min(...rs.map((r) => Math.abs(x - r[0]))) >= 9) ok.push(x);
