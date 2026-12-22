@@ -51,6 +51,7 @@ export const DESIGNS: Record<string, Design> = {
   'monorail points, left': TEMPLATES['Monorail points left (as LEGO\'s)'],
   'test-print coupon: fits': TEMPLATES['Test print 1: stud and anti-stud fits'],
   'test-print coupon: fit coupons': TEMPLATES['Test print 11: fit coupons'],
+  'test-print coupon: axle fit': TEMPLATES['Test print 12: axle fit'],
 };
 
 /** What isn't put right yet, by design and part (its file's name part): where it is (x, y over the bed, z up from its bottom, mm) and how much. */

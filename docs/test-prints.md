@@ -1,7 +1,7 @@
 # Test prints: what to print, and what to report
 
 Nothing in the switch has been printed since it was last changed, and the fit numbers come from one straight printed
-in October. This kit is eleven templates (Templates › Test prints): five that check the whole, five fit ladders, and the fit coupons (11), the quick test of the two LEGO fits: print those first. Print them, try them with real track and wheels,
+in October. This kit is twelve templates (Templates › Test prints): five that check the whole, five fit ladders, and the two quick fit tests, the fit coupons (11: studs and anti-studs) and the axle-fit bar (12: LEGO axles): print those two first. Print them, try them with real track and wheels,
 fill in the form at the bottom and send it back: each answer changes one setting's default.
 
 ## What to print
@@ -16,9 +16,10 @@ fill in the form at the bottom and send it back: each answer changes one setting
 | **6: seat fits** (ladder) | 3 ballast pieces for a bought R40 curve, Track fit in the seat 0.1, 0.2, 0.3 mm | 76 cm³, 94 g | 5 h | Which seat fit is right: the setting Track fit in the seat |
 | **7: clearance round the points** (ladder) | 3 points coupons as in 4, Clearance 0.2, 0.3, 0.4 mm | 73 cm³, 90 g | 5 h | Which clearance lets the moving parts move without slop: Clearance |
 | **8: flangeway width** (ladder) | 3 small 90° crossings, Flangeway width 2.5, 3, 3.5 mm | 39 cm³, 48 g | 2½ h | Which width lets your wheels through a crossing: Flangeway width |
-| **9: monorail hole fit** (ladder) | 5 four-stud monorail straights, Hole fit 0, 0.05, 0.1, 0.15, 0.2 mm | 40 cm³, 49 g | 2½ h | Which hole fit takes a LEGO axle and anti-studs right: Hole fit |
+| **9: monorail hole fit** (ladder) | 5 four-stud monorail straights, Axle hole fit and the monorail's Anti-stud fit both 0, 0.05, 0.1, 0.15, 0.2 mm | 40 cm³, 49 g | 2½ h | Which fit takes a LEGO axle and studs right: Axle hole fit, Anti-stud fit (Monorail) |
 | **10: LEGO tolerance** (two ladders) | 14 narrow-gauge four-stud straights (6 × 4 studs): 7 with Stud fit 0.03 to 0.33 mm, 7 with Anti-stud fit 0.06 to -0.24 mm, the other fit as today | 63 cm³, 78 g (5.6 g each) | 4¼ h | Which stud fit and which anti-stud fit are right with real LEGO, each on its own: Stud fit, Anti-stud fit |
 | **11: fit coupons** (ladder; the quick fit test) | 7 small plates, 3 × 5 studs each (3 × 3 of studs and a 2-stud tab with its two values on it, big enough to print cleanly): Stud fit 0.03 to 0.33 mm on top, Anti-stud fit 0.06 to -0.24 mm underneath; no rails, no sleepers | 16 cm³, 20 g (2.8 g each) | 1 h | Which stud fit and which anti-stud fit are right with real LEGO: Stud fit, Anti-stud fit |
+| **12: axle fit** (ladder) | 1 bar, 84 × 8 × 9 mm, seven LEGO cross-axle holes through it, Axle hole fit 0.3 to 0 mm, each one's number over it | 5 cm³, 6 g | 20 min | Which hole takes a LEGO axle right: Axle hole fit |
 
 The first five: 196 cm³ in all, about 245 g of PLA and 13 hours (grams are the parts' solid volume, so an upper figure; hours a guess
 at 15 cm³ an hour). Three plates on a 256 mm bed: **plate 1** = templates 1, 2 and 5; **plate 2** = template 3;
@@ -48,6 +49,8 @@ or under-extrusion). If the first or last rung is still the best, the right valu
 **Reading a ladder.** In 1, 6, 7, 8 and 10 each part has ribs (small upright ribs on the side of a sleeper's end, or of the ballast's): the rung's number, 1 to 3, 5 or 7, the first rung one rib. In 10, ribs on one side only are the stud ladder, ribs on both sides the anti-stud ladder. The middle rung is today's setting. The part's file name says the value too (`seat2-fit0.2-…`) and the zip's README.txt lists each. Template 9 has no ribs (a monorail beam has no room): its value is engraved underneath, `H0.1`. Try every rung, and report the rung that is right. If it is the first or the last, the right value may be past it: say so.
 
 **Reading the coupons** (11). No ribs: each coupon's tab (the end without studs, to hold it by) has its two values on it in big raised text, a line a stud, without the nought before the point: `S.18` is Stud fit 0.18 mm, `A-.09` is Anti-stud fit -0.09 mm. The coupons lie in a row, loosest (smallest studs, smallest tubes and pins) to tightest; the middle one is the middle values. Top and underside are judged apart: the best stud fit and the best anti-stud fit may be on different coupons. The file names say the values too (`fit4-stud0.18-anti-0.09-coupon`), and README.txt lists them.
+
+**Reading the axle bar** (12). The number over each hole is its Axle hole fit in mm, how far the hole is clear of the axle on each side, without the nought: `.1` is today's setting. The holes lie on their sides, as every axle hole in the track does: one printed upright comes out another size.
 
 For each: pick the template, wait for it to build, press STL. The zip's files are named for the coupon and its values,
 and its README.txt lists them.
@@ -111,6 +114,8 @@ on purpose: leave them in.
     tubes and the pins all hold), then with only its single row on the plate's edge (the pins alone), then with only
     its two-wide side on (the tubes alone). Top: press a 2 × 3 plate or brick on its studs, then pull it off; right is
     the same. Note the values on the tab of the best one for each.
+11. **Axle fit** (12). Push a LEGO axle through each hole in turn, from the loose end. Right goes in with a firm push
+    and stays put when you shake the bar.
 
 Then, for 3 and 4: roll a wheelset (and a bogie, and your longest-wheelbase loco) by hand through every route, both
 ways, points set each way. For trailing: set the points against the wheels and push through from the heel end.
@@ -190,6 +195,9 @@ Printer: ________  Material: ________  Layer: ____ mm
    On a baseplate, the single row only (pins), right grip:       A____   [ ] none (all too loose / all too tight)
    On a baseplate, the two-wide side only (tubes), right grip:   A____   [ ] none (all too loose / all too tight)
 
+12. AXLE FIT (template 12; the number over each hole; .1 = today)
+   Right fit is: [ ].3 [ ].25 [ ].2 [ ].15 [ ].1 [ ].05 [ ]0   [ ] none (all too tight / all too loose)
+
 Anything else: ________________
 ```
 
@@ -209,11 +217,12 @@ Anything else: ________________
 | 6 | Track fit in the seat, mm (ribs 1 to 3 = 0.1, 0.2, 0.3) | 0.2 |
 | 7 | Clearance, mm (ribs 1 to 3 = 0.2, 0.3, 0.4) | 0.3 |
 | 8 | Flangeway width, mm (ribs 1 to 3 = 2.5, 3, 3.5) | 3 |
-| 9 | Hole fit, mm (the monorail section) | 0.1 |
+| 9 | Axle hole fit, mm; Anti-stud fit, mm (the monorail section) | 0.1; 0.1 |
 | 10, stud ladder | Stud fit, mm (ribs 1 to 7 = 0.03, 0.08, 0.13, 0.18, 0.23, 0.28, 0.33) | 0.18 |
 | 10, anti-stud ladder | Anti-stud fit, mm (ribs 1 to 7 = 0.06, 0.01, -0.04, -0.09, -0.14, -0.19, -0.24) | -0.09 |
 | 11, studs | Stud fit, mm (the S value on the best coupon's tab) | 0.18 |
 | 11, underside | Anti-stud fit, mm (the A value on the best coupon's tab) | -0.09 |
+| 12 | Axle hole fit, mm (the number over the best hole) | 0.1 |
 | 6 | Supports under rail ends; the sprung blades' gaps | on |
 
 ## Round two (not in this kit)

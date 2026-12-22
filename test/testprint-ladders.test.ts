@@ -13,7 +13,7 @@ const LADDERS: [string, keyof PieceOptions, number[], boolean][] = [
   ['Test print 6: seat fits', 'trackFitTol', [0.1, 0.2, 0.3], true],
   ['Test print 7: clearance round the points', 'pointClearance', [0.2, 0.3, 0.4], true],
   ['Test print 8: flangeway width', 'flangeway', [2.5, 3, 3.5], true],
-  ['Test print 9: monorail hole fit', 'monoHoleFit', [0, 0.05, 0.1, 0.15, 0.2], false],
+  ['Test print 9: monorail hole fit', 'axleFit', [0, 0.05, 0.1, 0.15, 0.2], false],
 ];
 const same = (a: Piece, b: Piece) => a.stl.length === b.stl.length && a.stl.every((x, i) => x === b.stl[i]);
 

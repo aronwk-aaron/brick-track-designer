@@ -6,7 +6,7 @@
 // (coupler_supports), and the seat a separately printed track drops into
 // (generate_track / generate_ballast apart, track_fit_tol).
 import { Scad, T, R, type Man } from './scad';
-import { PLATE_H, STUD, type Track } from './track';
+import { AXLE_FIT, AXLE_T, AXLE_W, PLATE_H, STUD, type Track } from './track';
 import { support } from './supports';
 
 /** buffer.scad's settings. */
@@ -105,9 +105,10 @@ export function inBufferPost(t: Track, q: [number, number], r: number, style: 'f
   return q[1] > -BUFFER_DEPTH - r && q[1] < r && Math.abs(q[0]) > px0 - r && Math.abs(q[0]) < px1 + r;
 }
 
-/** technic_hole(): the cross-shaped hole for a LEGO axle, 10 mm long (along z), centred. */
-export function technicHole(s: Scad): Man {
-  return s.union([s.cube([5, 2, 10], true), s.cube([2, 5, 10], true)]);
+/** technic_hole(): the cross-shaped hole for a LEGO axle, len long (along z), centred, fit mm clear of it all round. */
+export function technicHole(s: Scad, fit = AXLE_FIT, len = 10): Man {
+  const w = AXLE_W + 2 * fit, t = AXLE_T + 2 * fit;
+  return s.union([s.cube([w, t, len], true), s.cube([t, w, len], true)]);
 }
 
 /**
@@ -118,7 +119,7 @@ export function technicHole(s: Scad): Man {
  */
 export function endAxleHoles(t: Track): Man {
   const raw = t.c.betweenRailsRaw, xs = raw.length > 1 ? [raw[0], raw[raw.length - 1]] : raw;
-  return t.s.union(xs.map((x) => T(R(technicHole(t.s), [90, 0, 0]), [x, 4, -0.8])));
+  return t.s.union(xs.map((x) => T(R(technicHole(t.s, t.o.axleFit), [90, 0, 0]), [x, 4, -0.8])));
 }
 
 /** coupler_supports(z0): breakaway supports under the snap peg and C-clip tab, from z0 up to 0.2 under them (the end connector's frame). */

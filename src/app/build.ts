@@ -7,6 +7,7 @@ import { sweepRoute } from '../geom/sweep';
 import { DEFAULTS as TRACK_DEFAULTS, PLATE_H, RAIL_PROFILE, STUD, Track } from '../geom/track';
 import type { FreeItem } from './freeparts';
 import { CROSSING_DEFAULTS, crossingPiece, joinedEnds, ownSleeperSpots, ROW_CLEAR } from '../geom/crossing';
+import { axleCoupon } from '../geom/axlecoupon';
 import { fitCoupon } from '../geom/coupon';
 import { trackSeat } from '../geom/extras';
 import { DUAL_CROSS, dualBuilt, markClear } from '../geom/extrarails';
@@ -43,7 +44,7 @@ import { cutOnKerfs, cutOnPaths, type HandPath, type HandPathDone, type KerfCut,
 import { findStuds, wholeStuds, studsLeft, type Stud } from '../geom/studs';
 import { dualEndMismatches } from './routeedits';
 import { dualBranches } from './dualbranch';
-import { bankRolls, couponText, type Design, OPTION_DEFAULTS, type PieceOptions, type Trackwork, bufferEnds, isMono, routeGaugeStuds, toRoutes, upgradeDesign } from './design';
+import { AXLE_LADDER, bankRolls, couponText, type Design, OPTION_DEFAULTS, type PieceOptions, type Trackwork, bufferEnds, isMono, routeGaugeStuds, toRoutes, upgradeDesign } from './design';
 import { labelCut, labelCutAt, labelLines, type LabelPlace } from '../geom/labels';
 import type { LabelItem } from './labelitems';
 import { pegEnds, squareWarnings } from './connectors';
@@ -507,7 +508,7 @@ function buildKit(w: Wasm, design: Design, report: (what: string, frac: number) 
     // (a coupon has no cut paths: they're drawn across the design's own track, not a test print's)
     const sub: Design = { ...plain, routes: g.routes, ...(g.k?.options && { options: { ...plain.options, ...g.k.options } }), ...(g.k && { expert: undefined }) };
     try {
-      const r = g.k?.coupon ? buildCoupon(w, sub, (ov) => { earlies[i] = ov as Record<string, unknown[]>; early?.(merged()); }, opts) : buildAll(w, sub, (what, f) => report(g.k ? `${g.k.name}: ${what}` : what, (i + f) / groups.length), (ov) => { earlies[i] = ov as Record<string, unknown[]>; early?.(merged()); }, { ...opts, mark: g.k?.mark, markBoth: g.k?.markBoth });
+      const r = g.k?.coupon || g.k?.axleBar ? buildCoupon(w, sub, !!g.k.axleBar, (ov) => { earlies[i] = ov as Record<string, unknown[]>; early?.(merged()); }, opts) : buildAll(w, sub, (what, f) => report(g.k ? `${g.k.name}: ${what}` : what, (i + f) / groups.length), (ov) => { earlies[i] = ov as Record<string, unknown[]>; early?.(merged()); }, { ...opts, mark: g.k?.mark, markBoth: g.k?.markBoth });
       built.push(g.k ? { ...r, pieces: r.pieces.map((p) => ({ ...p, name: `${g.k!.name}-${p.name}`, kit: g.k!.name })), info: { ...r.info, warnings: r.info.warnings.map((wn) => `${g.k!.name}: ${wn}`) } } : r);
     } catch (e) { if (e !== PLAN_ONLY) throw e; }
   });
@@ -521,9 +522,9 @@ function buildKit(w: Wasm, design: Design, report: (what: string, frac: number) 
 /**
  * A fit coupon (a kit's part that's no track: KitPart.coupon, geom/coupon.ts): a small plate at the start of each of
  * its routes, lying along it, with the design's stud fit and anti-stud fit (the coupon's own, by then) and its grip;
- * the two fits on its tab. One part, its file as it prints: studs up. No trackwork on the plan.
+ * the two fits on its tab. Or (axleBar) the axle-fit bar, geom/axlecoupon.ts, along its route. One part, its file as it prints: studs up. No trackwork on the plan.
  */
-function buildCoupon(w: Wasm, design: Design, early: (overlay: unknown) => void, opts: BuildOpts): ReturnType<typeof buildTrain> {
+function buildCoupon(w: Wasm, design: Design, axleBar: boolean, early: (overlay: unknown) => void, opts: BuildOpts): ReturnType<typeof buildTrain> {
   const overlay: Overlay = { grooves: [], checkRails: [], crossings: [], splits: [], grips: [], items: [], issues: [] };
   early(overlay);
   if (opts.plan) throw PLANNED;
@@ -531,13 +532,13 @@ function buildCoupon(w: Wasm, design: Design, early: (overlay: unknown) => void,
   const t0 = performance.now(), o = { ...OPTION_DEFAULTS, ...design.options }, scad = new Scad(w);
   const baked = arena(w, () => {
     const track = new Track(scad, { ...TRACK_DEFAULTS, gaugeStuds: design.gaugeStuds, studFit: o.studFit, antistudFit: o.antistudFit });
-    const local = fitCoupon(scad, track, o.grip, [`S${couponText(o.studFit)}`, `A${couponText(o.antistudFit)}`]);
+    const local = axleBar ? R(axleCoupon(scad, AXLE_LADDER, AXLE_LADDER.map(couponText)), [0, 0, 90]) : fitCoupon(scad, track, o.grip, [`S${couponText(o.studFit)}`, `A${couponText(o.antistudFit)}`]);
     return toRoutes(design).filter((rt) => rt.segments.length).map((rt) => {
       const m = place(local, routePose(rt, 0));
       return { positions: meshPositions(m.getMesh()), stl: stlBytes(local.getMesh(), true), volume: m.volume(), box: m.boundingBox() };
     });
   }, () => []);
-  const pieces: Piece[] = baked.map((b, i) => ({ name: `coupon${baked.length > 1 ? i + 1 : ''}`, color: TRACK_COLOR, positions: b.positions, stl: b.stl }));
+  const pieces: Piece[] = baked.map((b, i) => ({ name: `${axleBar ? 'bar' : 'coupon'}${baked.length > 1 ? i + 1 : ''}`, color: TRACK_COLOR, positions: b.positions, stl: b.stl }));
   const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
   for (const b of baked) for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], b.box.min[k]); mx[k] = Math.max(mx[k], b.box.max[k]); }
   return { overlay, pieces,
@@ -3022,7 +3023,7 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
     // (expert, stage 5c: a points set with its own blade shape or moving blades: a network piece, which plans each set with its own)
     || Object.values(tw.points ?? {}).some((e) => !!(e.bladeStyle || e.blades || (e.mech && e.mech !== (params.mechStyle ?? 'plates')))));
   const bedWarnings = new Set<string>();
-  const track = new Track(scad, { ...TRACK_DEFAULTS, gaugeStuds: design.gaugeStuds, studFit: o.studFit, antistudFit: o.antistudFit, sleeperWidthStuds: o.sleeperWidthStuds, axleStuds: o.axleStuds, flangewayDepth: o.flangewayDepth, ...(o.tongueRails === 'square' && { tongueMaxAngle: 12 }) });
+  const track = new Track(scad, { ...TRACK_DEFAULTS, gaugeStuds: design.gaugeStuds, studFit: o.studFit, antistudFit: o.antistudFit, sleeperWidthStuds: o.sleeperWidthStuds, axleStuds: o.axleStuds, axleFit: o.axleFit, flangewayDepth: o.flangewayDepth, ...(o.tongueRails === 'square' && { tongueMaxAngle: 12 }) });
   {
     // (expert: a pair of tracks that run this close on purpose, accept.ts: marked on the plan, not warned of)
     const idOf = (k: number) => routes[k].id.replace(/[~:]\d+$/, ''), all = tracksOverEachOther(routes, sol, track.c.sleeperLen), gap = track.c.sleeperLen;
@@ -3079,7 +3080,7 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
     ...(pegs.length && { pegs }),
     // (expert, stage 7: the areas kept free of studs by hand: only when there are some)
     ...(studsOff.length && { studsOff }),
-    ...(o.axleHoles && { axleHoles: true }), ...(o.pegOnBallast && { pegOnBallast: true }), ...(o.ballastEnds === 'stepped' && o.ballast !== 'none' && { ballastEnds: 'stepped' as const }), ...(alone && { ballastOnly: o.trackFitTol ?? 0.2 }), ...(o.studsFullPitch && { studsFullPitch: true }) };
+    ...(o.axleHoles && { axleHoles: true, axleFit: o.axleFit }), ...(o.pegOnBallast && { pegOnBallast: true }), ...(o.ballastEnds === 'stepped' && o.ballast !== 'none' && { ballastEnds: 'stepped' as const }), ...(alone && { ballastOnly: o.trackFitTol ?? 0.2 }), ...(o.studsFullPitch && { studsFullPitch: true }) };
   const tp = params;
   const netKey = JSON.stringify({ routes, tp, copt, tw });
   // (the cut paths drawn along and between tracks (expert): on the stud grid, the impossible ones left out and said)

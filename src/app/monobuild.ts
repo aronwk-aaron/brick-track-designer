@@ -358,7 +358,7 @@ export function monoBankAt(c: Chain, zones: BankZone[], s: number): number {
 /** The monorail settings from the piece options. */
 export function monoOptions(o: Partial<PieceOptions>): MonoOptions {
   return { endStuds: o.monoEndStuds ?? MONO_DEFAULTS.endStuds, axleHoles: o.monoAxleHoles ?? MONO_DEFAULTS.axleHoles, legoAntistud: o.monoLegoAntistud ?? MONO_DEFAULTS.legoAntistud,
-    axleLengthStuds: o.monoAxleLengthStuds ?? MONO_DEFAULTS.axleLengthStuds, holeFit: o.monoHoleFit ?? MONO_DEFAULTS.holeFit };
+    axleLengthStuds: o.monoAxleLengthStuds ?? MONO_DEFAULTS.axleLengthStuds, axleFit: o.axleFit ?? MONO_DEFAULTS.axleFit, holeFit: o.monoAntistudFit ?? MONO_DEFAULTS.holeFit };
 }
 export function supportOptions(o: Partial<PieceOptions>): SupportOptions {
   return { bricks: o.monoSupportBricks ?? SUPPORT_DEFAULTS.bricks, plates: o.monoSupportPlates ?? SUPPORT_DEFAULTS.plates, baseXStuds: o.monoSupportBaseXStuds ?? SUPPORT_DEFAULTS.baseXStuds,
