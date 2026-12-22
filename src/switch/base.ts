@@ -820,10 +820,12 @@ export function switchPlan(routes: Route[], specs: SetSpec[], p: BaseParams = BA
   const cutsFor = (n: number) => {
     const ts = cutTies();
     if (n <= 1 || ts.length === 0) return [];
-    return Array.from({ length: n - 1 }, (_, k) => {
+    // (each tie cut once: two of these nearest the same tie made it twice, and between the two a part that was nothing but
+    // the joint's tongues and pegs, both ways round, in the parts either side of it)
+    return [...new Set(Array.from({ length: n - 1 }, (_, k) => {
       const target = baseY0 + ((baseY1 - baseY0) * (k + 1)) / n, d = ts.map((t) => Math.abs(t - target));
       return ts[d.indexOf(Math.min(...d))];
-    });
+    }))];
   };
   const planOk = (cs: number[]) => { const b = [baseY0, ...cs, baseY1]; return b.slice(0, -1).every((y, k) => fits(y - 4, b[k + 1] + 4)); };
   let baseCuts: number[] = [];
@@ -2802,12 +2804,13 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   const basePieces = (): Man[] => {
     const cuts = plan.baseCuts, whole = base();
     if (!cuts.length) return [whole];
-    const cutBase = s.difference(whole, cuts.map(cutRemovals));
+    // (the ballast alone, printed apart: cut straight. It has no rails to end in tongues, and pegs would stand in its seat)
+    const plain = p.ballastOnly !== undefined, cutBase = plain ? whole : s.difference(whole, cuts.map(cutRemovals));
     const b = [-1e4, ...cuts, 1e4];
     return b.slice(0, -1).map((y0, k) => s.union([
       s.intersection(cutBase, cube([2e4, b[k + 1] - y0, 200], [-1e4, y0, -100])),
-      k > 0 && cutJoint(cuts[k - 1], +1),
-      k < cuts.length && cutJoint(cuts[k], -1),
+      !plain && k > 0 && cutJoint(cuts[k - 1], +1),
+      !plain && k < cuts.length && cutJoint(cuts[k], -1),
     ]));
   };
 

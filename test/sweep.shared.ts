@@ -45,7 +45,7 @@ function prints2(p:any){ const out:string[]=[]; const m=stlSolid(w,p.stl); if(!m
   const isl=islandsOf(w,m); if(isl.length){const t=isl.sort((a,b)=>b.area-a.area); out.push(`ISLAND ${p.name} ${isl.length}: ${t.slice(0,3).map(i=>`z${i.z.toFixed(1)} ${i.area.toFixed(2)}mm2 at ${i.x.toFixed(1)},${i.y.toFixed(1)}`).join('; ')}`);}
   return out; }
 export function run(c:any){ clearBuildCache(); const t0=Date.now();
-  const d:Design=structuredClone(c.d??TEMPLATES[c.t]); if(!d){say(JSON.stringify({n:c.n??c.t,err:'no template'}));return;} d.options={...d.options,...c.o};
+  const d:Design=structuredClone(c.d??TEMPLATES[c.t]); if(!d){say(JSON.stringify({n:c.n??c.t,err:'no template'}));return;} d.options={...d.options,...c.o}; if(c.expert) (d as any).expert=c.expert;
   try{ const b=buildDesign(w,structuredClone(d)); clearBuildCache(); const t1=Date.now(); const T:any={}; let tt=t1; const tick=(k:string)=>{const n=Date.now();T[k]=+((n-tt)/1000).toFixed(1);tt=n;};
     const o={...APP_DEFAULTS,...d.options} as any;
     const P=[...assembledProblems(w,b.pieces,o)]; tick('asm'); P.push(...railFaults(w,b.pieces,(b as any).overlay?.checkRails)); tick('rail');
