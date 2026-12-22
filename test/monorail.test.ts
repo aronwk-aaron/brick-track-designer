@@ -8,8 +8,10 @@ import { MONO, Mono, rackGaps, supportPart } from '../src/geom/monorail';
 import { leverTravel, POINTS, pointsMove } from '../src/geom/monoswitch';
 import { buildDesign } from '../src/app/build';
 import { monoChains, planCuts } from '../src/app/monobuild';
-import { type Design, type DRoute, toRoutes } from '../src/app/design';
+import { type Design, type DRoute, TEMPLATES, toRoutes } from '../src/app/design';
+import { stlReadme } from '../src/app/exports';
 import type { Route } from '../src/route/route';
+import { stlSolid } from '../scripts/printability';
 
 /** Is there solid at (x, y) at height z (a 0.2 mm square round it)? */
 const solidAt = (w: Awaited<ReturnType<typeof kernel>>, m: Man, x: number, y: number, z: number) =>
@@ -162,6 +164,20 @@ describe('monorail', { timeout: 120000 }, () => {
     }
     // (steeper than LEGO's own ramps, 21°: 10 plates up over 12 studs)
     expect(buildDesign(w, lay(12)).info.warnings.some((wn) => /steeper than LEGO/.test(wn))).toBe(true);
+  });
+  it('a ramp part\'s breakaway ribs are its supports: said in the zip\'s README, shown apart in the view, all its file\'s loose bodies, and 0.2 mm clear of the part at least, steep as it is', async () => {
+    const w = await kernel(), b = buildDesign(w, structuredClone(TEMPLATES['Monorail ramp, 5 bricks up']));
+    const readme = stlReadme(b.pieces, 'x').split('\n'), ramps = b.pieces.filter((p) => /^monorail-Ramp/.test(p.name));
+    expect(ramps.length).toBe(2);
+    for (const p of ramps) {
+      expect(p.supports?.length, p.name).toBeGreaterThan(0);
+      expect(readme.find((l) => l.includes(`-${p.name}.stl`))).toContain('[has break-out supports]');
+      const [part, ...ribs] = stlSolid(w, p.stl)!.decompose().sort((x, y) => y.volume() - x.volume());
+      expect(ribs.length).toBeGreaterThan(10);
+      expect(Math.min(...ribs.map((r) => part.minGap(r, 1))), `${p.name}: the closest rib`).toBeGreaterThan(0.2);
+      // (each stands on the bed)
+      for (const r of ribs) expect(r.boundingBox().min[2]).toBeCloseTo(0, 2);
+    }
   });
   it('supports under a ramp: each a plain column (whole plates, its top level, its studs straight up), the beam\'s pad level on it; LEGO\'s ramp uncut: its pads 5 and 27 plates up, as 2677 and 2678', { timeout: 600000 }, async () => {
     const w = await kernel();
