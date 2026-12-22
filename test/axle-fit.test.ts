@@ -32,12 +32,14 @@ describe('axle fit', { timeout: 300000 }, () => {
     expect(readDesign(JSON.parse(JSON.stringify(TEMPLATES[NAME]))).kit).toEqual(TEMPLATES[NAME].kit);
     clearBuildCache();
   });
+  /** (two tracks side by side, one part: a plain straight is cut with track ends, whatever Parts join with says) */
+  const pair = (d: Design): Design => ({ ...d, routes: [d.routes[0], { ...d.routes[0], name: 'B', x: 16 }] });
   it('the setting sizes every axle hole: at cuts, track ends and monorail ends; loose ones still go in', async () => {
     const w = await kernel(), vol = (d: Design, options: Partial<PieceOptions>) => { clearBuildCache(); const b = buildDesign(w, { ...d, options: { ...d.options, ...options } }); expect(b.info.warnings).toEqual([]); return b.info.volume; };
     const st = (system?: 'monorail'): Design => ({ version: 1, gaugeStuds: 4, options: { legoTrack: 'print' }, routes: [{ name: 'A', x: 0, y: 0, heading: 0, ...(system && { system }), segs: [{ kind: 'straight', studs: 32 }] }] });
     const cut: Partial<PieceOptions> = { ballast: 'buddy', splitTrack: 'bed', printBedX: 160, printBedY: 160, joint: 'flataxle' };
     for (const [what, d, more, without] of [
-      ['cut', st(), cut, { joint: 'butt' }], ['track ends', st(), { ballast: 'buddy', axleHoles: true }, { axleHoles: false }], ['monorail', st('monorail'), {}, { monoAxleHoles: false }]] as [string, Design, Partial<PieceOptions>, Partial<PieceOptions>][]) {
+      ['cut', pair(st()), cut, { joint: 'butt' }], ['track ends', st(), { ballast: 'buddy', axleHoles: true }, { axleHoles: false }], ['monorail', st('monorail'), {}, { monoAxleHoles: false }]] as [string, Design, Partial<PieceOptions>, Partial<PieceOptions>][]) {
       const none = vol(d, { ...more, ...without }), [tight, usual, loose] = [0, 0.1, 0.3].map((axleFit) => none - vol(d, { ...more, axleFit }));
       const said = `${what}: holes of ${tight.toFixed(1)}, ${usual.toFixed(1)}, ${loose.toFixed(1)} mm3`;
       expect(tight, said).toBeGreaterThan(50);
