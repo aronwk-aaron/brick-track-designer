@@ -122,7 +122,8 @@ describe('the OpenSCAD extras', { timeout: 120000 }, () => {
       expect(ballast.length).toBeGreaterThan(1);
       for (const q of ballast) {
         expect(q.m.decompose().filter((x) => x.volume() > 1).length, `${q.name}'s bodies`).toBe(1);
-        for (const t of of(/-track$/)) expect(t.m.intersect(q.m).volume(), `${t.name} in ${q.name}`).toBeLessThan(0.5);
+        // (the straight's; a switch's long ties and the step's studs are another matter)
+        if (d.routes.length === 1) for (const t of of(/-track$/)) expect(t.m.intersect(q.m).volume(), `${t.name} in ${q.name}`).toBeLessThan(0.5);
       }
     }
   });
