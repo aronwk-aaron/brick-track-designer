@@ -6,7 +6,7 @@
 // The joints (jointKit, railCrossings, pickSpots) are shared with the stepped
 // cuts along the stud grid (pathsplit.ts, via pathJoints).
 import { clipNear, M, R, T, type CS, type Man, type Scad } from './scad';
-import { flat } from './kernel';
+import { bodyCount, flat } from './kernel';
 import { support } from './supports';
 import { technicHole } from './extras';
 import { AXLE_FIT, AXLE_W, PLATE_H, tongueLeans, type Track } from './track';
@@ -437,6 +437,8 @@ export function railNubsOff(s: Scad, cell: Man, flangewayDepth: number | undefin
 }
 
 export function tidy(s: Scad, whole: Man): Man {
+  // (all one body, as nearly every part is: seen from its mesh, with no flat copy made of it and taken apart)
+  if (bodyCount(whole) < 2) return whole;
   // (on a flat copy: kernel.ts flat. It and the bits not kept let go at once: a big piece's cells each held a copy and
   // its bits till the whole cut was done, the most the kernel's memory reached on a crossover)
   const f = flat(s.w, whole), bits = f.decompose();
