@@ -2,6 +2,7 @@
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 const [A, B] = process.argv.slice(2); const L = new URL('./base/', import.meta.url).href;
 const { kernel } = await import(L + 'src/geom/kernel.ts'); const { Scad } = await import(L + 'src/geom/scad.ts'); const { findStuds } = await import(L + 'src/geom/studs.ts');
+const { OPTION_DEFAULTS } = await import(L + 'src/app/design.ts'); const R = (4.8 + OPTION_DEFAULTS.studFit) / 2;
 const w = await kernel(), s = new Scad(w);
 const vol = (P: Float32Array) => { let v = 0; for (let i = 0; i < P.length; i += 9) v += P[i] * (P[i + 4] * P[i + 8] - P[i + 5] * P[i + 7]) - P[i + 1] * (P[i + 3] * P[i + 8] - P[i + 5] * P[i + 6]) + P[i + 2] * (P[i + 3] * P[i + 7] - P[i + 4] * P[i + 6]); return v / 6; };
 const box = (P: Float32Array) => { const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let i = 0; i < P.length; i++) { const k = i % 3; b[k] = Math.min(b[k], P[i]); b[3 + k] = Math.max(b[3 + k], P[i]); } return b; };
@@ -24,7 +25,7 @@ for (const f of readdirSync(A).filter((x) => x.endsWith('.json') && existsSync(B
     if (plain(p.rest) !== plain(q.rest)) { console.log('REST', a.n, i, p.rest.slice(0, 200), q.rest.slice(0, 200)); bad++; }
     if (p.hash === q.hash) { same++; return; }
     const dv = Math.abs(vol(Pa) - vol(Pb)), ds = Math.abs(vol(Sa) - vol(Sb)), x = box(Pa), y = box(Pb), db = Math.max(...x.map((v, k) => Math.abs(v - y[k])));
-    const ma = solid(Pa), mm = solid(Pb), [d, wa] = diff(ma, mm), sta = findStuds(s, ma, 2.4, 1.8, 3.2, 3.2, true).length, stb = findStuds(s, mm, 2.4, 1.8, 3.2, 3.2, true).length; ma.delete(); mm.delete();
+    const ma = solid(Pa), mm = solid(Pb), [d, wa] = diff(ma, mm), sta = findStuds(s, ma, R, 1.8, 3.2, 3.2, true).length, stb = findStuds(s, mm, R, 1.8, 3.2, 3.2, true).length; ma.delete(); mm.delete();
     mv = Math.max(mv, dv, ds); mb = Math.max(mb, db); md = Math.max(md, d);
     if (dv > 0.05 || ds > 0.05 || db > 1e-3 || d > 0.1 || sta !== stb) { bad++; console.log('PART', a.n, JSON.parse(p.rest).name, `dv ${dv.toFixed(4)} dsup ${ds.toFixed(4)} dbox ${db.toFixed(5)} body ${d.toFixed(4)} worst ${wa.toFixed(4)} studs ${sta} ${stb}`); }
   });
