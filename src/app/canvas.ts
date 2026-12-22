@@ -1317,9 +1317,11 @@ export class TrackCanvas {
     // (found one at a time: a big layout's points, all handed to Math.min at once, were more than it takes)
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
-    x0 -= 8; x1 += 8; y0 -= 8; y1 += 8;
-    this.scale = Math.min(w / (x1 - x0), h / (y1 - y0), 40);
-    this.ox = w / 2 - ((x0 + x1) / 2) * this.scale; this.oy = h / 2 + ((y0 + y1) / 2) * this.scale;
+    x0 -= 6; x1 += 6; y0 -= 4; y1 += 4;
+    // (clear of the bars over the plan: the views and the layers along its top, the hint and the selection's bar along its foot)
+    const top = h > 260 ? 50 : 0, foot = h > 420 ? (matchMedia('(pointer: coarse)').matches ? 132 : 96) : h > 260 ? 44 : 0, hh = h - top - foot;
+    this.scale = Math.min(w / (x1 - x0), hh / (y1 - y0), 40);
+    this.ox = w / 2 - ((x0 + x1) / 2) * this.scale; this.oy = top + hh / 2 + ((y0 + y1) / 2) * this.scale;
     this.draw();
   }
   private toScreen = (x: number, y: number): [number, number] => [this.ox + x * this.scale, this.oy - y * this.scale];
@@ -1642,6 +1644,8 @@ export class TrackCanvas {
       if (grab) { grab = undefined; if (tap && this.placing && e.type === 'touchend') { this.mouse = worldOf(t); this.placing.moved = true; this.draw(); } last = undefined; return; }
       // (drawing: laid where the finger's lifted)
       if (drawing) { drawing = false; if (e.type === 'touchend') this.down(fake(t)); last = undefined; return; }
+      // (to where the finger lifted first: the browser may not have said its last move, and a short drag ended a stud short)
+      if (last && e.type === 'touchend' && Math.hypot(t.clientX - start[0], t.clientY - start[1]) >= 8) this.move(fake(t, oneButton));
       if (last) this.up(fake(t, oneButton));
       if (boxing) { boxing = false; last = undefined; this.draw(); return; }
       // (a tap on empty ground: nothing selected, as a click there)

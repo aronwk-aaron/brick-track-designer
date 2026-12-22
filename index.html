@@ -55,10 +55,6 @@
     * { box-sizing: border-box; }
     html, body { height: 100%; }
     body { margin: 0; font: 13px/1.35 system-ui, sans-serif; display: grid; grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: 100vh; overflow: hidden; background: var(--bg); color: var(--ink); }
-    body.nopanel { grid-template-columns: 0 minmax(0, 1fr); } body.nopanel aside { display: none; }
-    /* the settings: a panel down the right, as the routes' down the left */
-    body.settings { grid-template-columns: 300px minmax(0, 1fr) 340px; } body.settings.nopanel { grid-template-columns: 0 minmax(0, 1fr) 340px; }
-    body > main { grid-column: 2; grid-row: 2; }
 
     /* toolbar */
     header { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-height: 48px; padding: 7px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
@@ -70,7 +66,6 @@
     header label.inline { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); white-space: nowrap; }
     header input[type=number] { width: 52px; height: 30px; }
     #radius { width: 150px; }
-    @media (max-width: 1240px) { #radius { width: 120px; } #expert-toggle .xt { display: none; } } /* (the narrower routes panel: its name in full is its tip) */
     aside .head h2 { white-space: nowrap; } #expert-toggle { gap: 0.28em; }
     button, select, input { font: inherit; color: inherit; }
     /* (hidden means hidden, whatever a rule below gives the element to be laid out as: the Rebuild button showed all the time) */
@@ -105,7 +100,7 @@
     #routes { overflow: auto; padding: 8px; flex: 1 1 38%; min-height: 38%; }
     #trackwork { border-top: 1px solid var(--line); padding: 6px 10px 10px; max-height: 45%; min-height: 40px; overflow: auto; flex: 0 1 auto; }
     #circle { border-top: 1px solid var(--line); padding: 6px 10px 10px; flex: 0 0 auto; } #circle > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
-    #circle .field { grid-template-columns: 1fr 84px; } #circle .cnote { color: var(--muted); font-size: 12px; margin: 4px 0; line-height: 1.35; } #circle .cnote.warn { color: var(--warn); } #circle button.add { margin-top: 6px; }
+    #circle .cnote { color: var(--muted); font-size: 12px; margin: 4px 0; line-height: 1.35; } #circle .cnote.warn { color: var(--warn); } #circle button.add { margin-top: 6px; }
     #palette { border-top: 1px solid var(--line); padding: 6px 10px 10px; max-height: 45%; overflow: auto; flex: 0 1 auto; }
     #palette .pfrom { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; font-size: 12px; } #palette .pfrom select { flex: 1; min-width: 0; }
     #palette > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
@@ -392,14 +387,10 @@
     #status button { height: 24px; }
     #splitter { background: var(--line); }
     #empty div { border-radius: 12px; padding: 18px 22px; }
-    @media (max-width: 1560px) { header h1 { display: none; } }
-    @media (max-width: 1240px) { body { grid-template-columns: 260px minmax(0, 1fr); } body.settings { grid-template-columns: 260px minmax(0, 1fr) 300px; } body.settings.nopanel { grid-template-columns: 0 minmax(0, 1fr) 300px; } }
     /* (labels beside the toolbar's icons where the bar still fits on one row: all, then the main buttons', then Templates' only
        with the title, source link and spacing given up, then none) */
     /* (every toolbar button has its name; the file, parts and help buttons open menus so the names fit. Only on a narrow
        window do the buttons whose icons are plain (undo, redo, fit) give up their names, and their tips say them) */
-    @media (max-width: 1799px) { header h1 { display: none; } }
-    @media (max-width: 1599px) { header { gap: 4px; } header .sep { margin: 0 1px; } #undo .lbl, #redo .lbl, #fit .lbl { display: none; } #undo, #redo, #fit { width: 30px; padding: 0; } }
     header .caret { font-size: 10px; opacity: 0.7; margin-left: -2px; }
     .menu { margin: 0; inset: auto; position: fixed; padding: 4px; min-width: 220px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); }
     .menu:popover-open { display: flex; flex-direction: column; gap: 2px; }
@@ -412,7 +403,6 @@
     .menu a svg { fill: none; stroke: currentColor; stroke-width: 1.8; } .menu svg.solid { fill: currentColor; stroke: none; }
     /* ---- phones and small tablets: the plan and 3D view fill the screen; the routes and settings panels slide over them ---- */
     @media (max-width: 760px) {
-      body, body.nopanel, body.settings, body.settings.nopanel { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
       header { grid-column: 1; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 4px; padding: 6px 8px; min-height: 52px; }
       header::-webkit-scrollbar { display: none; }
       /* (the toolbar scrolls sideways: a fade and an arrow at the edge that has more behind it) */
@@ -424,7 +414,6 @@
       body > main { grid-column: 1; grid-row: 2; }
       aside, #settings { position: fixed; top: var(--head-h, 52px); bottom: 0; z-index: 20; width: min(92vw, 400px); max-height: none; box-shadow: var(--shadow); }
       aside { left: 0; border-right: 1px solid var(--line); } #settings { right: 0; grid-column: auto; grid-row: auto; }
-      body.nopanel aside { display: none; }
       #legend #legend-rows, #legend .lhead, #legend #pick-row, #legend #loop-row { display: none; } /* (just its Help button: the plan's too small for the rest) */
       #views .sep { display: none; } #views .explode input { width: 60px; }
       #selbar { max-width: calc(100% - 20px); }
@@ -567,6 +556,106 @@
     #parts-dlg th { color: var(--muted); font-weight: 600; font-size: 12px; }
     #parts-dlg td.n { text-align: right; font-variant-numeric: tabular-nums; width: 3em; }
     #parts-dlg .foot { display: flex; gap: 8px; justify-content: flex-end; padding: 10px 16px; border-top: 1px solid var(--line); }
+    /* ======== the layout: a bar across the top, the tools down the left, one panel down the right with its tabs ======== */
+    :root { --radius: 9px; --side: 372px; }
+    body { grid-template-columns: 76px minmax(0, 1fr) 78px var(--side); grid-template-rows: 52px minmax(0, 1fr); }
+    body:not([data-side]) { grid-template-columns: 76px minmax(0, 1fr) 78px 0; }
+    header { grid-column: 1 / -1; flex-wrap: nowrap; gap: 6px; min-height: 0; height: 52px; }
+    header .brand { margin-right: 2px; } header h1 { display: none; }
+    button.quiet { background: transparent; border-color: transparent; } button.quiet:hover:not(:disabled) { background: var(--hover); }
+    #file-menu-btn { font-weight: 650; font-size: 14px; min-width: 0; } #design-name { overflow: hidden; text-overflow: ellipsis; max-width: 32vw; }
+    #saved, #sum { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } #sum { margin-right: 6px; font-variant-numeric: tabular-nums; } #sum.old { opacity: 0.45; }
+    #notes-btn { color: var(--warn); } #notes-btn.plain { color: var(--muted); } #notes-btn.bad { color: var(--err); border-color: var(--err); }
+    #print-menu-btn { height: 34px; padding: 0 14px; }
+    .menu.wide { min-width: 300px; } .menu .mh { font-size: 11px; font-weight: 600; color: var(--muted); padding: 8px 10px 2px; }
+    .menu .mi { display: grid; text-align: left; line-height: 1.3; } .menu .mi small { color: var(--muted); font-size: 11.5px; } .menu > button:has(small) { height: auto; padding-top: 6px; padding-bottom: 6px; }
+    /* the tools, and the panel's tabs: an icon over its name */
+    #tools, #tabs { display: flex; flex-direction: column; gap: 3px; padding: 8px 6px; background: var(--panel); min-height: 0; overflow-y: auto; scrollbar-width: none; grid-row: 2; }
+    #tools { grid-column: 1; border-right: 1px solid var(--line); } #tabs { grid-column: 3; border-left: 1px solid var(--line); }
+    #tools > button, #tabs > button { flex: none; flex-direction: column; gap: 3px; height: 56px; padding: 0 2px; border: 0; background: transparent; color: var(--muted); font-size: 11px; border-radius: 11px; }
+    #tools > button svg, #tabs > button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    #tools > button:hover:not(:disabled), #tabs > button:hover { background: var(--hover); color: var(--ink); }
+    #tools > button.on, #tabs > button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    #tools hr, #tabs hr { width: 36px; border: 0; border-top: 1px solid var(--line); margin: 5px auto; } #tools .spacer { flex: 1; } #tools > .phone { display: none; }
+    #tabs > button { position: relative; } #tabs > button .dot { position: absolute; top: 7px; right: 15px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    /* the panel: the tracks (or the pieces, or the tables), or a tab of the settings */
+    aside, #settings { grid-column: 4; grid-row: 2; min-width: 0; border: 0; border-left: 1px solid var(--line); }
+    body:not([data-side="tracks"]):not([data-side="pieces"]):not([data-side="tables"]) aside { display: none; }
+    body:not([data-side="tracks"]) aside :is(#routes, #cutpaths, #trackwork, #add-route), body:not([data-side="pieces"]) aside :is(#circle, #palette), body:not([data-side="tables"]) aside #tables { display: none; }
+    aside .head, #settings .shead { min-height: 0; padding: 14px 16px 10px; border: 0; } aside .head h2, #settings .shead h2 { font-size: 17px; font-weight: 650; } .side-close { width: 30px; padding: 0; color: var(--muted); }
+    #settings .shead input[type=search] { height: 34px; border-radius: 9px; }
+    #circle, #palette, #tables { max-height: none; padding: 4px 16px 14px; border-top: 0; } #circle { order: 9; border-top: 1px solid var(--line); padding-top: 12px; } #tables, #palette { flex: 1; }
+    :is(#circle, #palette, #tables) > summary { list-style: none; pointer-events: none; font-size: 13px; } :is(#circle, #palette, #tables) > summary::-webkit-details-marker { display: none; } #tables > summary, #palette > summary { display: none; }
+    /* a number: − the box + ; on or off: a switch */
+    .field { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; margin: 0; padding: 7px 0; } .field > span { color: var(--ink); } .field.stack { padding: 7px 0; }
+    .stepper { display: inline-flex; align-items: stretch; border: 1px solid var(--line); border-radius: 9px; background: var(--raise); overflow: hidden; } .stepper:focus-within { border-color: var(--accent); }
+    .stepper input[type=number] { width: 66px; height: 32px; border: 0; background: transparent; text-align: center; padding: 0 2px; appearance: textfield; -moz-appearance: textfield; outline: none; font-variant-numeric: tabular-nums; } .stepper input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+    .stepper button.step { width: 30px; height: 32px; min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 15px; } .stepper button.step:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+    .stepper:has(input:disabled) { opacity: 0.5; }
+    #options .field input[type=checkbox], input.rswitch { appearance: none; width: 38px; height: 22px; border-radius: 11px; background: var(--line); position: relative; cursor: pointer; margin: 0; flex: none; transition: background 0.12s; }
+    #options .field input[type=checkbox]::after, input.rswitch::after { content: ''; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.3); transition: left 0.12s; }
+    #options .field input[type=checkbox]:checked, input.rswitch:checked { background: var(--accent); } #options .field input[type=checkbox]:checked::after, input.rswitch:checked::after { left: 19px; }
+    #options .field input:disabled, input.rswitch:disabled { opacity: 0.45; cursor: default; }
+    /* the settings */
+    #options { padding: 0 16px 20px; }
+    #options section.osec { padding: 4px 0 10px; border-bottom: 1px solid var(--line); } #options section.osec:last-of-type { border-bottom: 0; }
+    #options section.osec > h3 { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 650; margin: 0; padding: 12px 0 4px; } #options section.osec.absent > h3 { color: var(--muted); }
+    #options h3 .ab, #options .sub .ab { font-style: normal; font-weight: 400; font-size: 12px; color: var(--muted); } #options h3 .rg { margin-left: auto; height: 24px; padding: 0 8px; font-size: 11.5px; font-weight: 500; }
+    #options .sub { margin: 10px 0 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+    #options .opt { padding: 0; } #options .opt + .opt { border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+    #options .opt .lab { display: inline-flex; align-items: center; gap: 7px; min-width: 0; } #options .opt.changed > .field > .lab::after, #options .opt.changed > .olab::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+    #options .opt > .olab { display: flex; align-items: center; gap: 7px; font-weight: 600; padding: 10px 0 8px; }
+    #options button.q { width: 18px; height: 18px; min-width: 0; min-height: 0; padding: 0; border-radius: 50%; font-size: 11px; font-weight: 500; line-height: 1; color: var(--muted); background: transparent; flex: none; } #options button.q[aria-expanded=true] { color: var(--accent); border-color: var(--accent); }
+    #options .help { color: var(--muted); font-size: 12px; line-height: 1.45; padding: 0 0 9px; } #options .help p { margin: 0 0 5px; } #options .help button { height: 26px; font-size: 12px; }
+    #options .desc { font-size: 12px; margin: 0; padding: 0 0 8px; } #options .opt.off .cards, #options .opt.off .lab, #options .opt.off .olab { opacity: 0.5; }
+    #options .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-bottom: 10px; } #options .cards.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #options .cards label { position: relative; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 11px; overflow: hidden; cursor: pointer; background: var(--raise); font-size: 12.5px; line-height: 1.3; }
+    #options .cards label:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); } #options .cards label:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft); } #options .cards label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; } #options .cards label:has(input:disabled) { cursor: default; } #options .cards label.no { opacity: 0.45; }
+    #options .cards input { position: absolute; opacity: 0; inset: 0; width: auto; height: auto; margin: 0; } #options .cards img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: var(--view-bg); display: block; } #options .cards span { padding: 7px 9px; }
+    details.fine > summary { cursor: pointer; list-style: none; color: var(--accent); padding: 9px 0; font-size: 12.5px; } details.fine > summary::-webkit-details-marker { display: none; } details.fine > summary::before { content: '▸ '; } details.fine[open] > summary::before { content: '▾ '; }
+    #options .calib { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 4px 0 8px; border-radius: 11px; background: var(--accent-soft); } #options .calib span { flex: 1; font-size: 12.5px; }
+    /* the tracks */
+    #routes { padding: 0 10px 10px; } details.route { border: 0; background: transparent; margin: 0 0 2px; border-radius: 11px; } details.route > summary { padding: 10px 10px; border-radius: 11px; align-items: center; } details.route > summary:hover { background: var(--hover); }
+    details.route > summary::before { content: ''; width: 9px; height: 9px; border-radius: 3px; background: var(--muted); opacity: 0.6; flex: none; } details.route[open] > summary::before { content: ''; }
+    details.route.selected { box-shadow: none; } details.route.selected > summary { background: var(--accent-soft); } details.route.selected > summary::before { background: var(--accent); opacity: 1; }
+    details.route[open] { background: var(--raise); } details.route[open] > summary { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); border-bottom: 0; top: 0; } details.route .body { padding: 6px 12px 12px; }
+    details.rsub { margin: 0; padding: 0; } details.rsub > summary { padding: 11px 0; font-size: 13px; font-weight: 500; color: var(--ink); align-items: center; } details.rsub > summary::before { content: none !important; } details.rsub > summary span { color: var(--muted); max-width: 62%; } details.rsub > summary::after { content: '›'; color: var(--muted); font-size: 16px; line-height: 1; transition: transform 0.12s; } details.rsub[open] > summary::after { transform: rotate(90deg); } details.rsub.off > summary::after { content: none; }
+    .seg { border-top: 0; padding: 0; margin: 0; } .seg + .seg { border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent); } .seg .seghead { padding-top: 8px; }
+    .seg .field, details.rsub .field { padding: 4px 0; } .seg .seghead b { font-size: 12.5px; } .seg .segacts button { height: 24px; } .lockrow { padding: 6px 0 8px; }
+    .finetune { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: var(--accent); padding: 0; height: 38px; border-top: 1px solid var(--line); border-radius: 0; }
+    #trackwork, #cutpaths { padding: 0 16px 10px; } #trackwork .twb .field { grid-template-columns: minmax(0, 1fr) auto; }
+    #itemcard .stepper { gap: 0; } #itemcard .stepper input { width: 66px; }
+    /* over the plan and the 3D view */
+    main { grid-column: 2; grid-row: 2; }
+    #viewmode { top: 10px; left: 50%; transform: translateX(-50%); z-index: 7; display: flex; gap: 2px; padding: 3px; } #viewmode button { height: 28px; border: 0; background: transparent; padding: 0 13px; } #viewmode button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    main.only3d #view3d { position: absolute; inset: 0; z-index: 6; background: var(--view-bg); } main.only3d #splitter { display: none; } main.only3d #view3d-top { top: 58px; }
+    #plan-tools { top: 10px; right: 10px; z-index: 3; display: flex; gap: 2px; padding: 3px; } #plan-tools button { height: 28px; padding: 0 10px; } #plan-tools button.on { color: var(--accent); background: var(--accent-soft); }
+    #drawbar { left: 10px; top: 10px; z-index: 3; display: flex; gap: 6px; padding: 4px; } #drawbar select { height: 28px; border: 0; background: transparent; width: auto; max-width: 132px; }
+    #legend { top: 54px; z-index: 4; max-height: calc(100% - 64px); overflow-y: auto; min-width: 220px; } #legend.folded, #legend3d.folded { display: none; } .lrow { display: flex; flex-wrap: wrap; gap: 4px; } .lrow button { height: 28px; font-size: 12px; margin: 0; } .lrow:not(:has(> button:not([hidden]))) { display: none; }
+    #selbar { left: 50%; transform: translateX(-50%); top: auto; bottom: calc(var(--hint-h, 24px) + 22px); width: max-content; max-width: calc(100% - 20px); border-radius: 12px; z-index: 3; } #selbar button { background: transparent; border-color: transparent; } #sel-del, #sel-item-del { color: var(--err); }
+    #layers { top: 54px; max-width: calc(100% - 20px); } #plan:has(> #layers:not([hidden])) > #selbar { top: auto; max-width: calc(100% - 20px); } #plan:has(> #layers:not([hidden])) > #legend { top: 98px; max-height: calc(100% - 108px); } #selform { top: 54px; }
+    #view3d-top > #legend3d { align-self: flex-end; max-width: 280px; } #show-row button:not(.on), #auto-build:not(.on) { opacity: 0.5; text-decoration: line-through; }
+    #status.done:not(.open) { display: none; } #status { max-height: 40%; } #status.open { z-index: 8; font-size: 12.5px; padding: 10px 14px; }
+    @media (max-width: 1240px) { :root { --side: 320px; } #saved, #sum { display: none; } }
+    @media (max-width: 1000px) and (min-width: 761px) { :root { --side: 290px; } body { grid-template-columns: 64px minmax(0, 1fr) 66px var(--side); } body:not([data-side]) { grid-template-columns: 64px minmax(0, 1fr) 66px 0; } }
+    /* a phone: the tools across the foot, the panel a sheet over the view with its tabs across its top */
+    @media (max-width: 760px) {
+      body, body:not([data-side]) { grid-template-columns: minmax(0, 1fr); grid-template-rows: 52px minmax(0, 1fr) auto; }
+      header { position: static; overflow: hidden; } #design-name { max-width: 34vw; }
+      body > main { grid-column: 1; grid-row: 2; }
+      #tools { grid-column: 1; grid-row: 3; flex-direction: row; overflow-x: auto; border: 0; border-top: 1px solid var(--line); padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); } #tools > button { min-width: 62px; height: 52px; } #tools > .phone { display: inline-flex; } #tools hr, #tools .spacer { display: none; } #tools > #mode-measure, #tools > #tool-pieces, #tools > #tool-tables, #tools > #help-menu-btn { order: 2; }
+      #tabs { display: none; } body[data-side] #tabs { display: flex; flex-direction: row; position: fixed; right: 0; top: 52px; width: min(94vw, 420px); z-index: 21; overflow-x: auto; border-bottom: 1px solid var(--line); padding: 4px 6px; } #tabs > button { min-width: 62px; height: 50px; } #tabs hr { display: none; }
+      body:is([data-side="pieces"], [data-side="tables"]) #tabs { display: none; }
+      aside, #settings { top: 110px; bottom: 0; right: 0; left: auto; width: min(94vw, 420px); z-index: 20; border-left: 1px solid var(--line); } body:is([data-side="pieces"], [data-side="tables"]) aside { top: 52px; }
+      #legend #legend-rows, #legend #loop-row { display: flex; } #legend .lhead { display: none; } #viewmode button { padding: 0 9px; } #plan-tools button { font-size: 0; gap: 0; padding: 0 8px; } #drawbar { top: 54px; } #drawbar select { max-width: 120px; }
+      #selbar { max-width: calc(100% - 16px); }
+    }
+    @media (pointer: coarse) {
+      .stepper button.step { width: 44px; height: 44px; } .stepper input[type=number] { height: 44px; width: 64px; min-width: 0; } #viewmode button, #plan-tools button { height: 40px; min-width: 44px; } #drawbar select { height: 40px; }
+      #options .field input[type=checkbox], input.rswitch { width: 46px; height: 28px; border-radius: 14px; } #options .field input[type=checkbox]::after, input.rswitch::after { width: 22px; height: 22px; } #options .field input[type=checkbox]:checked::after, input.rswitch:checked::after { left: 21px; }
+      #options button.q { width: 30px; height: 30px; font-size: 14px; } details.fine > summary { min-height: 44px; } #legend { top: 66px; } #layers { top: 66px; } #plan:has(> #layers:not([hidden])) > #selbar { top: auto; } #plan:has(> #layers:not([hidden])) > #legend { top: 122px; }
+      .finetune { height: 44px; } .lrow button { height: 44px; }
+    }
   </style>
 </head>
 <body>
@@ -588,6 +677,16 @@
       <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></symbol>
       <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
       <symbol id="i-layout" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></symbol>
+      <symbol id="i-pieces" viewBox="0 0 24 24"><path d="M4 20c0-9 7-16 16-16M10 20c0-5.500 4.500-10 10-10M4.600 15l5.600 1.500M8 9.500l4.500 3.600M14 5.500l1.800 5.500"/></symbol>
+      <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="1.500"/><path d="M12 6v12"/></symbol>
+      <symbol id="i-rail" viewBox="0 0 24 24"><path d="M8 3v18M16 3v18M5 7h14M5 12h14M5 17h14"/></symbol>
+      <symbol id="i-switch" viewBox="0 0 24 24"><path d="M8 21V3M8 15c0-5 8-4 8-12"/></symbol>
+      <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.500"/><circle cx="6" cy="18" r="2.500"/><path d="M8 7.500L20 17M8 16.500L20 7"/></symbol>
+      <symbol id="i-end" viewBox="0 0 24 24"><path d="M4 8h16M7 8v11M17 8v11M9 5v3M15 5v3"/></symbol>
+      <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="3.500"/></symbol>
+      <symbol id="i-mono" viewBox="0 0 24 24"><path d="M3 9h18v5H3zM7 14v6M17 14v6M8 6h8v3H8z"/></symbol>
+      <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 19L11 5l6 14M7.200 14h7.600M19 19h2"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/></symbol>
       <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 010 16z" fill="currentColor"/></symbol>
       <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
       <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></symbol>
@@ -600,62 +699,65 @@
       <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="var(--brand)"/><path d="M8 5v14M16 5v14" stroke="#fff" stroke-width="2"/><path d="M6 8.5h12M6 12h12M6 15.5h12" stroke="#fff" stroke-width="1.4" opacity="0.8"/></svg>
       <h1>Brick Track Designer</h1>
     </div>
-    <button id="toggle-panel" type="button" title="Show or hide the routes panel"><svg><use href="#i-panel"/></svg><span class="lbl">Routes</span></button>
-    <span class="sep"></span>
-    <span class="group" role="group" aria-label="Tool">
-      <button id="mode-select" class="on" type="button" title="Select tracks (S): click, Shift+click for more; drag to move them; Delete removes them"><svg><use href="#i-select"/></svg><span class="lbl">Select</span></button><button id="mode-draw" type="button" title="Lay track (D)"><svg><use href="#i-draw"/></svg><span class="lbl">Draw</span></button><button id="mode-measure" type="button" title="Measure (T): click two points for the distance in studs and mm and the angle between the tracks; Esc clears"><svg><use href="#i-measure"/></svg><span class="lbl">Measure</span></button>
-    </span>
-    <select id="radius" title="The curves Draw lays: Free bends to fit (R24 to R1000, any angle); LEGO radii with 22.5° ends; or one radius"></select>
-    <span class="sep"></span>
-    <span class="group" role="group" aria-label="History">
-      <button id="undo" type="button" title="Undo (Ctrl+Z)"><svg><use href="#i-undo"/></svg><span class="lbl">Undo</span></button><button id="redo" type="button" title="Redo (Ctrl+Shift+Z)"><svg><use href="#i-redo"/></svg><span class="lbl">Redo</span></button>
-    </span>
-    <span class="sep"></span>
-    <button id="templates-open" type="button" title="Templates: starting points with pictures. Search them, filter them, star the ones you use"><svg><use href="#i-layout"/></svg><span class="lbl">Templates</span></button>
-    <span class="spacer"></span>
-    <button id="fit" type="button" title="Fit the track in view (F; with tracks selected, F fits just those)"><svg><use href="#i-fit"/></svg><span class="lbl">Fit</span></button>
-    <button id="toggle-3d" class="on" type="button" title="Show or hide the 3D preview (P)"><svg><use href="#i-cube"/></svg><span class="lbl">3D</span></button>
-    <button id="settings-open" type="button" title="Settings for the pieces: track, ballast, switches, joints, fit (,)"><svg><use href="#i-sliders"/></svg><span class="lbl">Settings</span></button>
-    <span class="sep"></span>
-    <button id="file-menu-btn" class="menubtn" type="button" popovertarget="file-menu" aria-haspopup="menu" title="Open, save and recent designs"><svg><use href="#i-open"/></svg><span class="mlbl">File</span><span class="caret" aria-hidden="true">▾</span></button>
+    <button id="file-menu-btn" class="menubtn quiet" type="button" popovertarget="file-menu" aria-haspopup="menu" title="This design: open, save, rename and recent designs"><span id="design-name" class="mlbl">Untitled design</span><span class="caret" aria-hidden="true">▾</span></button>
     <div id="file-menu" class="menu" popover role="menu" aria-label="File">
       <button id="load" type="button" role="menuitem" title="Open a saved design (.btd.json) or a problem report (.zip)"><svg><use href="#i-open"/></svg><span>Open…</span><kbd>Ctrl+O</kbd></button>
       <button id="recent-open" type="button" role="menuitem" title="The last 20 designs that were built in this browser: get one back, or download it"><svg><use href="#i-list"/></svg><span>Recent designs…</span></button>
       <button id="save" type="button" role="menuitem" title="Save the design as a file; it's also kept in this browser as you work"><svg><use href="#i-save"/></svg><span>Save</span><kbd>Ctrl+S</kbd></button>
       <button id="save-as" type="button" role="menuitem" title="Save the design as a file under a new name"><svg><use href="#i-save"/></svg><span>Save as…</span><kbd>Shift+Ctrl+S</kbd></button>
+      <button id="rename" type="button" role="menuitem" title="Give the design a name: its files are called by it"><svg><use href="#i-draw"/></svg><span>Rename…</span></button>
       <hr>
       <button id="clear" type="button" role="menuitem" class="danger" title="Remove all the track (Undo brings it back)"><svg><use href="#i-trash"/></svg><span>Clear all track</span></button>
     </div>
-    <button id="export-stl" type="button" class="primary" title="Download the parts to print (STL files)"><svg><use href="#i-download"/></svg><span class="mlbl">STL</span></button>
-    <button id="export-3mf" type="button" title="Download the parts to print as one 3MF, packed onto print beds"><svg><use href="#i-download"/></svg><span class="mlbl">3MF</span></button>
-    <button id="print-menu-btn" class="menubtn" type="button" popovertarget="print-menu" aria-haspopup="menu" title="Send the parts to a slicer"><svg><use href="#i-print"/></svg><span class="mlbl">Print</span><span class="caret" aria-hidden="true">▾</span></button>
-    <div id="print-menu" class="menu" popover role="menu" aria-label="Print">
-      <button id="print-easyprint" type="button" role="menuitem"><svg><use href="#i-print"/></svg><span>Print with EasyPrint</span></button>
-      <button id="print-prusaslicer" type="button" role="menuitem"><svg><use href="#i-print"/></svg><span>Open in PrusaSlicer</span></button>
-      <button id="print-orcaslicer" type="button" role="menuitem"><svg><use href="#i-print"/></svg><span>Open in OrcaSlicer</span></button>
-      <button id="print-bambustudio" type="button" role="menuitem"><svg><use href="#i-print"/></svg><span>Open in Bambu Studio</span></button>
-      <button id="calib-open" type="button" role="menuitem" title="Print a few small test pieces, pick the ones that fit LEGO best, and the fits are set for your printer"><svg><use href="#i-sliders"/></svg><span>Calibrate the fits…</span></button>
-    </div>
-    <button id="parts-menu-btn" class="menubtn" type="button" popovertarget="parts-menu" aria-haspopup="menu" title="The parts list, and the parts as a library for the layout designer"><svg><use href="#i-list"/></svg><span class="mlbl">Parts</span><span class="caret" aria-hidden="true">▾</span></button>
-    <div id="parts-menu" class="menu" popover role="menu" aria-label="Parts">
-      <button id="parts-open" type="button" role="menuitem" title="The parts list: what to buy and what to print"><svg><use href="#i-list"/></svg><span>Parts list…</span></button>
-      <button id="export-layout" type="button" role="menuitem" title="Download the parts as a parts library for the layout designer"><svg><use href="#i-layout"/></svg><span>Parts library for the layout designer</span></button>
+    <span id="saved" title="Your work is always kept in this browser. Save makes a file of it"></span>
+    <button class="quiet icon" id="undo" type="button" title="Undo (Ctrl+Z)"><svg><use href="#i-undo"/></svg></button><button class="quiet icon" id="redo" type="button" title="Redo (Ctrl+Shift+Z)"><svg><use href="#i-redo"/></svg></button>
+    <span class="spacer"></span>
+    <span id="sum"></span>
+    <button id="notes-btn" type="button" aria-expanded="false" aria-controls="status" hidden></button>
+    <button id="print-menu-btn" class="menubtn primary" type="button" popovertarget="print-menu" aria-haspopup="menu" title="Get the parts to print: a file, a slicer, the parts list"><svg><use href="#i-print"/></svg><span class="mlbl">Print</span><span class="caret" aria-hidden="true">▾</span></button>
+    <div id="print-menu" class="menu wide" popover role="menu" aria-label="Print">
+      <b class="mh">Save a file</b>
+      <button id="export-3mf" type="button" role="menuitem" title="Download the parts to print as one 3MF, packed onto print beds"><span class="mi">3MF<small>One file, arranged on print beds</small></span></button>
+      <button id="export-stl" type="button" role="menuitem" title="Download the parts to print (STL files)"><span class="mi">STL<small>One file for each part</small></span></button>
+      <b class="mh">Open in</b>
+      <button id="print-orcaslicer" type="button" role="menuitem"><span class="mi">OrcaSlicer</span></button>
+      <button id="print-bambustudio" type="button" role="menuitem"><span class="mi">Bambu Studio</span></button>
+      <button id="print-prusaslicer" type="button" role="menuitem"><span class="mi">PrusaSlicer</span></button>
+      <button id="print-easyprint" type="button" role="menuitem"><span class="mi">EasyPrint</span></button>
+      <b class="mh">Before you print</b>
+      <button id="parts-open" type="button" role="menuitem" title="The parts list: what to buy and what to print"><span class="mi">Parts list…<small>What to buy and what to print</small></span></button>
+      <button id="calib-open" type="button" role="menuitem" title="Print a few small test pieces, pick the ones that fit LEGO best, and the fits are set for your printer"><span class="mi">Calibrate the fits…<small>Find what fits LEGO on your printer</small></span></button>
+      <b class="mh">For your layout</b>
+      <button id="export-layout" type="button" role="menuitem" title="Download the parts as a parts library for the layout designer"><span class="mi">Parts for the layout designer</span></button>
     </div>
     <input id="load-file" type="file" accept=".json,application/json,.zip,application/zip" hidden>
-    <span class="sep"></span>
-    <button id="help-menu-btn" class="menubtn" type="button" popovertarget="help-menu" aria-haspopup="menu" title="Help, about, light or dark"><svg><use href="#i-info"/></svg><span class="mlbl">Help</span><span class="caret" aria-hidden="true">▾</span></button>
-    <div id="help-menu" class="menu" popover role="menu" aria-label="Help">
-      <button id="about-open" type="button" role="menuitem" title="How to use it, the keys, and about Brick Track Designer"><svg><use href="#i-info"/></svg><span>Help and about…</span></button>
-      <button id="theme" type="button" role="menuitem" title="Light or dark: follows the system (click for light, then dark)"><svg><use href="#i-theme"/></svg><span class="theme-lbl">Look: as the system</span></button>
-      <a id="source-link" role="menuitem" href="https://github.com/aronwk-aaron/brick-track-designer" target="_blank" rel="noopener" title="Source code on GitHub"><svg class="solid"><use href="#i-github"/></svg><span>Source code</span></a>
-    </div>
   </header>
+  <nav id="tools" aria-label="Tools">
+    <button id="mode-select" class="on" type="button" title="Select tracks (S): click, Shift+click for more; drag to move them; Delete removes them"><svg><use href="#i-select"/></svg><span>Select</span></button>
+    <button id="mode-draw" type="button" title="Lay track (D)"><svg><use href="#i-draw"/></svg><span>Draw</span></button>
+    <button id="mode-measure" type="button" title="Measure (T): click two points for the distance in studs and mm and the angle between the tracks; Esc clears"><svg><use href="#i-measure"/></svg><span>Measure</span></button>
+    <hr>
+    <button id="templates-open" type="button" title="Templates: starting points with pictures. Search them, filter them, star the ones you use"><svg><use href="#i-layout"/></svg><span>Templates</span></button>
+    <button id="tool-pieces" type="button" title="LEGO's and BrickTracks' track pieces, laid one after another, and whole circles"><svg><use href="#i-pieces"/></svg><span>Pieces</span></button>
+    <button id="tool-tables" type="button" title="The tables or modules your layout stands on: the track is cut where they meet"><svg><use href="#i-table"/></svg><span>Tables</span></button>
+    <button id="toggle-panel" class="phone" type="button" title="Your tracks"><svg><use href="#i-list"/></svg><span>Tracks</span></button>
+    <button id="settings-open" class="phone" type="button" title="Settings for the pieces (,)"><svg><use href="#i-sliders"/></svg><span>Settings</span></button>
+    <span class="spacer"></span>
+    <button id="help-menu-btn" class="menubtn" type="button" popovertarget="help-menu" aria-haspopup="menu" title="Help, about, light or dark, report a problem"><svg><use href="#i-info"/></svg><span>Help</span></button>
+    <div id="help-menu" class="menu" popover role="menu" aria-label="Help">
+    <button id="about-open" type="button" role="menuitem" title="How to use it, the keys, and about Brick Track Designer"><svg><use href="#i-info"/></svg><span>Help and about…</span></button>
+    <button id="theme" type="button" role="menuitem" title="Light or dark: follows the system (click for light, then dark)"><svg><use href="#i-theme"/></svg><span class="theme-lbl">Look: as the system</span></button>
+    <button id="report-open" type="button" role="menuitem" title="Something looks wrong? Downloads a zip with the design, the settings, what the build said and two pictures, to send to whoever can look into it"><svg><use href="#i-info"/></svg><span>Report a problem…</span></button>
+    <a id="source-link" role="menuitem" href="https://github.com/aronwk-aaron/brick-track-designer" target="_blank" rel="noopener" title="Source code on GitHub"><svg class="solid"><use href="#i-github"/></svg><span>Source code</span></a>
+    </div>
+  </nav>
+  <nav id="tabs" role="tablist" aria-label="Panel" aria-orientation="vertical"></nav>
   <aside>
-    <div class="head"><h2 id="routes-title">Routes</h2><button id="expert-toggle" type="button" aria-pressed="false" aria-label="Expert tools">Expert<span class="xt">tools</span></button><button id="add-route" type="button" title="Add a route by numbers">+ Route</button></div>
+    <div class="head"><h2 id="routes-title">Tracks</h2><button id="add-route" type="button" title="Add a track by numbers">+ Track</button><button class="side-close quiet icon" type="button" title="Close the panel">✕</button></div>
     <div id="routes"></div>
-    <details id="circle"><summary title="Lay a whole circle of curve in one step, in equal pieces">Full circle</summary><div id="circle-body"></div></details>
-    <details id="palette"><summary title="Bought track pieces (LEGO&#39;s and BrickTracks&#39;), laid one at a time on the selected route&#39;s end">Parts palette</summary><div id="palette-body"></div></details>
-    <details id="tables"><summary title="The tables (modules) the layout is laid across: the track is cut where they meet">Tables<span id="tables-count" class="count"></span></summary><div id="tables-body"></div></details>
+    <details id="circle" open><summary title="Lay a whole circle of curve in one step, in equal pieces">Full circle</summary><div id="circle-body"></div></details>
+    <details id="palette" open><summary title="Bought track pieces (LEGO&#39;s and BrickTracks&#39;), laid one at a time on the selected route&#39;s end">Parts palette</summary><div id="palette-body"></div></details>
+    <details id="tables" open><summary title="The tables (modules) the layout is laid across: the track is cut where they meet">Tables<span id="tables-count" class="count"></span></summary><div id="tables-body"></div></details>
     <details id="cutpaths"><summary title="Cuts drawn by hand along and between tracks, where they are one part (expert)">Cut paths<span id="cutpaths-count" class="count"></span></summary><div id="cutpaths-body"></div></details>
     <details id="trackwork"><summary title="The check rails, flangeway cuts, points and levers the app works out, each to change by hand">Trackwork<span id="trackwork-count" class="count"></span></summary><div id="trackwork-body"></div></details>
   </aside>
@@ -687,19 +789,21 @@
   </dialog>
   <section id="settings" hidden aria-label="Settings">
     <div class="shead">
-      <h2>Settings</h2>
-      <input id="settings-search" type="search" placeholder="Find a setting…" title="Show only the settings whose name or description has this in it">
-      <button id="settings-fold" type="button" title="Fold every section (or open them all)">Fold all</button>
-      <button id="settings-close" type="button" title="Hide the settings (,)">✕</button>
+      <h2 id="settings-title">Settings</h2>
+      <button id="settings-close" class="side-close quiet icon" type="button" title="Close the panel (,)">✕</button>
+      <input id="settings-search" type="search" placeholder="Find a setting…" title="Find a setting in any tab, by its name or description">
     </div>
     <div id="options"><div id="options-body"></div></div>
   </section>
   <main>
+    <div id="viewmode" class="chip seg3" role="group" aria-label="View"><button id="view-plan" type="button" title="The plan alone (P)">Plan</button><button id="view-both" type="button" title="The plan and the 3D view (P)">Both</button><button id="view-3d" type="button" title="The 3D view alone">3D</button></div>
     <div id="plan">
+      <div id="drawbar" class="chip" hidden><select id="radius" title="The curves Draw lays: Free bends to fit (R24 to R1000, any angle); LEGO radii with 22.5° ends; or one radius"></select></div>
+      <div id="plan-tools" class="chip"><button id="legend-fold" class="quiet" type="button" aria-expanded="false" title="What the plan shows, and what its marks mean"><svg><use href="#i-layers"/></svg>Layers</button><button class="quiet" id="fit" type="button" title="Fit the track in view (F; with tracks selected, F fits just those)"><svg><use href="#i-fit"/></svg>Fit</button></div>
       <canvas id="track"></canvas>
-      <div id="empty" hidden><div><b>Lay some track</b>In Draw mode (<kbd>D</kbd>), click a grid point to start, then click where the track should go.<br>Templates: ready-made switches, crossings and yards, with pictures.<br>Parts palette (left): LEGO and BrickTracks track pieces, laid one after another.<br>Full circle (left): a ring of equal curves in one step.</div></div>
+      <div id="empty" hidden><div><b>Lay some track</b>In Draw mode (<kbd>D</kbd>), click a grid point to start, then click where the track should go.<br>Templates: ready-made switches, crossings and yards, with pictures.<br>Pieces: LEGO's and BrickTracks' track, laid one after another, and whole circles.</div></div>
       <div id="legend" class="chip">
-        <div class="lhead"><b>Legend</b><button id="dim-plain" type="button" hidden aria-pressed="false" title="By hand only: every track with nothing by hand is drawn faint, so what was cut, set or edited by hand stands out: a track's own cuts, settings, stretches, sleepers and rails, the points, levers and check rails edited on it, tracks taken apart, and the tracks a cut path lies along. Off to start with; nothing in the design changes.">By hand only</button><button id="legend-fold" type="button" title="Fold the legend away (or open it)">–</button></div>
+        <div class="lrow"><button id="expert-toggle" type="button" aria-pressed="false" aria-label="Expert tools">Fine-tuning on the plan</button><button id="dim-plain" type="button" hidden aria-pressed="false" title="By hand only: every track with nothing by hand is drawn faint, so what was cut, set or edited by hand stands out: a track's own cuts, settings, stretches, sleepers and rails, the points, levers and check rails edited on it, tracks taken apart, and the tracks a cut path lies along. Off to start with; nothing in the design changes.">By hand only</button></div>
         <label id="pick-row" hidden title="What a click on the plan takes, in Select. Everything: whatever is under the pointer. One kind: only that, so it can be reached under the others (a joint under its points, a cut on a stretch) and the rest is left alone.">Clicks pick <select id="pick" aria-label="What a click on the plan takes"></select></label>
         <label id="loop-row" hidden title="A track in a closed loop reshaped: the loop can't stay closed, so one joint opens. The changed end (default): the rest stays put and the joint under the pointer opens. The far side: the rest swings round with the change and the joint at the track's other end opens.">Loops open at <select id="loop-opens" aria-label="Where a loop opens when a track in it is reshaped"></select></label>
         <div id="legend-rows">
@@ -724,7 +828,6 @@
           <span id="legend-grip" data-layer="grips"><i class="grip"></i>anti-stud tubes (grip the plate)</span>
           <span id="legend-hint" class="hintline">Click a row to hide it; hover the plan for what a click does.</span>
         </div>
-        <button id="help-open" type="button" title="How to use the editor (?)">? Help</button>
       </div>
       <dialog id="help" class="chip" aria-label="Help">
         <h3 id="about">About</h3>
@@ -741,7 +844,7 @@
           <a href="https://collab.aronwk.com" target="_blank" rel="noopener">collab.aronwk.com</a>
           (<a href="https://github.com/collaborative-brick-layout-designer/web" target="_blank" rel="noopener">source</a>),
           or the desktop app (<a href="https://github.com/collaborative-brick-layout-designer/desktop" target="_blank" rel="noopener">source and downloads</a>).
-          ⬇ Layout parts gives it your printed track as parts.</p>
+          Print › Parts for the layout designer gives it your printed track as parts.</p>
         <h3>Templates</h3>
         <ul>
           <li>Templates opens the template browser: a picture, a name and the size for each starting point, in sections. Type in the search box (every word must fit), or press a Kind, Gauge, Track or Radius button to narrow them; Clear undoes all of that.</li>
@@ -755,7 +858,7 @@
         </ul>
         <h3>A full circle</h3>
         <ul>
-          <li>Full circle (under the routes) adds a closed ring of curve in equal pieces: pick its radius and how many pieces, and it says each piece's size and whether it fits the print bed. R40 and smaller default to 16 pieces, R56 to R120 to 32, bigger to 64. It's one route, and it builds as one part for each piece.</li>
+          <li>Full circle (Pieces, in the tools) adds a closed ring of curve in equal pieces: pick its radius and how many pieces, and it says each piece's size and whether it fits the print bed. R40 and smaller default to 16 pieces, R56 to R120 to 32, bigger to 64. It's one route, and it builds as one part for each piece.</li>
           <li>If a bigger piece needs it, Add raises Piece length (Settings › Cutting and joints) so the pieces stay whole. A piece that doesn't fit the bed is cut again: use more pieces.</li>
         </ul>
         <h3>Laying track</h3>
@@ -763,10 +866,10 @@
           <li><kbd>D</kbd> or ✎ Draw, then click a grid point or a track's end to start; move to see the track; click to lay it and carry on.</li>
           <li>Split and merge: with one track selected, <kbd>S</kbd> with the pointer on it (or the Split button, then a click on it) cuts it in two at the nearest whole stud, at least a stud in from either end; the two halves keep everything that was on that part (guard rails, third rail, ends, hand edits, heights). Select two tracks that meet end to end and press Merge to make them one.</li>
           <li>Cuts into parts (expert): the app cuts long track into parts itself (Settings › Cutting and joints). To choose where, open a track's card, Cuts into parts, press Add a cut…, then click on the track: it is cut there, a whole stud along, with an ordinary track end each side, and stays one route. Each cut is a number in the card (studs from the track's start, at least 2 in from its ends and 2 apart); ✕ takes it out. Only these cuts: the app adds none of its own on that track. Keep the cuts it has now: makes the app's cuts the track's own, so later changes don't move them. Automatic cuts: back to the app's. Cuts are shown on the plan as orange lines across the track (dashed while the app may add its own). A cut is not made in points or a crossing, nor where the track is one part with a track beside it: the warnings say which. Hand cuts need Long track cut into: Track pieces. They go with the track when it is moved, turned, split, joined or reshaped; one left past the end of a shortened track is kept in the card, marked, and not made.</li>
-          <li>Cut paths (expert): where tracks are one part (points, a crossover, a yard's throat) no ordinary track end can be made, so the cut is drawn. Open Cut paths (left panel), press Add a cut path…, then click its points on the plan: they snap to the corners between studs, so the cut runs between the studs and never through one; a slant is laid as steps. Start outside the part or on another cut, end outside it or on another cut, and press <kbd>Enter</kbd> (<kbd>Backspace</kbd> takes the last point back, <kbd>Esc</kbd> cancels). A path may run along a track's centre line, between two tracks, or across them, and round a frog. It cuts every part it crosses from edge to edge; the two sides join as Settings › Cutting and joints › Parts join with says, or as the path's own Joint in the panel. Click a path to select it: drag a corner or the whole path, <kbd>Delete</kbd> removes it; while one is drawn or selected, where no cut may go (blades' moving lengths, frogs) is shown in pale red. Not made, and drawn red with the reason: through a blade's moving length, within 2 studs of a frog, down a rail, less than 2 studs beside another cut, ending inside a part, leaving a sliver or a part in two. A path goes with its tracks when they are all moved, turned or mirrored together; if only some move, it stays. Cuts across one track (its card's Cuts into parts) can be clicked and dragged along the track on the plan too. Cut paths need Long track cut into: Track pieces.</li>
+          <li>Cut paths (expert): where tracks are one part (points, a crossover, a yard's throat) no ordinary track end can be made, so the cut is drawn. Open Cut paths (under your tracks, with fine-tuning on), press Add a cut path…, then click its points on the plan: they snap to the corners between studs, so the cut runs between the studs and never through one; a slant is laid as steps. Start outside the part or on another cut, end outside it or on another cut, and press <kbd>Enter</kbd> (<kbd>Backspace</kbd> takes the last point back, <kbd>Esc</kbd> cancels). A path may run along a track's centre line, between two tracks, or across them, and round a frog. It cuts every part it crosses from edge to edge; the two sides join as Settings › Cutting and joints › Parts join with says, or as the path's own Joint in the panel. Click a path to select it: drag a corner or the whole path, <kbd>Delete</kbd> removes it; while one is drawn or selected, where no cut may go (blades' moving lengths, frogs) is shown in pale red. Not made, and drawn red with the reason: through a blade's moving length, within 2 studs of a frog, down a rail, less than 2 studs beside another cut, ending inside a part, leaving a sliver or a part in two. A path goes with its tracks when they are all moved, turned or mirrored together; if only some move, it stays. Cuts across one track (its card's Cuts into parts) can be clicked and dragged along the track on the plan too. Cut paths need Long track cut into: Track pieces.</li>
           <li>Settings of its own (expert): a track can have its own ballast or sleepers (and their width and gap), studs, underside and grip, and be bought or printed, over the design's settings. Open its card: Bed and underside; Bought track under Cuts into parts; check rails and flangeways under Rails; a buffer stop's under Ends; what raised track stands on under Height and grade; Labels; a track with a banked curve has its ramps' settings under Shape. Each says the design's value (Design default: …) until you choose one; then the design's is said under it, with Use the design default. Choosing the design's own value is the same as not choosing. Tracks that are one part (they meet in points or a crossing, their beds are within 2 studs, or one passes within a lever's reach of another's points) share these: the first of them in the list with its own wins, and a warning names both. Tracks joined end to end are two parts, so one can be on a solid bed and the next on sleepers. In Settings, a setting some tracks have their own of says which. (Tracks built apart aren't checked against each other for running over each other: tracks that close are one part anyway.) Ballast lifts the track a plate (3.2 mm), with two layers, two plates: a track without it beside one with it wants plates under it. More of its own (the next section of the card) has the rest of what a part is made with, each group only where it applies: check rails and flangeways (length 1.25 to 10 studs, width 1 to 3 mm, end flare 0 to 4 mm, flangeway 1 to 4 mm wide and 1 to 6 deep); buffer stops, on a track with one; what a raised track stands on; and labels, on a flat underside. A track with its own settings that runs up to points (a wye or a switch starting on its end): its last 4 studs there are built as part of the points, with their settings, and its own start an ordinary track end before them (an end connector has no room at the points' toe); a track under 8 studs long is one part with the points.</li>
           <li>Stretches (expert): part of a track can have its own of the same settings. In the track's card, Bed and underside, press Add a stretch…, then press on the track on the plan where the stretch starts and drag along it to where it ends (whole studs, at least 2 long; <kbd>Esc</kbd> cancels); then set what it has in the card, where its from and to can be typed too (whole studs from the track's start); each setting says the track's (As the track: …) until you choose one. The track is cut at a stretch's ends, with an ordinary track end each side, and stays one route; no piece under 2 studs is left beside a stretch (it is built to the track's end or the stretch before instead). Stretches go with the track when it is turned, split, merged or reshaped; one left past the end of a shortened track is kept, said so, and not built. A selected track's stretches are drawn with an orange line. On the plan, click a stretch of the selected track to select it, then drag it, or one of its ends, along the track: it moves on whole studs and stops at the track's ends and at the stretch beside it, and says why it stopped. The numbers in the card follow. <kbd>Delete</kbd> takes the selected stretch out. Each is one undo step.</li>
-          <li>Expert tools (the button at the top of the routes panel; off to start with, remembered in this browser, not kept in the design): shows what an expert edits one by one, on the plan and in the cards: cuts across a track, cut paths, stretches, and a track's own settings (the cards' Bed and underside and Cuts into parts, the Cut paths panel, the Pick list in the legend). Hidden, nothing in the design changes and it is built the same: cuts and stretches stay drawn on the plan, a click picks the track under them, and a track that has any says so on its card ("Has 2 cuts by hand, 1 stretch") with Show, which turns the tools on. The things marked (expert) below need them shown.</li>
+          <li>Fine-tuning, or expert tools (the Fine-tune line on a track's card, or Layers over the plan; off to start with, remembered in this browser, not kept in the design): shows what an expert edits one by one, on the plan and in the cards: cuts across a track, cut paths, stretches, and a track's own settings (the cards' Bed and underside and Cuts into parts, the Cut paths panel, the Pick list in the legend). Hidden, nothing in the design changes and it is built the same: cuts and stretches stay drawn on the plan, a click picks the track under them, and a track that has any says so on its card ("Has 2 cuts by hand, 1 stretch") with Show, which turns the tools on. The things marked (expert) below need them shown.</li>
           <li>Selecting a cut, a cut path, a stretch or a joint (expert): click it on the plan in Select. The bar over the plan says what it is ("Cut across T1, 12 studs from its start") and has only what can be done with it, and its card comes over the routes' cards with its numbers to type: a cut's studs from the track's start, a stretch's from and to, a cut path's corners (x, y in studs). <kbd>Delete</kbd> (or Delete on the bar or the card) takes it out, the arrow keys move it a stud (<kbd>Shift</kbd>: eight; a cut or a stretch along its track, the way the arrow points), <kbd>Esc</kbd> lets go of it. Each is one undo step. A click on a track or on empty ground lets go of it; tracks and tables are selected as ever.</li>
           <li>Clicks pick (expert; in the legend): what a click on the plan takes in Select. Everything, to start with: whatever is under the pointer. Tracks and tables; Cuts and cut paths; Stretches (every track's are drawn and can be picked, not only the selected track's); Sleepers; Rail gaps, guard and check rails (the rails edited by hand: click a gap, a stretch of guard rails or a check rail you added, then drag it along its track, press an arrow key, type where it is on its card, or Delete it; its side and size are on the track's card, Rails); Joints (a click on a joint selects it, also a branch's under its points); Points, levers, check rails. Everything doesn't take sleepers or rail edits: they lie all along a track. With one kind picked a click takes only that and leaves the rest alone, and the hint line says which. Remembered in this browser.</li>
           <li>By hand only (expert; a button at the top of the legend, off to start with, remembered in this browser): every track with nothing by hand is drawn faint, so what was cut, set or edited by hand is seen at a glance: a track's own cuts, settings, stretches, sleepers and rails, the points, levers and check rails edited on it, tracks taken apart or meant to run close, and the tracks a cut path lies along. Nothing in the design changes.</li>
@@ -786,7 +889,7 @@
         </ul>
         <h3>Routes by numbers</h3>
         <ul>
-          <li>Each track is a route, with a card in the Routes panel (click its line to open it): its Shape (straights and curves, each to change, remove or add to), its Place (name, start, heading, and its own gauge where it isn't the design's), its Height and grade, its Ends (an end connector or a buffer stop; a branch's lever side), and Guard rails and dual gauge. + Route adds one by numbers.</li>
+          <li>Each track is a route, with a card under Tracks (click its line to open it): its Shape (straights and curves, each to change, remove or add to), its Place (name, start, heading, and its own gauge where it isn't the design's), its Height and grade, its Ends (an end connector or a buffer stop; a branch's lever side), and Guard rails and dual gauge. + Route adds one by numbers.</li>
           <li>Mixed gauges: Settings › Track and sleepers › Gauge for new tracks is the design's gauge; a route's own Gauge (its card › Place; empty: the design's) makes that one track narrower or wider, a narrow-gauge line in a standard-gauge layout, say. Tracks of different gauges cross (each one's flangeways cut through the other's rails) and run side by side; points between them aren't built (the build says where). Only track at 4 studs is ever bought LEGO or BrickTracks track.</li>
           <li>Each number's range is in its tip (hover it, or hold a finger on it) and under the card's fields; a number outside it is held to it.</li>
         </ul>
@@ -797,9 +900,9 @@
           <li>The Trackwork panel has each one's numbers, and a three-way's branches one at a time; also the check rails (to lengthen, move in or take out) and the flangeway cuts (to lengthen). What you change by hand is marked Edited, and Reset puts it back.</li>
           <li>Edits go with their track when it's moved, turned or mirrored. One whose trackwork is gone (its track deleted) is listed there as Left over, to remove.</li>
         </ul>
-        <h3>Bought track: the parts palette</h3>
+        <h3>Bought track: Pieces</h3>
         <ul>
-          <li>The Parts palette (under the routes) lays LEGO's and BrickTracks' track pieces one at a time: on the end of the selected route, or as a new route with nothing selected. ↶ and ↷ lay a curve to the left or the right. A switch's branch is a route of its own.</li>
+          <li>Pieces, in the tools on the left, lays LEGO's and BrickTracks' track pieces one at a time: on the end of the selected route, or as a new route with nothing selected. ↶ and ↷ lay a curve to the left or the right. A switch's branch is a route of its own.</li>
           <li>With a route selected, "Switch laid from its" picks which end of a switch goes on the route's end: the toe (the blades), the end of the straight or the end of the branch. The route then goes on through the switch to its toe, and the other way out of the toe is a new route. That is how the far switch of a passing loop is laid.</li>
           <li>Track that's exactly one of those pieces is bought, not printed (green and purple in the 3D view), as Settings › Bought track says; on ballast, the ballast under it is printed.</li>
         </ul>
@@ -810,9 +913,9 @@
         </ul>
         <h3>Settings</h3>
         <ul>
-          <li>Calibrate the fits (Print menu, or Settings › Fits): prints a few small test pieces, each marked with its value. Try them on real LEGO, come back, pick the best on each row, and the stud, underside and axle fits are set in this design and in new ones you start in this browser.</li>
-          <li>Settings (<kbd>,</kbd> or the toolbar) has everything about how the pieces are made: track, ballast, underside, the switches' points and throws, the print bed and cutting, bought track, joints, labels, fit, monorail. Find a setting… searches them; each section folds.</li>
-          <li>Each setting shows its range and default. The round <i>i</i> by a setting shows pictures of its choices side by side. One that can't be changed now is greyed out and says why. Reset to defaults is at the bottom.</li>
+          <li>Calibrate the fits (Print, or the Fits tab): prints a few small test pieces, each marked with its value. Try them on real LEGO, come back, pick the best on each row, and the stud, underside and axle fits are set in this design and in new ones you start in this browser.</li>
+          <li>The settings (the tabs down the right, or <kbd>,</kbd>) have everything about how the pieces are made: track, ballast, underside, the switches' points and throws, the print bed and cutting, bought track, joints, labels, fit, monorail. Find a setting… searches every tab. The ones few designs change are under Fine-tune, and a dot on a tab says something in it isn't at its default.</li>
+          <li>The ? by a setting says what it does, its range and its default, and compares its choices side by side. One that can't be changed now is greyed out and says why. Reset every setting is at the bottom.</li>
         </ul>
         <h3>The 3D view, and building</h3>
         <ul>
@@ -877,7 +980,7 @@
       <div id="coords" class="chip"></div>
     </div>
     <div id="splitter" title="Drag to resize; double-click to reset"></div>
-    <div id="view3d"><div id="buildstatus" class="chip" hidden><span class="spin"></span><span id="build-what">Building…</span> <span id="build-time"></span><span class="bar"><i id="build-bar"></i></span><button id="build-stop" type="button" title="Stop this build (the 3D view stays as it was; Rebuild when you're ready)">Stop</button></div><div id="view3d-top"><div id="views" class="chip"><button id="view-top" type="button" title="Look at the top">Top</button><button id="view-under" type="button" title="Look at the underside, to see where it grips">Underside</button><button id="view-frame" type="button" title="Fit the piece in the view (or double-click it)">Frame</button><button id="report-open" type="button" title="Something looks wrong? Downloads a zip with the design, the settings, what the build said and two pictures, to send to whoever can look into it">Report a problem</button><span class="sep" id="views-sep2"></span><button class="show on" data-show="track" type="button" title="Show or hide the track (bases)">Track</button><button class="show on" data-show="bought" type="button" title="Show or hide the bought parts (LEGO's green, BrickTracks' purple): not printed">Bought</button><button class="show on" data-show="points" type="button" title="Show or hide the points">Points</button><button class="show on" data-show="throw" type="button" title="Show or hide the throws">Throws</button><button class="show on" data-show="lever" type="button" title="Show or hide the levers">Levers</button><button class="show on" id="show-supports" data-show="supports" type="button" title="Show or hide the breakaway print supports (orange): printed with the part, snapped off after">Supports</button><span class="sep"></span><button class="tog on" id="auto-build" type="button">Auto</button><span class="sep"></span><label class="explode" title="Pull the parts apart to see where they separate">Explode <input id="explode" type="range" min="0" max="1" step="0.02" value="0"></label></div><div id="legend3d" class="chip" hidden><div class="lhead"><b>Colours</b><button id="legend3d-fold" type="button" title="Fold the colours away (or open them)">–</button></div><div id="legend3d-rows"></div><small id="throw-note" hidden></small></div></div><div id="status" class="chip"><span id="info"></span><span id="error"></span><button id="rebuild" type="button" hidden>Rebuild</button></div></div>
+    <div id="view3d"><div id="buildstatus" class="chip" hidden><span class="spin"></span><span id="build-what">Building…</span> <span id="build-time"></span><span class="bar"><i id="build-bar"></i></span><button id="build-stop" type="button" title="Stop this build (the 3D view stays as it was; Rebuild when you're ready)">Stop</button></div><div id="view3d-top"><div id="views" class="chip"><button id="view-top" type="button" title="Look at the top">Top</button><button id="view-under" type="button" title="Look at the underside, to see where it grips">Underside</button><button id="view-frame" type="button" title="Fit the piece in the view (or double-click it)">Frame</button><span class="sep"></span><label class="explode" title="Pull the parts apart to see where they separate">Explode <input id="explode" type="range" min="0" max="1" step="0.02" value="0"></label><span class="sep"></span><button id="legend3d-fold" type="button" aria-expanded="false" title="What the colours are, and which parts are shown"><svg><use href="#i-layers"/></svg>Parts</button></div><div id="legend3d" class="chip folded" hidden><div id="legend3d-rows"></div><div class="lrow" id="show-row"><span class="sep" id="views-sep2" hidden></span><button class="show on" data-show="track" type="button" title="Show or hide the track (bases)">Track</button><button class="show on" data-show="bought" type="button" title="Show or hide the bought parts (LEGO's green, BrickTracks' purple): not printed">Bought</button><button class="show on" data-show="points" type="button" title="Show or hide the points">Points</button><button class="show on" data-show="throw" type="button" title="Show or hide the throws">Throws</button><button class="show on" data-show="lever" type="button" title="Show or hide the levers">Levers</button><button class="show on" id="show-supports" data-show="supports" type="button" title="Show or hide the breakaway print supports (orange): printed with the part, snapped off after">Supports</button></div><div class="lrow"><button class="tog on" id="auto-build" type="button">Build as I draw</button></div><small id="throw-note" hidden></small></div></div><div id="status" class="chip"><span id="info"></span><span id="error"></span><button id="rebuild" type="button" hidden>Rebuild</button></div></div>
     <!-- (the inspector: the selected cut, path, stretch, sleeper, rail edit, joint or trackwork, over the foot of the 3D view) -->
     <div id="itemcard" class="chip" role="dialog" aria-label="Selected item" hidden></div>
   </main>
