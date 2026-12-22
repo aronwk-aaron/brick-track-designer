@@ -213,8 +213,11 @@ export function switchGlobals(p: SwitchParams) {
   // (rigid blades on track alone: the slider shallow, SHALLOW_SLIDER, so the blades' plates lie under the wheels' flanges)
   const shallow = fdb && !ballast && !low && p.mechFloor === undefined;
   // (sprung blades on track alone: the bar in its groove from the bed's top down, between the underside's stud rows: SPRUNG_SLIDER)
+  // (BrickTracks' stand on ballast: no lower than the top layer, over the steps beside it: the slider goes in over them, and
+  // its eyes are as near the stand's peg with a ballast buddy as without)
+  const floorZ = fdb && ballast && p.throwBt ? 0 : -Infinity;
   const layerZ0 = low ? PLATE_H - SPRUNG_SLIDER.under - SPRUNG_SLIDER.barH
-    : pieceBottomZ + (antistud || !ballast ? bottomCavity : 0) + (p.mechFloor ?? (shallow ? SHALLOW_SLIDER.floor + p.pointClearance : fdb ? (ballast ? 1.2 : 0.9) : 0.2));
+    : Math.max(floorZ, pieceBottomZ + (antistud || !ballast ? bottomCavity : 0) + (p.mechFloor ?? (shallow ? SHALLOW_SLIDER.floor + p.pointClearance : fdb ? (ballast ? 1.2 : 0.9) : 0.2)));
   // (the plate-style: the slider bar in the bed under the blade plates: 2.4 tall, 2 without ballast, where the bed's thinner)
   const layerTop = layerZ0 + (low ? SPRUNG_SLIDER.barH : shallow ? SHALLOW_SLIDER.barH : fdb ? (ballast ? 2.4 : 2) : 1.4);
   const cavityTop = layerTop + p.pointClearance;
@@ -326,7 +329,7 @@ export function pointsSet(routes: Route[], ps: PointsSet, p: SwitchParams, defau
   // (the cross-bar housing, as the reference's: the bar 3 studs in from the end, clear of the end connector's row with the
   // bar's own depth; 4 where the blades' pivots are 8 studs in from the end or more, as the reference's long switches have it (their lever
   // tabs 3.4 to 3.5 studs in on the short ones, 4.5 on the long))
-  const crossbar0 = p.leverHousing === 'crossbar' && p.mechStyle === 'plates' && !p.throwModule && !p.throwStand && !p.throwNail && p.leverAt === undefined;
+  const crossbar0 = p.leverHousing === 'crossbar' && p.mechStyle === 'plates' && !p.throwModule && !p.throwStand && !p.throwNail && !p.throwBt && p.leverAt === undefined;
   const crossbarY = Math.ceil((Math.max(toeY + 8, 8 + g.armW / 2, fdbPivotY >= CROSSBAR.longBlade ? 4 * 8 : 3 * 8,
     p.throwAction === 'overcentre' ? 8 + 12 + 4 : p.throwAction === 'snap' && p.bladeStyle === 'prototype' ? 8 + 15 : 0) - half - gl) / 8 - 1e-6) * 8 + half + gl;
   const fdbY0 = crossbar0 ? Math.min(crossbarY, Math.max(toeY + 8, fdbPivotY - 8)) : (p.bladeStyle === 'prototype' || p.bladeStyle === 'sprung') && p.mechStyle === 'plates'
@@ -373,7 +376,7 @@ export function pointsSet(routes: Route[], ps: PointsSet, p: SwitchParams, defau
     p.throwAction === 'snap' && low && !p.throwModule && !stand && !p.throwNail
       ? throwDir * throwFaceX + snapGeo(leverTravel, p.pointClearance).back + snapGeo(leverTravel, p.pointClearance).front + leverTravel / 2 + g.leverTipD / 2 + g.forkWall + 4 * p.pointClearance + 1 : 0);
   // (the cross-bar housing: the lever in its end block, a 4 x 3 stud block on the bar's other end too)
-  const crossbar = p.leverHousing === 'crossbar' && p.mechStyle === 'plates' && !p.throwModule && !stand && !p.throwNail && !corner;
+  const crossbar = p.leverHousing === 'crossbar' && p.mechStyle === 'plates' && !p.throwModule && !stand && !p.throwNail && !p.throwBt && !corner;
   const leverX = throwDir * Math.max(throwDir * throwEdgeX + p.leverOffset, leverMinD, crossbar ? CROSSBAR.leverX : 0);
   const forkX = leverX - leverTravel / 2;
   const forkLipZ = leverTipZ + g.leverTipD / 2 + p.pointClearance;

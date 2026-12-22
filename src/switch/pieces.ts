@@ -111,8 +111,9 @@ export function sharedLead(a: Route, b: Route): number {
   return t;
 }
 /** A three-way's blades each on a slider and lever of its own (threeWayLevers 2): with blades on top only. As nail switches too (throwNail):
- * one slider has three positions and nothing to hold it at them without its lever, so each blade is on its own, pushed over by hand. */
-export const twoLevers = (p: { threeWayLevers?: number; mechStyle?: string; throwNail?: boolean }) => (p.threeWayLevers === 2 || !!p.throwNail) && p.mechStyle === 'plates';
+ * one slider has three positions and nothing to hold it at them without its lever, so each blade is on its own, pushed over by hand. With
+ * BrickTracks' stands (throwBt) too: a stand has two positions, so one each side, each working its own side's blade. */
+export const twoLevers = (p: { threeWayLevers?: number; mechStyle?: string; throwNail?: boolean; throwBt?: boolean }) => (p.threeWayLevers === 2 || !!p.throwNail || !!p.throwBt) && p.mechStyle === 'plates';
 /** toeShift: how far (mm) to move the points from where the branch leaves, by that point in the design (hand edits). */
 export function planPieces(routes: Route[], splits: Split[], p: BaseParams = BASE_DEFAULTS, toeShift: (at: [number, number]) => number = () => 0,
   throwEdit: (at: [number, number]) => ThrowEdit | undefined = () => undefined, gridLevers = false): Pieces {
