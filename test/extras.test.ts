@@ -9,6 +9,7 @@ import { BUFFER_DEFAULTS, bufferStop, LEGO_BUFFER } from '../src/geom/extras';
 import { Scad } from '../src/geom/scad';
 import { DEFAULTS, Track } from '../src/geom/track';
 import { type Design, type DRoute, type PieceOptions, TEMPLATES, toRoutes } from '../src/app/design';
+import { solid } from './assembled.shared';
 
 const BED = { printBedX: 600, printBedY: 600 };
 const straight = (studs: number, more: Partial<DRoute> = {}, options: Partial<PieceOptions> = {}): Design =>
@@ -99,6 +100,17 @@ describe('the OpenSCAD extras', { timeout: 120000 }, () => {
     const slept = buildDesign(w, straight(16, {}, { ballast: 'ballast', trackBallast: 'apart', sleepers: 'sleepers' }));
     const sleptTrack = buildDesign(w, straight(16, {}, { sleepers: 'sleepers' }));
     expect(slept.info.volume - sleptTrack.info.volume).toBeGreaterThan(ballast + 1000);
+  });
+  it('the track and ballast printed apart, cut for the bed: the ballast\'s cuts have no rail tongues and no pegs in its seat', async () => {
+    const w = await kernel();
+    // (a long straight's two ballast parts had the rails' tongues and a peg and clip at their cut, loose in the seat: 178 mm3 each)
+    const b = buildDesign(w, straight(32, {}, { ballast: 'ballast', trackBallast: 'apart', legoTrack: 'print', splitTrack: 'bed', printBedX: 180, printBedY: 180 }));
+    const of = (re: RegExp) => b.pieces.filter((p) => re.test(p.name)).map((p) => ({ name: p.name, m: solid(w, p.positions)! })), ballast = of(/-ballast$/);
+    expect(ballast.length).toBeGreaterThan(1);
+    for (const q of ballast) {
+      expect(q.m.decompose().length, `${q.name}'s bodies`).toBe(1);
+      for (const t of of(/-track$/)) expect(t.m.intersect(q.m).volume(), `${t.name} in ${q.name}`).toBeLessThan(0.5);
+    }
   });
   it('labels under a flat underside: none by default, engraved with text', async () => {
     const w = await kernel();

@@ -989,9 +989,12 @@ function buildLevel(w: Wasm, design: Design, report: (what: string, frac: number
   // own (as without ballast), and the ballast with a seat it drops into; the moving parts with the track's.
   // (the layered points need the two together: built in one piece here)
   const one = { ...design.options, pointsModule: 'built-in' as const };
+  // (the ballast's own cuts are straight, or pinned with axles: it has no rails to end in tongues, and a peg or a dovetail
+  // at the bed's height stood in the seat, in the track's way)
+  const ballastJoint = o.joint === 'axle' || o.joint === 'flataxle' ? 'flataxle' as const : 'butt' as const;
   const runs: (ReturnType<typeof buildOne> | undefined)[] = [];
   let planned = false;
-  for (const [k, d, part] of [[0, { ...design, options: { ...one, ballast: 'none' as const } }, 'track'], [1, { ...design, options: one }, 'ballast']] as const) {
+  for (const [k, d, part] of [[0, { ...design, options: { ...one, ballast: 'none' as const } }, 'track'], [1, { ...design, options: { ...one, joint: ballastJoint } }, 'ballast']] as const) {
     try { runs.push(buildOne(w, d, (t, f) => report(t, (k + f) / 2), k === 0 ? early : undefined, { ...opts, part })); } catch (e) { if (e !== PLANNED) throw e; planned = true; runs.push(undefined); }
   }
   if (planned) throw PLANNED;
