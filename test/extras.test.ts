@@ -125,6 +125,20 @@ describe('the OpenSCAD extras', { timeout: 120000 }, () => {
     const curve = (o: Partial<PieceOptions>) => buildDesign(w, { version: 1, gaugeStuds: 4, options: { ...BED, ballast: 'buddy', bottomStyle: 'float', ...o }, routes: [{ name: 'C', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 22.5 }] }] });
     expect(vol(curve({ labelText: 'ARON-TRACKS' }))).toBeLessThan(vol(curve({})) - 20);
   });
+  it('the track and ballast printed apart, cut for the bed: the ballast\'s cuts have no rail tongues and no pegs in its seat', async () => {
+    const w = await kernel();
+    // (a long straight's two ballast parts, and the LEGO switch's, had the rails' tongues and a peg and clip at their cut, loose in the seat: 178 mm3 each)
+    for (const d of [straight(32, {}, { ballast: 'ballast', trackBallast: 'apart', legoTrack: 'print', splitTrack: 'bed', printBedX: 180, printBedY: 180 }),
+      { ...TEMPLATES['Left switch (LEGO)'], options: { ballast: 'ballast', trackBallast: 'apart', legoTrack: 'print', printBedX: 256, printBedY: 256 } } as Design]) {
+      const b = buildDesign(w, d), of = (re: RegExp) => b.pieces.filter((p) => re.test(p.name)).map((p) => ({ name: p.name, m: solid(w, p.positions)! })), ballast = of(/-ballast$/);
+      expect(ballast.length).toBeGreaterThan(1);
+      for (const q of ballast) {
+        expect(q.m.decompose().filter((x) => x.volume() > 1).length, `${q.name}'s bodies`).toBe(1);
+        // (the straight's; a switch's long ties and the step's studs are another matter)
+        if (d.routes.length === 1) for (const t of of(/-track$/)) expect(t.m.intersect(q.m).volume(), `${t.name} in ${q.name}`).toBeLessThan(0.5);
+      }
+    }
+  });
   it('the labels\' size line', () => {
     const d = (segs: DRoute['segs']) => toRoutes({ version: 1, gaugeStuds: 4, routes: [{ name: 'A', x: 0, y: 0, heading: 0, segs }] });
     expect(sizeOf(d([{ kind: 'straight', studs: 16 }]))).toBe('S16');
