@@ -1,0 +1,3 @@
+// @ts-nocheck
+import { suite } from './sweep.shared';
+suite([{"n": "raised", "d": {"version": 1, "gaugeStuds": 4, "routes": [{"name": "A", "x": 0, "y": 0, "heading": 0, "segs": [{"kind": "straight", "studs": 32}], "monoHeight": 9}], "options": {"legoTrack": "print"}}, "o": {"legoTrack": "print", "ballast": "buddy", "trackBallast": "apart"}, "fast": 1}, {"t": "Three-way R40", "fast": 1, "o": {"legoTrack": "print", "ballast": "ballast", "joint": "dovetail", "printBedX": 220, "printBedY": 220}}, {"t": "Double slip (45°, R40)", "fast": 1, "o": {"legoTrack": "print", "mechStyle": "tines", "pointsPieces": 2}}]);
