@@ -1,0 +1,3 @@
+// @ts-nocheck
+import { suite } from './sweep.shared';
+suite([{"t": "Double slip (45°, R40)", "fast": 1, "o": {"legoTrack": "print", "printBedX": 180, "printBedY": 180}}, {"t": "Yard (R56)", "fast": 1, "o": {"legoTrack": "print", "ballast": "buddy"}}, {"t": "Curve and straights cut into parts by hand", "fast": 1, "o": {"legoTrack": "print", "baseplate": 32, "sleeperWidthStuds": 1, "sleeperGapStuds": 1}}, {"t": "Crossover with points of their own", "fast": 1, "o": {"legoTrack": "print", "baseplate": 32, "sleeperWidthStuds": 1, "sleeperGapStuds": 1}}, {"t": "Left switch (BrickTracks R104)", "fast": 1, "o": {"legoTrack": "lego", "ballast": "ballast"}}, {"t": "Three-way R40", "fast": 1, "o": {"legoTrack": "print", "joint": "dovetail", "printBedX": 150, "printBedY": 150}}]);

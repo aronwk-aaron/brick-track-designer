@@ -1,0 +1,3 @@
+// @ts-nocheck
+import { suite } from './sweep.shared';
+suite([{"t": "Wye with a crossover", "fast": 1, "o": {"legoTrack": "print", "printBedX": 180, "printBedY": 180, "ballast": "buddy"}}, {"t": "Yard ladder (R40)", "fast": 1, "o": {"legoTrack": "print", "throwStyle": "nail"}}, {"t": "Straight cut into parts by hand", "fast": 1, "o": {"legoTrack": "print", "baseplate": 32, "sleeperWidthStuds": 1, "sleeperGapStuds": 1}}, {"t": "Ballast edges and stud-off areas by hand", "fast": 1, "o": {"legoTrack": "print", "baseplate": 32, "sleeperWidthStuds": 1, "sleeperGapStuds": 1}}, {"t": "Right switch (LEGO)", "fast": 1, "o": {"legoTrack": "lego", "ballast": "buddy"}}, {"t": "Left switch (BrickTracks R104)", "fast": 1, "o": {"legoTrack": "print", "throwStyle": "bricktracks"}}]);

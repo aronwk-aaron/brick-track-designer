@@ -1,0 +1,3 @@
+// @ts-nocheck
+import { suite } from './sweep.shared';
+suite([{"t": "Switch R56 left", "fast": 1, "o": {"legoTrack": "print", "printBedX": 180, "printBedY": 180, "ballast": "buddy"}}, {"t": "Yard (R56)", "fast": 1, "o": {"legoTrack": "print", "throwStyle": "nail"}}, {"t": "Track on sleepers, a stretch of it on a solid bed", "fast": 1, "o": {"legoTrack": "print", "printBedX": 180, "printBedY": 180}}, {"t": "Bridge with guard rails", "fast": 1, "o": {"legoTrack": "print", "printBedX": 180, "printBedY": 180}}, {"t": "Left switch (BrickTracks R104)", "fast": 1, "o": {"legoTrack": "lego", "ballast": "ballast", "boughtBallast": "together"}}]);

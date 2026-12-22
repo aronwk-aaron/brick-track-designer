@@ -1,0 +1,3 @@
+// @ts-nocheck
+import { suite } from './sweep.shared';
+suite([{"t": "Double crossover (R56)", "fast": 1, "o": {"legoTrack": "print", "printBedX": 180, "printBedY": 180, "ballast": "buddy"}}, {"t": "Yard ladder (R40)", "fast": 1, "o": {"legoTrack": "print", "sleepers": "bed", "joint": "dovetail"}}, {"t": "Straight cut into parts by hand", "fast": 1, "o": {"legoTrack": "print", "printBedX": 180, "printBedY": 180}}, {"t": "Ballast edges and stud-off areas by hand", "fast": 1, "o": {"legoTrack": "print", "printBedX": 180, "printBedY": 180}}, {"t": "Right switch (LEGO)", "fast": 1, "o": {"legoTrack": "lego"}}, {"t": "Double crossover R104 (BrickTracks)", "fast": 1, "o": {"legoTrack": "print", "throwStyle": "bricktracks", "ballast": "buddy", "trackBallast": "apart"}}]);
