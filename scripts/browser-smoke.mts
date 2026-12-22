@@ -130,11 +130,11 @@ try {
   check(await ballast() === ballast0, 'Ctrl+Z works with the focus in the setting just changed');
   // the settings in groups: each header says what's changed and has its own reset; a group the design can't use says so
   await page.fill('#settings-search', '');
-  check(await page.locator('#options summary').count() === 16, `the settings are in 16 groups (${await page.locator('#options summary').count()})`);
+  check(await page.locator('#options summary').count() === 14, `the settings are in 14 groups (${await page.locator('#options summary').count()})`);
   check(await page.locator('#options summary', { hasText: 'Monorail' }).first().innerText().then((t) => /not used in this design/.test(t)), 'a design with no monorail marks Monorail "not used in this design"');
-  await page.locator('#options summary', { hasText: 'Sleepers and ballast' }).click(); await page.locator('#options label.field', { has: page.locator('span', { hasText: /^Ballast layers\s*i?$/ }) }).locator('select').selectOption('buddy'); await page.waitForTimeout(200);
-  check(await page.locator('#options summary', { hasText: 'Sleepers and ballast' }).locator('.chg').innerText().then((t) => /1 changed/.test(t)), 'a changed setting is counted in its group header');
-  await page.locator('#options summary', { hasText: 'Sleepers and ballast' }).getByRole('button', { name: 'Reset group' }).click(); await page.waitForTimeout(200);
+  await page.locator('#options summary', { hasText: /^Ballast/ }).click(); await page.locator('#options label.field', { has: page.locator('span', { hasText: /^Ballast layers\s*i?$/ }) }).locator('select').selectOption('buddy'); await page.waitForTimeout(200);
+  check(await page.locator('#options summary', { hasText: /^Ballast/ }).locator('.chg').innerText().then((t) => /1 changed/.test(t)), 'a changed setting is counted in its group header');
+  await page.locator('#options summary', { hasText: /^Ballast/ }).getByRole('button', { name: 'Reset group' }).click(); await page.waitForTimeout(200);
   check(await ballast() === 'none', 'Reset group puts it back');
   await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
   check(await ballast() === 'buddy', 'and it is one undo step');
@@ -715,31 +715,47 @@ try {
     await page.click('#dim-plain'); await page.waitForTimeout(150);
     check(await pressed() === 'false' && await dimmed() === null, 'pressed again, every track is drawn as ever'); }
 
-  // More of its own (expert, a track's card): a track's own flangeway and check rail length (studs shown, mm kept); Use the design default takes it off; buffer stops only with a buffer stop
-  at = 'more of a track\'s own';
+  // a track's own settings beside what they're about (expert, its card): its flangeway and check rail length in Rails (studs shown, mm kept); Use the design default takes one off; buffer stop settings in Ends only with a buffer stop
+  at = 'a track\'s own settings, by section';
   { const own = () => page.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('btd-design')!).routes[1].own ?? {}));
     // (the far track, at its left end: clear of the legend, which is taller with the expert tools shown)
     const [tx, ty] = await scr(8, 24); await page.mouse.click(tx, ty); await page.waitForTimeout(250);
     check(await page.locator('#sel-count').innerText() === '1 selected', 'the far track is selected');
-    const sec = page.locator('details.route.selected details.rsub', { has: page.locator('summary', { hasText: 'More of its own' }) });
-    check(await sec.count() === 1 && /design default/.test(await sec.locator('summary').innerText()), 'a track\'s card has More of its own, the design default to start with');
+    const part = (name: string) => page.locator('details.route.selected details.rsub', { has: page.locator('summary', { hasText: new RegExp(`^${name}`) }) }), sec = part('Rails');
+    check(await sec.count() === 1 && !/of its own/.test(await sec.locator('summary').innerText()), 'a track\'s card has Rails, with nothing of its own to start with');
     await sec.locator('summary').click(); await page.waitForTimeout(150);
     const txt = await sec.innerText();
-    check(/Check rails and flangeways/.test(txt) && /Buffer stops: none on this track/.test(txt) && /Raised track: this track is on the baseplate/.test(txt) && /Labels go only on a flat underside/.test(txt), 'it shows the groups that apply, and one line for each that doesn\'t');
+    check(/Check rails and flangeways/.test(txt), 'its check rails and flangeways are there');
+    for (const name of ['Ends', 'Labels']) if (!await part(name).evaluate((d) => (d as HTMLDetailsElement).open)) { await part(name).locator('summary').click(); await page.waitForTimeout(100); }
+    check(!/Buffer stops/.test(await part('Ends').innerText()) && /Labels go only on a flat underside/.test(await part('Labels').innerText()), 'no buffer stop settings without a buffer stop, and one line where labels can\'t be');
     const fw = sec.locator('label', { hasText: 'Flangeway width, mm' }).locator('input');
     await fw.fill('3.5'); await fw.press('Enter'); await page.waitForTimeout(300);
     check(await own() === '{"flangeway":3.5}', `a flangeway typed is this track's own (${await own()})`);
-    const sec2 = page.locator('details.route.selected details.rsub', { has: page.locator('summary', { hasText: 'More of its own' }) });
-    check(/1 of its own/.test(await sec2.locator('summary').innerText()), 'the section says it has one of its own');
+    const sec2 = part('Rails');
+    check(/1 setting of its own/.test(await sec2.locator('summary').innerText()), 'the section says it has one of its own');
     const len = sec2.locator('label', { hasText: 'Check rail length, studs' }).locator('input');
     await len.fill('5'); await len.press('Enter'); await page.waitForTimeout(300);
     check(await own() === '{"flangeway":3.5,"checkRailLen":40}', `a check rail length typed in studs is kept in mm (${await own()})`);
-    const sec3 = page.locator('details.route.selected details.rsub', { has: page.locator('summary', { hasText: 'More of its own' }) });
+    const sec3 = part('Rails');
     await sec3.locator('button', { hasText: 'Use the design default' }).first().click(); await page.waitForTimeout(300);
     check(!/checkRailLen/.test(await own()) || !/flangeway/.test(await own()), `Use the design default takes one off (${await own()})`);
     await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z'); await page.waitForTimeout(250);
     check(await own() === '{}', 'and each change is an undo step');
     await page.keyboard.press('Escape'); }
+
+  // Calibrate the fits: from the Print menu; its test pieces downloaded; open again (a reload too) it asks what fits; the picks are the design's fits, and a new design's
+  at = 'calibrate';
+  { await page.click('#print-menu-btn'); await page.click('#calib-open'); await page.waitForTimeout(200);
+    const dlg = page.locator('#calib-dlg'), got = page.waitForEvent('download', { timeout: 90_000 }).catch(() => undefined);
+    await dlg.locator('button', { hasText: 'Download 3MF' }).click();
+    check((await got)?.suggestedFilename() === 'calibrate-fits.3mf', 'Calibrate gives out its test pieces');
+    await page.reload(); await page.waitForSelector('#track'); await page.click('#print-menu-btn'); await page.click('#calib-open'); await page.waitForTimeout(200);
+    check(await dlg.locator('fieldset').count() === 3 && await dlg.locator('button', { hasText: 'Use these values' }).isDisabled(), 'open again, it asks for the best on each row');
+    await dlg.locator('.nums label', { hasText: 'S.23' }).click(); await dlg.locator('button', { hasText: 'Use these values' }).click(); await page.waitForTimeout(300);
+    const fit = () => page.evaluate(() => JSON.parse(localStorage.getItem('btd-design')!).options);
+    check((await fit())?.studFit === 0.23 && (await fit())?.axleFit === undefined, `the value picked is the design's, and only that (${JSON.stringify(await fit())})`);
+    await dlg.locator('button', { hasText: 'Close' }).last().click();
+    await page.evaluate(() => localStorage.removeItem('btd-my-fits')); }
 
   // stretches on the plan (expert): an end dragged along the track on whole studs, held at the track's end with why; the whole stretch dragged; Add a stretch… by a drag along the track
   at = 'stretches on the plan';
