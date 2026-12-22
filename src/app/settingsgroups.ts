@@ -28,7 +28,7 @@ export const GROUPS: Group[] = [
   { id: 'bed', title: 'Printer and bed', keys: ['printBedX', 'printBedY'] },
   { id: 'cuts', title: 'Cutting and joints', keys: ['cutParts', 'splitTrack', 'pieceLengthStuds', 'baseplate', 'baseplateX', 'baseplateY', 'studsAtCuts', 'pathSquare', 'jointCuts', 'slipCuts', 'joint', 'axleStuds', 'tongueRails', 'endSupports', 'pegOnBallast', 'axleHoles'],
     subs: { cutParts: 'Cutting', joint: 'Joints' } },
-  { id: 'fits', title: 'Fits and clearances', keys: ['studFit', 'antistudFit', 'trackFitTol'] },
+  { id: 'fits', title: 'Fits and clearances', keys: ['studFit', 'antistudFit', 'axleFit', 'trackFitTol'] },
   { id: 'track', title: 'Track and rails', needs: 'train', keys: ['gaugeStuds', 'raisedOn', 'curveStuds', 'studsFullPitch'] },
   { id: 'ballast', title: 'Sleepers and ballast', needs: 'train', keys: ['sleepers', 'sleeperWidthStuds', 'sleeperGapStuds', 'ballast', 'ballastLeftStuds', 'ballastRightStuds', 'ballastEnds', 'trackBallast'] },
   { id: 'under', title: 'Underside', keys: ['bottomStyle', 'undersideGrid', 'grip'] },
@@ -40,7 +40,7 @@ export const GROUPS: Group[] = [
   { id: 'bank', title: 'Banked curves', needs: 'banked', keys: ['bankRampAt', 'bankRampStuds', 'bankClimb'] },
   { id: 'buffer', title: 'Buffer stops', needs: 'buffers', keys: ['bufferStyle', 'bufferPostPlates', 'bufferBeamBottom', 'bufferBeamTop', 'bufferPinHoles'] },
   { id: 'bought', title: 'Bought track', needs: 'train', keys: ['legoTrack', 'boughtBallast'] },
-  { id: 'mono', title: 'Monorail', needs: 'mono', subs: { monoSwitchFit: 'Points' }, keys: ['monoEndStuds', 'monoAxleHoles', 'monoAxleLengthStuds', 'monoHoleFit', 'monoLegoAntistud', 'monoLabels', 'monoSwitchFit'] },
+  { id: 'mono', title: 'Monorail', needs: 'mono', subs: { monoSwitchFit: 'Points' }, keys: ['monoEndStuds', 'monoAxleHoles', 'monoAxleLengthStuds', 'monoAntistudFit', 'monoLegoAntistud', 'monoLabels', 'monoSwitchFit'] },
   { id: 'monobank', title: 'Monorail banked curves', needs: 'mono', keys: ['monoBank', 'monoBankRampStuds'] },
   { id: 'monosup', title: 'Monorail supports', needs: 'mono', keys: ['monoSupportStuds', 'monoSupportBricks', 'monoSupportPlates', 'monoSupportBaseXStuds', 'monoSupportBaseYStuds', 'monoSupportAntistud', 'monoSupportBaseStuds', 'monoSupportSolid', 'monoRampJoint'] },
   // (the fit coupons of Test print 11: their ladder)

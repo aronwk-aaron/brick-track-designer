@@ -6,3 +6,4 @@ printsClean('plain track on ballast');
 printsClean('seat for bought track');
 printsClean('test-print coupon: fits');
 printsClean('test-print coupon: fit coupons');
+printsClean('test-print coupon: axle fit');

@@ -31,6 +31,8 @@ export interface TrackOptions {
   studH: number;           // 1.8
   /** joints with LEGO axles across a cut: the axle's length, studs (half in each part; 2 by default) */
   axleStuds?: number;
+  /** (mm) every LEGO cross-axle hole this much bigger than the axle all round (AXLE_FIT unless given) */
+  axleFit?: number;
   sleeperWidthStuds: number; // 2 (LEGO) or 1 (bridge ties)
   /** the anti-stud tubes' fit (0.06): their outside this much smaller, their bore this much bigger */
   antistudFit?: number;
@@ -41,6 +43,9 @@ export interface TrackOptions {
   /** (cuts) false: no breakaway supports under the rail-end tongues at cuts between parts (Supports under rail ends off: the slicer's job) */
   cutSupports?: boolean;
 }
+
+/** (mm) A LEGO cross axle: across its arms, its arms' thickness; and its holes' clearance all round, unless set. */
+export const AXLE_W = 4.8, AXLE_T = 1.8, AXLE_FIT = 0.1;
 
 export const DEFAULTS: TrackOptions = {
   gaugeStuds: 4, studD: 4.8, studFit: 0.18, studH: 1.8, sleeperWidthStuds: 2, axleStuds: 2,

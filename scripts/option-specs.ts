@@ -184,6 +184,7 @@ export const SPECS: OptionSpec[] = [
   // LEGO fit (close on a stud and the tubes underneath)
   { key: 'studFit', values: [0.18, 0.5], base: D([st(4)], { ballast: 'ballast', legoTrack: 'print', sleepers: 'bed' }), cam: { dir: '0.3,-1,0.6', r: 45, at: (ps) => { const b = box(ps); return [b[3] - 6, b[1] + 6, b[5] - 1]; } } },
   { key: 'antistudFit', values: [-0.09, 0.4], base: D([st(4)], { ballast: 'ballast', legoTrack: 'print' }), cam: { dir: '0.3,-0.6,-1', r: 70, at: (ps) => mid(ps) } },
+  { key: 'axleFit', values: [0.1, 0.3], base: D([mono(8)]), clip: () => [0, 0, MONO_AXLE_Z, 0, 0, 1], cam: { dir: '0.3,-0.6,1', r: 70, at: () => [0, 10, 7] } },
   // Fit coupons (Test print 11: the row from above; underneath for the anti-stud fit)
   { key: 'couponStudFit', values: [0.18, 0.3], base: TEMPLATES['Test print 11: fit coupons'], cam: above },
   { key: 'couponAntistudFit', values: [-0.09, 0.1], base: TEMPLATES['Test print 11: fit coupons'], cam: under },
@@ -193,7 +194,7 @@ export const SPECS: OptionSpec[] = [
   { key: 'monoEndStuds', values: ['side', 'top', 'none'], base: D([mono(8)]), cam: { dir: '1,-1,0.8', r: 100, at: () => [0, 4, 7] } },
   { key: 'monoAxleHoles', values: [true, false], base: D([mono(8)]), cam: { dir: '0.6,-1,0.4', r: 90, at: () => [0, 0, 7] } },
   { key: 'monoAxleLengthStuds', values: [2, 6], base: D([mono(8)]), clip: () => [0, 0, MONO_AXLE_Z, 0, 0, 1], cam: { dir: '0.3,-0.6,1', r: 90, at: () => [0, 10, 7] } },
-  { key: 'monoHoleFit', values: [0.1, 0.5], base: D([mono(8)]), clip: () => [0, 0, MONO_AXLE_Z, 0, 0, 1], cam: { dir: '0.3,-0.6,1', r: 70, at: () => [0, 10, 7] } },
+  { key: 'monoAntistudFit', values: [0.1, 0.5], base: D([mono(8)]), cam: { dir: '0.3,-0.6,-1', r: 70, at: () => [0, 10, 0] } },
   { key: 'monoLegoAntistud', values: ['short', 'lego'], base: D([mono(8)]), cam: { dir: '0.5,-0.7,-1', r: 110, at: () => [0, 32, 0] } },
   { key: 'monoLabels', values: ['name', 'part', 'none'], base: D([mono(16)], { labelText: 'LOOP' }), cam: underClose },
   { key: 'monoSwitchFit', values: [0.3, 0.6], base: D(TEMPLATES['Monorail points right (as LEGO\'s)'].routes), cam: above },

@@ -11,6 +11,7 @@
 import { made, type Wasm } from './kernel';
 import { M, R, T, type CS, type Man, type Scad, type Vec2 } from './scad';
 import { arcSegments, sweepRoute } from './sweep';
+import { AXLE_FIT, AXLE_T, AXLE_W } from './track';
 import { sizeForCap, textOutline, textWidth } from './labels';
 import { poseToWorld, routeLength, routePose, routeSOf, segLength, segStarts, worldToPose, type Pose, type Route } from '../route/route';
 
@@ -25,9 +26,10 @@ export interface MonoOptions {
   /** The joining axles' length, studs (each end's hole takes half). */
   axleLengthStuds: number;
   /** Fit tolerance added to the axle holes and anti-studs, mm. */
+  axleFit: number;         // the axle holes' clearance all round, mm
   holeFit: number;
 }
-export const MONO_DEFAULTS: MonoOptions = { endStuds: 'side', axleHoles: true, legoAntistud: false, axleLengthStuds: 2, holeFit: 0.1 };
+export const MONO_DEFAULTS: MonoOptions = { endStuds: 'side', axleHoles: true, legoAntistud: false, axleLengthStuds: 2, axleFit: AXLE_FIT, holeFit: 0.1 };
 
 /** monorail_lib.scad's [Hidden] numbers. */
 export const MONO = {
@@ -93,7 +95,7 @@ export class Mono {
     // Axle holes: 4.5 either side over the anti-studs; with LEGO's deep anti-studs
     // 8 out just above them on side-stud pieces, 12 out under the recesses else.
     this.axleX = !o.legoAntistud ? 4.5 : o.endStuds === 'side' ? 8 : 12;
-    this.axleZ = !o.legoAntistud ? 5.6 : o.endStuds === 'side' ? 6.7 : MONO.beamTop - 3.2 - 1 - (4.8 + 2 * o.holeFit) / 2;
+    this.axleZ = !o.legoAntistud ? 5.6 : o.endStuds === 'side' ? 6.7 : MONO.beamTop - 3.2 - 1 - (4.8 + 2 * o.axleFit) / 2;
     this.endsHw = o.endStuds === 'side' ? MONO.endHw : MONO.beamHw;
     this.endsCh = o.endStuds === 'side' ? MONO.chamfer : 0;
   }
@@ -123,7 +125,7 @@ export class Mono {
   }
   /** A Technic axle's cross hole into the end face (along +y from y = -1), half an axle deep and a little. */
   axleHole(): Man {
-    const w = 4.8 + 2 * this.o.holeFit, t = 1.8 + 2 * this.o.holeFit, d = (this.o.axleLengthStuds * MONO.stud) / 2 + 0.5;
+    const w = AXLE_W + 2 * this.o.axleFit, t = AXLE_T + 2 * this.o.axleFit, d = (this.o.axleLengthStuds * MONO.stud) / 2 + 0.5;
     return T(this.s.union([this.s.cube([w, d + 1, t], true), this.s.cube([t, d + 1, w], true)]), [0, (d - 1) / 2, 0]);
   }
   /**
@@ -223,7 +225,7 @@ export class Mono {
    */
   get bankKeep(): number {
     const tops = [MONO.pinZ + 2.4];
-    if (this.o.axleHoles) tops.push(this.axleZ + (4.8 + 2 * this.o.holeFit) / 2);
+    if (this.o.axleHoles) tops.push(this.axleZ + (4.8 + 2 * this.o.axleFit) / 2);
     if (this.o.endStuds === 'top') tops.push(MONO.beamTop - 3.2 + 1.8);
     return Math.min(MONO.beamTop - 0.7, Math.max(...tops) + 0.15);
   }

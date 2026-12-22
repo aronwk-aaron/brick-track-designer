@@ -282,6 +282,7 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
     { title: 'LEGO fit', fields: [
       { key: 'studFit', label: 'Stud fit, mm', step: 0.01, min: -0.3, max: 0.5, help: 'Added to the 4.8 mm studs. Bigger: bricks grip tighter.' },
       { key: 'antistudFit', label: 'Anti-stud fit, mm', step: 0.01, min: -0.3, max: 0.5, help: 'Makes the tubes underneath looser (with Square cells, the nubs in them). Bigger: grips the baseplate less.' },
+      { key: 'axleFit', label: 'Axle hole fit, mm', step: 0.01, min: 0, max: 0.5, help: 'Every LEGO axle hole this much clear of the axle on each side: in axle joints at cuts, in track ends and in monorail ends. Bigger: looser. Test print 12 finds it for your printer.' },
       // (the fit coupons, Test print 11: each sets the coupons out again, design.ts setCoupons)
       { key: 'couponStudFit', label: 'Middle coupon\'s stud fit, mm', step: 0.01, min: -0.3, max: 0.5, ...coupon('couponStudFit', () => OPTION_DEFAULTS.studFit),
         help: 'The stud fit of the middle coupon. The coupons before it are looser, a step each; the ones after it tighter. As it comes: Stud fit\'s default.' },
@@ -301,7 +302,7 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
         { v: 'none', t: 'None', tip: 'Plain ends, the full beam width.' }] },
       { key: 'monoAxleHoles', label: 'Axle holes in the ends', check: true, help: 'Two LEGO cross-axle holes in each end face, to pin pieces together with axles.' },
       { key: 'monoAxleLengthStuds', label: 'Joining axle length, studs', step: 1, min: 2, max: 6, off: (c) => (c.o.monoAxleHoles === false ? 'Axle holes in the ends is off' : undefined), help: 'Each end\'s hole takes half the axle.' },
-      { key: 'monoHoleFit', label: 'Hole fit, mm', step: 0.05, min: 0, max: 0.5, help: 'Added round the axle holes and anti-studs. Bigger: looser.' },
+      { key: 'monoAntistudFit', label: 'Anti-stud fit, mm', step: 0.05, min: 0, max: 0.5, help: 'Added round the studs\' places under the monorail\'s ends. Bigger: looser. (The axle holes: Axle hole fit, in Fits and clearances.)' },
       { key: 'monoLegoAntistud', label: 'Anti-stud depth', get: () => ((d().options?.monoLegoAntistud ?? false) ? 'lego' : 'short'), set: (v) => { d().options = { ...d().options, monoLegoAntistud: v === 'lego' }; }, def: 'short', choices: [
         { v: 'short', t: '2.2 mm', tip: 'Deep enough for a stud, with room for the axle holes above.' },
         { v: 'lego', t: '4 mm, like LEGO', tip: 'As deep as LEGO monorail track\'s anti-studs.',

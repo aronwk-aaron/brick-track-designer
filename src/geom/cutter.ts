@@ -8,7 +8,8 @@
 import { clipNear, M, R, T, type CS, type Man, type Scad } from './scad';
 import { flat } from './kernel';
 import { support } from './supports';
-import { PLATE_H, tongueLeans, type Track } from './track';
+import { technicHole } from './extras';
+import { AXLE_FIT, AXLE_W, PLATE_H, tongueLeans, type Track } from './track';
 import type { Route } from '../route/route';
 import { railOffsetOf, railPoint, routeLat, routeLength, routePose, sleeperLenOf } from '../route/route';
 
@@ -111,12 +112,11 @@ export function jointKit(s: Scad, t: Track, bz: number) {
   // axle (joint 'axle'): a LEGO cross-axle hole across the cut, half the
   // axle's length deep each side (Track axleStuds), in the solid
   // between the underside's hollow and the top of the bed, for an axle to pin
-  // the parts together; 0.1 mm over a LEGO axle's 4.8 x 1.8 cross
+  // the parts together
   const axleHalf = ((t.o.axleStuds ?? 2) * 8) / 2;
-  const axleZ = (bz + t.o.studH + 0.2 + PLATE_H) / 2, axleFits = PLATE_H - (bz + t.o.studH + 0.2) >= 5.4;
+  const axleZ = (bz + t.o.studH + 0.2 + PLATE_H) / 2, axleR = AXLE_W / 2 + (t.o.axleFit ?? AXLE_FIT), axleRoom = PLATE_H - (bz + t.o.studH + 0.2), axleFits = axleRoom >= 2 * axleR + 0.4;
   const axleHole = () => {
-    const cross = s.w.CrossSection.union([s.square([4.9, 1.9], true), s.square([1.9, 4.9], true)]);
-    return T(R(T(s.extrude(cross, 2 * axleHalf + 0.4), [0, 0, -(axleHalf + 0.2)]), [90, 0, 0]), [0, 0, axleZ]);
+    return T(R(technicHole(s, t.o.axleFit, 2 * axleHalf + 0.4), [90, 0, 0]), [0, 0, axleZ]);
   };
   /** lean: the other way round, for a rail at a slant the way that binds (track.ts tongueLeans) */
   const cutTongue = (type: number, z0: number, lean = false) => { const m = s.union([
@@ -136,13 +136,14 @@ export function jointKit(s: Scad, t: Track, bz: number) {
   const withSupport = (m: Man, w: number, x: number) => (pegHeld ? s.union([m, support(s, T(t.railSupport(w, -zs - 0.2, false), [x, -1, zs]))]) : m);
   const couplerPart = (k: Joint, side: number): Man | undefined => (k === 'lego' ? (side > 0 ? withSupport(couplerPeg(), 3, -1.5) : R(withSupport(couplerTab(), 8, -4), [0, 0, 180])) : k === 'dovetail' && side > 0 ? tail(0) : undefined);
   /** How far a coupler reaches: along the cut either way, and across it to the near side and to the far side (mm). */
-  const couplerReach = (k: Joint): [number, number, number] => (k === 'lego' ? [4.5, 2.3, 3] : k === 'dovetail' ? [3.8, 4.7, 0.2] : k === 'axle' ? [2.5, axleHalf + 0.3, axleHalf + 0.3] : [0, 0, 0]);
+  const couplerReach = (k: Joint): [number, number, number] => (k === 'lego' ? [4.5, 2.3, 3] : k === 'dovetail' ? [3.8, 4.7, 0.2] : k === 'axle' ? [axleR + 0.05, axleHalf + 0.3, axleHalf + 0.3] : [0, 0, 0]);
   /** A rail-end tongue joint at a crossing r: what it takes away (both sides), and adds on a side. */
   // (the joint's column down to the bottom: on ballast the tongue's breakaway support stands on the bed, not in the air)
   const tongueCut = (r: RailCross) => R(cube([8, 8, 30 - bz], [-4, -4, Math.min(-1, bz - 1)]), [0, 0, r[1]]);
   const tonguePart = (r: RailCross, side: number) => R(cutTongue(side > 0 ? r[2] : -r[2], Math.min(0, bz) - 0.02, tongueLeans(r[1])), [0, 0, r[1] + (side < 0 ? 180 : 0)]);
   // (the levels an axle hole must be in solid at, and the wall it keeps round it: 1.2 mm, three perimeters)
-  const axleWall = 1.2, axleLevels = [axleZ, axleZ + 2.45 + axleWall, axleZ - 2.45 - axleWall];
+  // (over and under it as much of that as there's room for: a loose hole on two layers of ballast has a little less)
+  const axleWall = 1.2, over = axleR + Math.min(axleWall, axleRoom / 2 - axleR - 0.05), axleLevels = [axleZ, axleZ + over, axleZ - over];
   return { axleFits, axleZ, axleHalf, axleWall, axleLevels, kindOf, tongues, couplerCut, couplerPart, couplerReach, tongueCut, tonguePart };
 }
 

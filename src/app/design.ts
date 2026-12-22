@@ -124,8 +124,9 @@ export interface Design {
  * STL zip. Its parts' names start with its name.
  * coupon: not track at all but a fit coupon (Test print 11: geom/coupon.ts), a small plate where its route starts, with
  * the coupon's stud fit and anti-stud fit.
+ * axleBar: not track either but the axle-fit bar (Test print 12: geom/axlecoupon.ts), a hole for each of AXLE_LADDER.
  */
-export interface KitPart { name: string; routes: string[]; options?: Partial<PieceOptions>; mark?: number; markBoth?: boolean; note?: string; coupon?: boolean }
+export interface KitPart { name: string; routes: string[]; options?: Partial<PieceOptions>; mark?: number; markBoth?: boolean; note?: string; coupon?: boolean; axleBar?: boolean }
 
 /** Hand edits (each also says where on its route it is, on: twfollow.ts): check rails lengthened (+) or shortened (-) at each end, moved, or taken out; flangeway cuts lengthened; points moved along, taken out or forced; levers moved. */
 export interface Trackwork {
@@ -256,6 +257,8 @@ export interface PieceOptions {
   tongueRails?: 'all' | 'square';
   /** LEGO fit: added to the studs' 4.8 mm (mm); the anti-stud tubes' outside smaller and bore bigger by this (mm). */
   studFit: number; antistudFit: number;
+  /** Every LEGO cross-axle hole (cuts' axle joints, track ends, monorail ends) this much bigger than the axle all round (mm). */
+  axleFit?: number;
   /** The fit coupons' ladder (Test print 11; fitCoupons): the stud fit and the anti-stud fit of the middle coupon (left out: the defaults of Stud fit and Anti-stud fit), the step between coupons (mm; 0.05), and how many coupons (5, 7 or 9; 7). */
   couponStudFit?: number; couponAntistudFit?: number; couponStep?: number; couponCount?: number;
   /** (switch.scad's blade_disc_d) The tines mechanism's points: the round disc they pivot on, its diameter, mm. */
@@ -276,7 +279,7 @@ export interface PieceOptions {
   /** (name, label_*) Text engraved under the parts with a flat underside ('' = no labels); the size line (S16, R40 22.5°, LEFT R40 22.5°), the gauge (Ln4), and part numbers for parts cut for the bed. */
   labelText?: string; labelSize?: boolean; labelGauge?: boolean; labelParts?: boolean;
   /** Monorail (monorail_lib.scad's Details): studs at the ends (side, top in recesses, none); axle holes in the end faces; LEGO's 4 mm anti-studs; the joining axles' length (studs); the holes' fit (mm); what's engraved underneath. */
-  monoEndStuds?: 'side' | 'top' | 'none'; monoAxleHoles?: boolean; monoLegoAntistud?: boolean; monoAxleLengthStuds?: number; monoHoleFit?: number;
+  monoEndStuds?: 'side' | 'top' | 'none'; monoAxleHoles?: boolean; monoLegoAntistud?: boolean; monoAxleLengthStuds?: number; monoAntistudFit?: number;
   monoLabels?: 'name' | 'part' | 'none';
   /** Monorail points: the clearance round the moving parts (mm). */
   monoSwitchFit?: number;
@@ -304,6 +307,11 @@ export interface PieceOptions {
 export function upgradeDesign(d0: Design): Design {
   // (a table saved with no shape: the one its numbers say, tables.ts tableOf; one that's none is left for the build to turn away)
   if (d0.tables?.some((t) => { const r = tableOf(t); return !!r && r !== t; })) return upgradeDesign({ ...d0, tables: d0.tables.map((t) => tableOf(t) ?? t) });
+  // (monorail's Hole fit, before the axle holes had a setting of their own: both its anti-studs' fit and every axle hole's; a kit's coupons' too)
+  type Old = Partial<PieceOptions> & { monoHoleFit?: number };
+  const oldHole = (os?: Old) => os?.monoHoleFit !== undefined, split = ({ monoHoleFit: v, ...os }: Old): Partial<PieceOptions> => (v === undefined ? os : { monoAntistudFit: v, axleFit: v, ...os });
+  if (oldHole(d0.options) || d0.kit?.some((k) => oldHole(k.options)))
+    return upgradeDesign({ ...d0, ...(d0.options && { options: split(d0.options) }), ...(d0.kit && { kit: d0.kit.map((k) => (k.options ? { ...k, options: split(k.options) } : k)) }) });
   const { grip, pointsPieces, ...d } = d0 as Design & { grip?: PieceOptions['grip']; pointsPieces?: PieceOptions['pointsPieces'] };
   const o = d.options as (Omit<Partial<PieceOptions>, 'joint'> & { joint?: string; cutRails?: string }) | undefined;
   // (a blade shape no longer offered: sprung; the blades' hold-down setting, gone: the sprung blades' lip holds them)
@@ -354,7 +362,7 @@ export function readDesign(v: unknown): Design {
   else delete d.options;
   // (a kit's coupons: the ones with a name and their routes' names; their settings as the design's)
   const kit = (Array.isArray(d.kit) ? d.kit : []).filter((k: unknown): k is Record<string, unknown> => obj(k) && typeof k.name === 'string' && !!k.name && Array.isArray(k.routes) && k.routes.every((n) => typeof n === 'string'))
-    .map((k): KitPart => ({ name: k.name as string, routes: k.routes as string[], ...(obj(k.options) && { options: opts(k.options) }), ...(fin(k.mark) && { mark: Math.min(7, Math.max(0, Math.round(k.mark))) }), ...(k.markBoth === true && { markBoth: true }), ...(typeof k.note === 'string' && { note: k.note }), ...(k.coupon === true && { coupon: true }) }));
+    .map((k): KitPart => ({ name: k.name as string, routes: k.routes as string[], ...(obj(k.options) && { options: opts(k.options) }), ...(fin(k.mark) && { mark: Math.min(7, Math.max(0, Math.round(k.mark))) }), ...(k.markBoth === true && { markBoth: true }), ...(typeof k.note === 'string' && { note: k.note }), ...(k.coupon === true && { coupon: true }), ...(k.axleBar === true && { axleBar: true }) }));
   if (kit.length) d.kit = kit; else delete d.kit;
   // (each edit's place on its route, where it isn't one, left out: it's worked out again from where the edit is)
   const anchor = (a: unknown) => Array.isArray(a) && a.length === 4 && typeof a[0] === 'string' && (a[1] === 's' || a[1] === 'e') && fin(a[2]) && fin(a[3]);
@@ -409,7 +417,7 @@ export const OPTION_DEFAULTS: PieceOptions = {
   bladeDiscD: 14, throwBallast: false, pathSquare: false, jointCuts: false, axleHoles: false, pegOnBallast: false,
   bufferStyle: 'frame', bufferPostPlates: 8, bufferBeamBottom: 2, bufferBeamTop: 12, bufferPinHoles: true,
   trackBallast: 'together', trackFitTol: 0.2, labelText: '', labelSize: true, labelGauge: false, labelParts: true,
-  monoEndStuds: 'side', monoAxleHoles: true, monoLegoAntistud: false, monoAxleLengthStuds: 2, monoHoleFit: 0.1, monoLabels: 'name', monoSwitchFit: 0.3,
+  monoEndStuds: 'side', monoAxleHoles: true, monoLegoAntistud: false, monoAxleLengthStuds: 2, axleFit: 0.1, monoAntistudFit: 0.1, monoLabels: 'name', monoSwitchFit: 0.3,
   monoSupportStuds: 0, monoSupportBricks: 5, monoSupportPlates: 0, monoSupportBaseXStuds: 4, monoSupportBaseYStuds: 4, monoSupportAntistud: true, monoSupportBaseStuds: true, monoSupportSolid: false, monoBank: 0, monoBankRampStuds: 20, bankRampStuds: 40, bankClimb: 100, bankRampAt: 'straight',
 };
 
@@ -854,7 +862,7 @@ export const TEMPLATE_GROUPS: [string, string[]][] = [
   ['Layouts', ['Oval (LEGO R40)', 'Crossover (R40)', 'Double crossover (R56)', 'Yard ladder (R40)', 'Yard (R56)', 'X yard (6 tracks, double slips)', 'Wye with a crossover', 'Double-track return loop (turning right)', 'Double-track return loop (turning left)']],
   ['Features', ['Grade up at 2.5%', 'Helix (R104, two turns)', 'Siding ending in a buffer stop', 'Bridge with guard rails', 'Straight cut into parts by hand', 'Curve and straights cut into parts by hand', 'Double track, one on sleepers, one on ballast', 'Station track on a solid bed, the line beyond on sleepers', 'Wye, the line into it on a solid bed', 'Track on sleepers, a stretch of it on a solid bed', 'Sleepers edited by hand', 'Double track on shared sleepers', 'Siding on ballast wider on one side, stepped round its buffer stop', 'Rails edited by hand', 'Rails taken out one at a time', 'Rails and sleepers laid by hand', 'Points, one blade longer', 'Connectors set by hand', 'Labels placed by hand', 'Ballast edges and stud-off areas by hand', 'Crossover with points of their own', 'Dual gauge track', 'Dual gauge crossing 90°', 'Dual gauge crossing 45°', 'Dual gauge track, narrow gauge centred', 'Dual gauge crossing 90°, narrow gauge centred', ...Object.keys(GAUGE_SPLITS), ...Object.keys(DUAL_BRANCHES), 'Narrow gauge beside and across standard track', 'Banked curve', 'Crossing on sleepers']],
   ['Monorail', ['Monorail oval on supports', 'Monorail siding (points and a short curve)', 'Monorail level crossing (experimental)']],
-  ['Test prints', ['Test print 1: stud and anti-stud fits', 'Test print 2: track joints', 'Test print 3: switch as built', 'Test print 4: points three ways', 'Test print 5: seat for a LEGO curve', 'Test print 6: seat fits', 'Test print 7: clearance round the points', 'Test print 8: flangeway width', 'Test print 9: monorail hole fit', 'Test print 10: LEGO tolerance', 'Test print 11: fit coupons']],
+  ['Test prints', ['Test print 1: stud and anti-stud fits', 'Test print 2: track joints', 'Test print 3: switch as built', 'Test print 4: points three ways', 'Test print 5: seat for a LEGO curve', 'Test print 6: seat fits', 'Test print 7: clearance round the points', 'Test print 8: flangeway width', 'Test print 9: monorail hole fit', 'Test print 10: LEGO tolerance', 'Test print 11: fit coupons', 'Test print 12: axle fit']],
   ['TrixBrix trackwork', ['Switch R40 left', 'Switch R40 right', 'Switch R40 left, 28-stud straight', 'Switch R40 right, 28-stud straight', 'Yard switch R40 left', 'Yard switch R40 right', 'Switch R56 left', 'Switch R56 right', 'Switch R72 left', 'Switch R72 right', 'Switch R104 left', 'Switch R104 right', 'Switch R104 left, lever on the straight side', 'Switch R104 right, lever on the straight side', 'Switch R120 left', 'Switch R120 right', 'Switch R148 left', 'Switch R148 right', 'Switch R148 left, lever on the straight side', 'Switch R148 right, lever on the straight side', 'Curved switch R40 45° left', 'Curved switch R40 45° right', 'Curved switch R40 90° left', 'Curved switch R40 90° right', 'Curved switch R56 90° left', 'Curved switch R56 90° right', 'Curved switch R104 90° left', 'Curved switch R104 90° right', 'Wye R40', 'Wye R40, 8-stud spacing', 'Wye R104', 'Wye R40 left, R56 right', 'Wye R56 left, R40 right', 'Wye R104 left, R120 right', 'Wye R120 left, R104 right', 'Three-way R40', 'Three-way R104', 'Switch to the next track, no gap, left', 'Switch to the next track, no gap, right', 'Switch, 2-stud gap, left', 'Switch, 2-stud gap, right', 'Switch, 4-stud gap, left', 'Switch, 4-stud gap, right', 'Three-way, no gap', 'Three-way, 2-stud gap', 'Three-way, 4-stud gap', 'Crossing 90°, 8 studs', 'Crossing 45° left', 'Crossing 45° right', 'Crossing 45°, 27 studs', 'Crossing 22.5° left', 'Crossing 22.5° right', 'Star crossing 22.5°', 'Curved crossing R24', 'Curved crossing R40', 'Curved crossing R56', 'Curved crossing R72', 'Curved crossing R88', 'Curved crossing R104', 'Crossing of two R120 curves', 'Pass-through crossing R56 left', 'Pass-through crossing R72 (A) left', 'Pass-through crossing R72 (B) left', 'Pass-through crossing R120 left', 'Pass-through crossing R56 right', 'Pass-through crossing R72 (A) right', 'Pass-through crossing R72 (B) right', 'Pass-through crossing R120 right', 'T-junction core R56', 'Double slip R40 45°', 'Single slip R40 45°', 'Double slip R104 left', 'Double slip R104 right', 'Double crossover R40', 'Crossover, 4-stud gap, left', 'Crossover, 4-stud gap, right', 'Buffer stop', 'Narrow-gauge crossing 90°', 'Narrow-gauge crossing of standard track 90°', 'Narrow-gauge crossing of standard track 45° left', 'Narrow-gauge crossing of standard track 45° right', 'Narrow-gauge buffer stop', 'Narrow-gauge switch R36 left', 'Narrow-gauge switch R36 right', 'Narrow-gauge switch R48 left', 'Narrow-gauge switch R48 right', 'Narrow-gauge switch R84 left', 'Narrow-gauge switch R84 right', 'Narrow-gauge wye R36', 'Narrow-gauge switch R36 left, lever on the branch side', 'Narrow-gauge switch R36 right, lever on the branch side', 'Narrow-gauge double crossover R36', 'Narrow-gauge crossing 22.5° left', 'Narrow-gauge crossing 22.5° right', 'Narrow-gauge crossing 33.75° left', 'Narrow-gauge crossing 33.75° right', 'Wye R104, 8-stud gap', 'Dual gauge switch R40 left', 'Dual gauge switch R40 right', 'Dual gauge turnout R36 left', 'Dual gauge turnout R36 right', 'Dual gauge slide, centre to left', 'Dual gauge slide, centre to right', 'Dual gauge switch R36, narrow gauge branch, left', 'Dual gauge switch R36, narrow gauge branch, right', 'Crossover, three tracks, R104', 'Switch R104 left, base and detachable modules', 'Switch R104 right, base and detachable modules', 'Three-way R104, base and detachable modules', 'Double slip R104 left, middle and detachable sections', 'Double slip R104 right, middle and detachable sections', 'Double slip crossover R104', 'Double slip monster crossover R104', ...Object.keys(REF_KITS), ...Object.keys(REF_MODULES), ...Object.keys(REF1_PLAIN), ...Object.keys(REF1_SETS), ...Object.keys(REF_COMBOS), ...Object.keys(REF_LOOPS), ...Object.keys(REF_JOINTS)]],
   ['4DBrix trackwork', Object.keys(RANGE2)],
   ['BrickTracks trackwork', ['Left switch (BrickTracks R104)', 'Right switch (BrickTracks R104)', ...Object.keys(BRICKTRACKS_PARTS), ...Object.keys(BRICKTRACKS_SETS)]],
@@ -884,7 +892,9 @@ export const SEAT_LADDER = [0.1, 0.2, 0.3];
 export const CLEARANCE_LADDER = [0.2, 0.3, 0.4];
 /** The flangeway ladder (Test print 8): Flangeway width, mm, the default (3) in the middle. */
 export const FLANGEWAY_LADDER = [2.5, 3, 3.5];
-/** The monorail hole ladder (Test print 9): Hole fit, mm, the default (0.1) in the middle. */
+/** The axle-fit bar's holes (Test print 12): Axle hole fit, mm, loosest to tightest. */
+export const AXLE_LADDER = [0.3, 0.25, 0.2, 0.15, 0.1, 0.05, 0];
+/** The monorail hole ladder (Test print 9): Axle hole fit and the monorail's Anti-stud fit together, mm, the default (0.1) in the middle. */
 export const HOLE_LADDER = [0, 0.05, 0.1, 0.15, 0.2];
 /** The fit coupons (Test print 11): the step between two coupons' fits (mm), how many coupons, and the numbers it may be. */
 export const COUPON_STEP = 0.05, COUPON_COUNT = 7, COUPON_COUNTS = [5, 7, 9];
@@ -974,7 +984,7 @@ export const TEMPLATES: Record<string, Design> = {
   // (four-stud monorail straights at five hole fits; the value engraved under each, there being no ribs on a monorail beam)
   'Test print 9: monorail hole fit': { version: 1, gaugeStuds: 4, name: 'test-9-hole-fit', options: { monoLabels: 'name' },
     routes: HOLE_LADDER.map((_, k) => ({ name: `Hole ${k + 1}`, x: 8 * k, y: 0, heading: 0, system: 'monorail' as const, segs: [{ kind: 'straight' as const, studs: 4 }] })),
-    kit: HOLE_LADDER.map((monoHoleFit, k) => ({ name: `hole${k + 1}-${monoHoleFit}`, routes: [`Hole ${k + 1}`], options: { monoHoleFit, labelText: `H${monoHoleFit}` }, note: `${k + 1} of ${HOLE_LADDER.length}: hole fit ${monoHoleFit} mm, engraved H${monoHoleFit} underneath${k === 2 ? " (today's setting)" : ''}` })) },
+    kit: HOLE_LADDER.map((fit, k) => ({ name: `hole${k + 1}-${fit}`, routes: [`Hole ${k + 1}`], options: { axleFit: fit, monoAntistudFit: fit, labelText: `H${fit}` }, note: `${k + 1} of ${HOLE_LADDER.length}: axle hole fit and anti-stud fit ${fit} mm, engraved H${fit} underneath${k === 2 ? " (today's setting)" : ''}` })) },
   // (LEGO tolerance: two ladders of seven, the stud fit alone and the anti-stud fit alone. Each coupon the smallest piece
   // of track with all three things to try: a 4-stud straight on sleepers at the narrow gauge (6 studs wide): a 2 x 4 of
   // studs between its rails, an end connector's single row with its pins at each end, and a sleeper's hollow with a
@@ -994,6 +1004,10 @@ export const TEMPLATES: Record<string, Design> = {
   // ladder underneath, its two values on its tab. Set out from the settings (Settings: Fit coupons; setCoupons), so the
   // ladder is centred where it's wanted. The narrow gauge only so each is drawn its own width on the plan)
   'Test print 11: fit coupons': setCoupons({ version: 1, gaugeStuds: 2, name: 'test-11-fit-coupons', options: { legoTrack: 'print' }, routes: [] }),
+  // (axle fit: one bar of cross-axle holes, no track; each hole's fit on top of it. Settings: Axle hole fit)
+  'Test print 12: axle fit': { version: 1, gaugeStuds: 2, name: 'test-12-axle-fit', options: { legoTrack: 'print' },
+    routes: [{ name: 'Axle bar', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 10.5 }] }],
+    kit: [{ name: 'axle-fit', routes: ['Axle bar'], axleBar: true, note: `cross-axle holes from the loosest to the tightest, Axle hole fit ${AXLE_LADDER.join(', ')} mm: the number over each hole (.1 is today's setting)` }] },
   '90° crossing': { version: 1, gaugeStuds: 4, routes: [
     { name: 'A', x: 0, y: -8, heading: 0, segs: [{ kind: 'straight', studs: 16 }] },
     { name: 'B', x: 8, y: 0, heading: 90, segs: [{ kind: 'straight', studs: 16 }] },
