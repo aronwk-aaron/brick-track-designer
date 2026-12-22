@@ -9,3 +9,4 @@ while IFS= read -r g; do IFS='|' read -ra names <<< "$g"
   for d in $a $b; do npx tsx dump.mts $d out-$d "${names[@]}" < /dev/null || echo "FAILED $d $g"; done
 done < groups.txt
 npx tsx cmp.mts out-base out-head
+npx tsx raw.mts out-base out-head
