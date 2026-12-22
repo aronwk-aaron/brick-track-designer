@@ -2160,6 +2160,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
     for (const c of hc.lost) b.bedWarnings.add(`the hand cut at ${at(c.at)} (studs) on ${c.name} isn't made: it is in points (cut before or after them)`);
     for (const bl of plan.blocked) b.bedWarnings.add(`the hand cut at ${at(routePose(all[bl.route], bl.s))} (studs) isn't made: ${bl.why === 'laid' ? 'a rail or sleeper laid by hand lies across it there (move the cut, or what\'s laid, 2 studs clear)' : bl.why === 'points' ? 'it is in points or a crossing (cut before or after them)' : 'the track is one part with the track beside it there'}`);
   }
+  if (hc) for (const g of plan.gapped) b.bedWarnings.add(`the hand cut at ${routePose(all[g.route], g.s).slice(0, 2).map((v) => +(v / 8).toFixed(1)).join(', ')} (studs) isn't made: a gap in a rail is there (move one of them 2 studs)`);
   // (where the track's cut across into pieces: for the plan)
   (b.overlay.joints ??= []).push(...plan.pieces.flatMap(([i, a]) => (a > 0 ? [[routePose(all[i], a)[0], routePose(all[i], a)[1]] as [number, number]] : [])));
   for (const sm of plan.seams) b.bedWarnings.add(sm.kind === 'blocked' ? `a table's seam crosses points or a crossing at ${st(sm.at)} (studs): the track isn't cut there (move the table's edge)`
