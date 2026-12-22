@@ -1,4 +1,4 @@
-// Cuts where a design's tracks join end to end inside trackwork (Settings › Cutting: Cut where tracks join in trackwork).
+// Cuts where a design's tracks join end to end inside trackwork (Settings › Cutting and joints: Cut where tracks join in trackwork).
 // Two tracks drawn end to end are one track to the build, cut where an ordinary track end can be made: clear of every
 // other track's bed. A set of crossings chained from its pieces (a star crossing, a T-junction) has its pieces' joints
 // where no ordinary end fits: on a slanted track a stud or two from the track it has just crossed. There the build

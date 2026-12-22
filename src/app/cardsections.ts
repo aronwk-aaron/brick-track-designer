@@ -8,7 +8,7 @@ import { BED_KEYS, MORE_KEYS, type RouteKey } from './routeown';
 import { sharedOf, sleepersSummary } from './sleeperedits';
 import { railsSummary } from './railedits';
 
-export type SectionId = 'shape' | 'place' | 'ends' | 'guard' | 'dual' | 'bed' | 'more' | 'sleepers' | 'rails' | 'levers' | 'height' | 'cuts';
+export type SectionId = 'shape' | 'place' | 'ends' | 'guard' | 'dual' | 'bed' | 'labels' | 'sleepers' | 'rails' | 'levers' | 'height' | 'cuts';
 export interface CardSection {
   id: SectionId;
   /** the names the card uses */
@@ -47,24 +47,28 @@ export function bedSummary(d: Design, r: DRoute): string {
   const st = r.stretches?.length ? ` · ${r.stretches.length} ${r.stretches.length === 1 ? 'stretch' : 'stretches'} with ${r.stretches.length === 1 ? 'its' : 'their'} own` : '';
   return `${bed} · ${from !== undefined ? `as ${d.routes[from].name || `route ${from + 1}`} (one part)` : Object.keys(liveOwn(d, r, BED_KEYS)).length ? 'its own' : 'design default'}${st}`;
 }
-/** The groups of More of its own a track's card shows: check rails and flangeways always; buffer stops with a buffer stop at an end; what it stands on when raised; labels. */
+/** Which of the settings kept beside what they're about (MORE_KEYS) a track's card shows: a buffer stop's with one at an end; what it stands on when raised; check rails' and labels' always. */
 export function moreGroups(r: DRoute): (keyof typeof MORE_KEYS)[] {
   const raised = (r.monoHeight ?? 0) > 0 || (r.monoHeightEnd ?? 0) > 0, buf = r.startEnd === 'buffer' || r.endEnd === 'buffer';
   return ['check', ...(buf ? ['buffer' as const] : []), ...(raised ? ['raised' as const] : []), 'labels'];
 }
-/** How many of those it has of its own, and whose they are (as bedSummary). */
-export function moreSummary(d: Design, r: DRoute): string {
+/** How many of one of those the track has of its own ('' for none), or whose they are, for its section's summary. */
+export function moreSummary(d: Design, r: DRoute, g: keyof typeof MORE_KEYS): string {
+  if (!moreGroups(r).includes(g)) return '';
   const i = d.routes.indexOf(r), from = i >= 0 && hasPartOwn(d) ? partGroups(d).takes[i] : undefined;
-  const keys = Object.values(MORE_KEYS).flat() as RouteKey[], n = Object.keys(liveOwn(d, r, keys)).length;
-  return from !== undefined ? `as ${d.routes[from].name || `route ${from + 1}`} (one part)` : n ? `${n} of its own` : 'design default';
+  const n = Object.keys(liveOwn(d, r, MORE_KEYS[g] as readonly RouteKey[])).length;
+  return !n ? '' : from !== undefined ? `as ${d.routes[from].name || `route ${from + 1}`} (one part)` : `${n} setting${n > 1 ? 's' : ''} of its own`;
 }
+const joined = (...parts: string[]) => parts.filter(Boolean).join(' · ');
 /** The sections of a route's card, in their fixed order. */
 export function cardSections(d: Design, r: DRoute, ctx: CardContext): CardSection[] {
   const mono = isMono(r), out: CardSection[] = [
     { id: 'shape', title: 'Shape', summary: `${r.segs.length} piece${r.segs.length === 1 ? '' : 's'}` },
     { id: 'place', title: 'Place', summary: `${r.x}, ${r.y} · ${r.heading}°${mono ? ' · monorail' : ''}${!mono && r.gaugeStuds !== undefined && r.gaugeStuds !== d.gaugeStuds ? ` · gauge ${r.gaugeStuds}` : ''}` },
   ];
-  if (!mono) out.push({ id: 'ends', title: 'Ends', summary: endsSummary(r) });
+  const h = r.monoHeight, he = r.monoHeightEnd;
+  out.push({ id: 'height', title: mono ? 'Height' : 'Height and grade', summary: joined(h === undefined && he === undefined ? 'on the baseplate' : he !== undefined ? `${h ?? 0} to ${he} plates` : `${h} plates`, mono ? '' : moreSummary(d, r, 'raised')) });
+  if (!mono) out.push({ id: 'ends', title: 'Ends', summary: joined(endsSummary(r), moreSummary(d, r, 'buffer')) });
   if (!mono) {
     // (guard rails and a third rail share the space inside the running rail: one or the other per track; a file that has both still opens, with a note)
     const both = !!r.guardRails && !!r.dualGauge, clash = 'Both are on, and the build lays both (guard rails inside each running rail, the third rail beside one): they can clash. Turn one off.';
@@ -73,16 +77,14 @@ export function cardSections(d: Design, r: DRoute, ctx: CardContext): CardSectio
       { id: 'dual', title: 'Dual gauge', summary: dualSummary(d, r), on: !!r.dualGauge, ...(r.guardRails && !r.dualGauge && { locked: 'not with guard rails: they are in the way of the third rail' }), ...(both && { note: clash }) });
     // (expert: its bed, sleepers, ballast and underside, the design's unless it has its own)
     out.push({ id: 'bed', title: 'Bed and underside', summary: bedSummary(d, r) });
-    // (expert: the rest of what its part is made with: check rails and flangeways, buffer stops, raised track's stands, labels)
-    out.push({ id: 'more', title: 'More of its own', summary: moreSummary(d, r) });
     // (expert: its sleepers edited by hand, and the ones it shares with the track beside)
     { const i = d.routes.indexOf(r), sh = i >= 0 ? sharedOf(d, i).length : 0; out.push({ id: 'sleepers', title: 'Sleepers', summary: `${sleepersSummary(r)}${sh ? ' · shared with the track beside' : ''}` }); }
-    // (expert: its rails edited by hand)
-    out.push({ id: 'rails', title: 'Rails', summary: railsSummary(r) });
+    // (expert: its rails edited by hand, and its check rails and flangeways)
+    out.push({ id: 'rails', title: 'Rails', summary: joined(railsSummary(r), moreSummary(d, r, 'check')) });
+    // (expert: what's engraved under it)
+    out.push({ id: 'labels', title: 'Labels', summary: moreSummary(d, r, 'labels') || 'design default' });
   }
   if (ctx.branches || (r.throwSide !== undefined && r.throwSide !== 'auto')) out.push({ id: 'levers', title: 'Points and levers', summary: `lever on the ${r.throwSide && r.throwSide !== 'auto' ? r.throwSide : (d.options?.throwSide ?? 'auto') === 'auto' ? 'auto side' : d.options?.throwSide}` });
-  const h = r.monoHeight, he = r.monoHeightEnd;
-  out.push({ id: 'height', title: mono ? 'Height' : 'Height and grade', summary: h === undefined && he === undefined ? 'on the baseplate' : he !== undefined ? `${h ?? 0} to ${he} plates` : `${h} plates` });
   // (expert: where its track is cut into parts by hand; a monorail beam's parts are its own)
   if (!mono) out.push({ id: 'cuts', title: 'Cuts into parts', summary: cutsSummary(r) });
   return out;

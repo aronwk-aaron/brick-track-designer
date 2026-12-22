@@ -617,10 +617,10 @@ export function buildMonorail(w: Wasm, routes: Route[], o: Partial<PieceOptions>
         if ((c.closed && (mid < c.L / 2 || mid >= 1.5 * c.L)) || z.peak > z.want - 0.5) continue;
         const at = routePose(c.route, mid);
         issue([at[0], at[1]], 48, `This monorail curve tilts ${z.peak.toFixed(1)}°, not ${z.want}°: too short for both transitions`);
-        res.warnings.push(`a monorail curve at ${studs([at[0], at[1]])} (studs) tilts ${z.peak.toFixed(1)}°, not the ${z.want}° asked: its banked stretch is ${((z.b - z.a) / MONO.stud).toFixed(0)} studs, too short for a transition in and one out as gentle as asked (${((2 * z.ramp * z.want) / z.peak / MONO.stud).toFixed(0)} studs needed); lengthen the curve, lower the tilt, or shorten Bank transition (Settings › Monorail banked curves)`);
+        res.warnings.push(`a monorail curve at ${studs([at[0], at[1]])} (studs) tilts ${z.peak.toFixed(1)}°, not the ${z.want}° asked: its banked stretch is ${((z.b - z.a) / MONO.stud).toFixed(0)} studs, too short for a transition in and one out as gentle as asked (${((2 * z.ramp * z.want) / z.peak / MONO.stud).toFixed(0)} studs needed); lengthen the curve, lower the tilt, or shorten Bank transition (Settings › Monorail)`);
       }
     });
-    if (bankMax > MONO_BANK_ADVISED) res.warnings.push(`monorail curves tilt ${bankMax}°: more than ${MONO_BANK_ADVISED}°. In a reference design's tests ${MONO_BANK_ADVISED}° ran well, at 15° the train derailed leaving the curve and at 20° it fell off: set ${MONO_BANK_ADVISED}° or less (Settings › Monorail banked curves › Bank curves, or the curve's own bank)`);
+    if (bankMax > MONO_BANK_ADVISED) res.warnings.push(`monorail curves tilt ${bankMax}°: more than ${MONO_BANK_ADVISED}°. In a reference design's tests ${MONO_BANK_ADVISED}° ran well, at 15° the train derailed leaving the curve and at 20° it fell off: set ${MONO_BANK_ADVISED}° or less (Settings › Monorail › Bank curves, or the curve's own bank)`);
     if (onRamp) res.warnings.push('a monorail curve on a ramp isn\'t banked: parts that climb stay upright (banked curves are level track only)');
   }
   const bankAt = (ci: number, s: number) => monoBankAt(chains[ci], zones[ci], s);

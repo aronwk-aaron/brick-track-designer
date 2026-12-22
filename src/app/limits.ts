@@ -20,7 +20,7 @@ export const LIMITS = {
   heading: [-360, 360, 0],
   /** a route's height and end height, plates (250: 80 cm) */
   plates: [0, 250, 0],
-  /** a route's own gauge, studs between its rails (as the design's: Settings › Track › Gauge) */
+  /** a route's own gauge, studs between its rails (as the design's: Settings › Track and sleepers › Gauge for new tracks) */
   gauge: [2, 10, 4],
   /** a parallel track's distance from its route, studs centre to centre (8 and 16 are the usual) */
   spacing: [6, 200, 16],

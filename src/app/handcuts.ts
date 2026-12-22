@@ -119,7 +119,7 @@ export function routeCrossings(rt: Route, a: [number, number], b: [number, numbe
 const SQUARE_MAX = 30;
 
 /**
- * (Settings › Cutting: Cut paths square to a branch) A cut path with each end run that crosses a track at a slant, first
+ * (Settings › Cutting and joints: Cut paths square to a branch) A cut path with each end run that crosses a track at a slant, first
  * from that end (a switch's branch, past where the path crosses the straight track square), turned square to that
  * track: from where it crosses the track's centre line, the same length, so the joint there is square to the branch as a
  * modular kit's sections' are. Left as drawn where the end run crosses no track, or crosses it square already (within

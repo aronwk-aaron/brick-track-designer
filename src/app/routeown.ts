@@ -11,7 +11,8 @@ export const PART_KEYS = ['ballast', 'ballastLeftStuds', 'ballastRightStuds', 'b
   // (the rest of what a part is made with: its check rails and flangeways, its buffer stops, what it stands on when raised, its label)
   'checkRailLen', 'checkRailW', 'checkRailFlare', 'flangeway', 'flangewayDepth', 'bufferStyle', 'bufferPostPlates', 'bufferBeamBottom', 'bufferBeamTop', 'bufferPinHoles', 'raisedOn',
   'labelText', 'labelSize', 'labelGauge', 'labelParts'] as const;
-/** The part settings a route card shows under Bed and underside; the others under More of its own (MORE_KEYS, by group). */
+/** The part settings a route card shows under Bed and underside; the others in the section they're about (MORE_KEYS): check rails and
+ * flangeways in Rails, buffer stops in Ends, what raised track stands on in Height and grade, labels in Labels. */
 export const BED_KEYS = ['ballast', 'ballastLeftStuds', 'ballastRightStuds', 'ballastEnds', 'sleepers', 'sleeperWidthStuds', 'sleeperGapStuds', 'curveStuds', 'bottomStyle', 'undersideGrid', 'grip'] as const;
 export const MORE_KEYS = {
   check: ['checkRailLen', 'checkRailW', 'checkRailFlare', 'flangeway', 'flangewayDepth'],

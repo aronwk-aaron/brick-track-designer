@@ -85,9 +85,10 @@ describe('fit coupons (Test print 11)', { timeout: 300000 }, () => {
     cur = { version: 1, gaugeStuds: 4, routes: [{ name: 'A', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 8 }] }] };
     expect(field('couponCount').off!({} as never)).toMatch(/Test print 11/);
     const o = { ...OPTION_DEFAULTS } as PieceOptions, ctx = { o, ballast: false, fdb: true, switches: false };
-    expect(groupView(form, ctx, designFacts(cur, false)).find((g) => g.group.id === 'coupons')!.unused).toMatch(/no fit coupons/);
+    const listed = () => groupView(form, ctx, designFacts(cur, false)).find((g) => g.group.id === 'fits')!.rows.filter((r) => r.f.key.startsWith('coupon')).length;
+    expect(listed()).toBe(0);
     cur = structuredClone(TEMPLATES[NAME]);
-    expect(groupView(form, ctx, designFacts(cur, false)).find((g) => g.group.id === 'coupons')!.unused).toBeUndefined();
+    expect(listed()).toBe(4);
   });
 
   it('builds: a coupon for each rung, one body, small, its studs, tubes and pins at its own fits; named and listed by them; nothing hangs or floats', async () => {

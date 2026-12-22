@@ -739,9 +739,9 @@ route-owned storage, the follow rules and the card section they bring are the pa
   (kept in mm, shown in studs: `OWN_SCALE`), `checkRailW`, `checkRailFlare`, `flangeway`, `flangewayDepth`,
   `bufferStyle`, `bufferPostPlates`, `bufferBeamBottom`, `bufferBeamTop`, `bufferPinHoles`, `raisedOn`, `labelText`,
   `labelSize`, `labelGauge`, `labelParts` (on or off: `OWN_CHECKS`; text: `OWN_TEXTS`, 40 characters). The build needed
-  nothing: a group is built with its own options. The card's **More of its own** section (cardsections.ts `moreGroups`:
-  check rails and flangeways always; buffer stops with a buffer stop at an end; raised track's stands with a height;
-  labels, one line where the underside isn't flat). A stretch keeps the bed's settings only (`BED_KEYS`). Buffer stops
+  nothing: a group is built with its own options. The card shows each in the section it's about (cardsections.ts `moreGroups`; till 2026-12-21 a section
+  More of its own): check rails and flangeways in Rails; buffer stops in Ends, with a buffer stop at an end; raised
+  track's stands in Height and grade, with a height; Labels, one line where the underside isn't flat). A stretch keeps the bed's settings only (`BED_KEYS`). Buffer stops
   are per track, not per end.
 - **The editor's leftovers (2026-11-17).** (1) **By hand only**: a button at the top of the legend (expert
   tools shown; `btd-dim-plain`; not a row of its own: the legend is tall enough): every track with nothing by hand under a veil of the plan's colour (`items.ts

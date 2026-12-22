@@ -14,7 +14,7 @@ import type { Accept } from './accept';
 import { railOffsetOf, routeLat, routeLength, routePose, routeSOf, routesBox } from '../route/route';
 
 export type Pt = [number, number];
-/** How a cut path's two sides are joined: as Settings › Cutting › Parts join with has them. */
+/** How a cut path's two sides are joined: as Settings › Cutting and joints › Parts join with has them. */
 export const PATH_JOINTS = ['lego', 'dovetail', 'axle', 'flataxle', 'butt'] as const;
 export type PathJoint = typeof PATH_JOINTS[number];
 /** A cut path: its corners (studs, on the plan), and its own joint (left out: the design's). */
