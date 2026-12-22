@@ -6,13 +6,13 @@ permissions:
   contents: read
 jobs:
   compare:
-    name: Compare (${{ matrix.b }})
+    name: Flats (${{ matrix.shard }}/6)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        b: [perf/union-once, perf/one-body, perf/supports, perf/clip-near, perf/route-pose, perf/ballast-underside]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -21,6 +21,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: scratch/variant.sh ${{ matrix.b }}
+      - run: scratch/flats.sh ${{ matrix.shard }} 6
         env:
           BASE: 6ec37133df609b349c27054534651fb0ee6c74b2
