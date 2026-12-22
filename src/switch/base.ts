@@ -820,10 +820,12 @@ export function switchPlan(routes: Route[], specs: SetSpec[], p: BaseParams = BA
   const cutsFor = (n: number) => {
     const ts = cutTies();
     if (n <= 1 || ts.length === 0) return [];
-    return Array.from({ length: n - 1 }, (_, k) => {
+    // (each tie cut once: two of these nearest the same tie made it twice, and between the two a part that was nothing but
+    // the joint's tongues and pegs, both ways round, in the parts either side of it)
+    return [...new Set(Array.from({ length: n - 1 }, (_, k) => {
       const target = baseY0 + ((baseY1 - baseY0) * (k + 1)) / n, d = ts.map((t) => Math.abs(t - target));
       return ts[d.indexOf(Math.min(...d))];
-    });
+    }))];
   };
   const planOk = (cs: number[]) => { const b = [baseY0, ...cs, baseY1]; return b.slice(0, -1).every((y, k) => fits(y - 4, b[k + 1] + 4)); };
   let baseCuts: number[] = [];
