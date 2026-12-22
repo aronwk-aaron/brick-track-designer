@@ -816,8 +816,9 @@ export function switchPlan(routes: Route[], specs: SetSpec[], p: BaseParams = BA
     // (turned on the bed any way, as every part's fit is judged: geom/bedfit.ts)
     return rectFits(w, h, p.printBedX, p.printBedY);
   };
-  // (and not through a shorter route's end: its end connector, and its rails' tongues on past it)
-  const throughEnd = (t: number) => routes.some((rt) => { const L = routeLength(rt), at = (s0: number) => [-sleeperLen / 2, sleeperLen / 2].map((o) => railPoint(rt, Math.max(0, s0), o)[1]); return t > Math.min(...at(L - 8)) - 8 && t < Math.max(...at(L)) + 8; });
+  // (and not by a shorter route's end: its end connector, its rails' tongues on past it, and the last of it before that,
+  // which the long ties no longer reach under (longTieSpan): its half of the joint there stood on nothing)
+  const throughEnd = (t: number) => routes.some((rt) => { const L = routeLength(rt), at = (s0: number) => [-sleeperLen / 2, sleeperLen / 2].map((o) => railPoint(rt, Math.max(0, s0), o)[1]); return t > railPoint(rt, Math.max(0, L - 8 - 2 * STUD - sleeperW / 2), 0)[1] && t < Math.max(...at(L)) + 8; });
   const cutTies = () => tieYs().filter((t) => Math.min(...frogs.map((f) => Math.abs(t - f.pt[1]))) > p.checkRailLen / 2 + 12 && t < baseY1 - 48 && (scadParity() || !throughEnd(t)));
   const cutsFor = (n: number) => {
     const ts = cutTies();
