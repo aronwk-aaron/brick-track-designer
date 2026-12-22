@@ -694,14 +694,15 @@ export function networkBody(s: Scad, routes: Route[], sol: Solution, copt: Cross
   for (const [i, ms] of railCuts) railCuts.set(i, ms.filter(ok));
   // (the throw arms hollow underneath with tubes, like the bed: out to the stud line past the lever)
   // (the lever in a housing at a corner: its own, armRects, below)
-  const hollows = splits.filter((sp) => !sp.armRects).map((sp) => {
+  // (a nail switch has no arm to hollow: its tubes there stood loose beside the ballast)
+  const hollows = splits.filter((sp) => !sp.armRects && !sp.set.nail).map((sp) => {
     const v = sp.set, xEnd = v.leverX + v.throwDir * 10, xOut = v.throwDir * Math.ceil((v.throwDir * xEnd) / 8 - 1e-6) * 8, hw = (v.armRect[3] - v.armRect[2]) / 2;
     return { P: sp.frame, r: [Math.min(v.throwStockX, xOut), Math.max(v.throwStockX, xOut), v.throwY - hw, v.throwY + hw] as [number, number, number, number] };
   });
   // (the lever in a housing at a corner: the arm there too, and the run between, out from the sleepers' ends)
   for (const sp of splits) for (const r of sp.armRects ?? []) hollows.push({ P: sp.frame, r });
   // (the cross-bar housing's far block)
-  for (const sp of splits) if (!sp.armRects && sp.set.farRect) hollows.push({ P: sp.frame, r: sp.set.farRect });
+  for (const sp of splits) if (!sp.armRects && !sp.set.nail && sp.set.farRect) hollows.push({ P: sp.frame, r: sp.set.farRect });
   // (and the steps round them, on ballast)
   for (const sp of splits) if (sp.stepRect) hollows.push({ P: sp.frame, r: sp.stepRect });
   const blades = splits.flatMap((sp) => sp.bladeCuts.map(([, m]) => m)).filter(ok);

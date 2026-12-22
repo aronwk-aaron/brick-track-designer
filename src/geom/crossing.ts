@@ -62,6 +62,8 @@ export interface CrossingOptions extends TrackOptions {
    * square to it, cut short in whole studs on its side of the line midway to the other route (ownTie).
    */
   tiesPastFrog?: 'long' | 'route';
+  /** Track only, on sleepers: where routes cross at 50 degrees or less, a solid bed ('solid', or left out) or long ties through the crossing ('ties'). */
+  diamondBed?: 'solid' | 'ties';
   /** (buffer.scad) Route ends that end in a buffer stop, by where they are (mm), and the buffers' settings. */
   buffers?: [number, number][]; buffer?: BufferOptions;
   /** (straight.scad's technic_axle_holes) On ballast with the buddy: LEGO axle holes through each end. */
@@ -1284,7 +1286,8 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       const meets = (r2: Route, j: number) => near2[j] && (!x.groups || x.groups[i] === x.groups[j]) && !shared[j].some((e) => Math.hypot(q[0] - e[0], q[1] - e[1]) < lenOf[i])
           && [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].some((f) => Math.abs(routeLat(r2, [q[0] + nx * half * f, q[1] + ny * half * f])) < lenOf[j] / 2 + 1);
       // (a track beside this one at a small angle: long ties there; one crossing it at an angle: solid)
-      const steep = (r2: Route) => headingDiff(routePose(rt, sAt)[2], routePose(r2, Math.min(Math.max(routeSOf(r2, q), 0), routeLength(r2)))[2]) > 35;
+      // (diamondBed 'ties': a diamond of 50 degrees or less on long ties too, as a real double crossover's)
+      const steep = (r2: Route) => headingDiff(routePose(rt, sAt)[2], routePose(r2, Math.min(Math.max(routeSOf(r2, q), 0), routeLength(r2)))[2]) > (o.diamondBed === 'ties' ? 50 : 35);
       const nearAny = routes.some((r2, j) => meets(r2, j));
       const near = routes.some((r2, j) => meets(r2, j) && steep(r2))
         || addBb.some((bb) => q[0] > bb.min[0] - half && q[0] < bb.max[0] + half && q[1] > bb.min[1] - half && q[1] < bb.max[1] + half)

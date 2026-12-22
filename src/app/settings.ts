@@ -132,6 +132,10 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
         { v: 'long', t: 'Long ties, square to the straight', tip: 'Long ties under all the routes, square to the first one, until the routes are far enough apart for whole sleepers of their own.' },
         { v: 'route', t: 'Square to each route', tip: 'Long ties only to the frog and just past it, while the rails are too close together. After that each route has its own ties, square to it, cut short in whole studs so they stop midway to the other route.',
           con: 'More, shorter ties, and a wider gap in the ties where they change direction. On a short switch the branch can end before its own ties fit: then little or nothing changes.' }] },
+      { key: 'diamondBed', label: 'Diamond crossings', def: 'solid', get: () => d().options?.diamondBed ?? 'solid', set: (v) => { d().options = { ...d().options, diamondBed: v === 'ties' ? 'ties' : 'solid' }; },
+        help: 'What\'s under a crossing of two tracks at 50° or less, such as a double crossover\'s diamond, on sleepers. Steeper crossings are always on a solid bed.', choices: [
+        { v: 'solid', t: 'Solid bed', tip: 'A solid bed under the crossing, its arms on sleepers (as LEGO\'s crossing).' },
+        { v: 'ties', t: 'Long ties through it', tip: 'The long ties carry on under the crossing, as a real double crossover\'s diamond.', con: 'Check rails over a gap get a bit of bed under them.' }] },
     ] },
     { title: 'Switches: tines mechanism', kind: 'train', switches: true, fields: [
       { key: 'pointsPieces', label: 'Points printed as', numeric: true, off: onlyTines, choices: [
@@ -153,7 +157,10 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
           con: 'A train trailing through against it derails unless the points spring back. A three-way\'s middle position isn\'t locked.',
           no: (c) => (c.fdb ? undefined : 'only with Mechanism: Blades on top, on pins') },
         { v: 'nail', t: 'Nail switch (by hand, no lever)', tip: 'As on the reference double slips\' inner points: no lever, no arm. The slider stays under the points, held at either end by an over-centre spring; push the blade over with a fingernail in the notch on its plate. Trains can trail through. A three-way\'s two blades are each pushed over on their own (no spring there: they stay by friction).',
-          con: 'Nothing to work it from beside the track, nor to motorise.', no: (c) => (c.fdb ? undefined : 'only with Mechanism: Blades on top, on pins') }] },
+          con: 'Nothing to work it from beside the track, nor to motorise.', no: (c) => (c.fdb ? undefined : 'only with Mechanism: Blades on top, on pins') },
+        { v: 'bricktracks', t: 'BrickTracks switch stand (bought)', tip: 'For BrickTracks\' Removable Switch Stand, bought: the slider runs out both sides to an eye in the middle of the sleeper end by the rail, as on their R104 switch. The stand sits on the two studs either side of the eye, on whichever side you like, its peg in the eye. A three-way takes two stands, one each side, each working the blade on its side.',
+          con: 'Sized from BrickTracks\' pictures, not a drawing: print one and try the stand before a batch (Stand eye hole adjusts the fit). No spring holds the points: the stand does.', no: (c) => (c.fdb ? undefined : 'only with Mechanism: Blades on top, on pins') }] },
+      { key: 'btEyeHole', label: 'Stand eye hole, mm', step: 0.05, min: 2.8, max: 4, off: (c) => (!c.fdb ? 'only with Mechanism: Blades on top, on pins' : c.o.throwStyle !== 'bricktracks' ? 'only with Throw: BrickTracks switch stand' : undefined), help: 'Across the hole in the eye the BrickTracks stand\'s peg goes in. Bigger if the peg is tight, smaller if it rattles.' },
       { key: 'leverHousing', label: 'Lever housing', off: (c) => (!c.fdb ? 'only with Mechanism: Blades on top, on pins' : (c.o.throwStyle ?? 'built-in') !== 'built-in' ? 'only with Throw: Lever built into the arm' : undefined), choices: [
         { v: 'arm', t: 'Arm out to the lever', tip: 'The arm runs out from the track just past the lever, on its side only.' },
         { v: 'crossbar', t: 'Cross-bar, 16 studs, a stud block at each end', tip: 'A bar 16 studs long and 3 deep across the track at the throw, with a 4 x 3 stud block at each end. The lever is in the block on its side, 3 studs in from the end (4 on long switches); the other block is all studs.',
@@ -163,7 +170,7 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
           con: 'Where the slip roads and the next track leave no room for the arm, a lever further out, past the other track, and a longer slider under it; at an X yard\'s centre the arm may have nowhere to go: then it\'s said.' },
         { v: 'corner', t: 'At the corners', tip: 'A housing at each corner, 5.5 studs in from where the slip road leaves, joined to the points by a rod.' },
         { v: 'reference', t: 'As the reference', tip: '3 studs past the frog, toward the crossing, then on the nearest half stud (across the slip outward, along it inward). On the 22.5° R104 slip: 7 across and 10 along from the crossing by the straight track, 10.5 across and 6.5 along by the diagonal.' }] },
-      { key: 'threeWayLevers', label: 'Three-way switches worked by', numeric: true, off: (c) => (c.fdb && c.o.throwStyle === 'nail' ? 'Throw is Nail switch: no levers, each blade is pushed over by hand' : undefined), get: () => d().options?.threeWayLevers ?? 2, set: (v) => { d().options = { ...d().options, threeWayLevers: Number(v) === 1 ? 1 : 2 }; }, def: 2,
+      { key: 'threeWayLevers', label: 'Three-way switches worked by', numeric: true, off: (c) => (c.fdb && c.o.throwStyle === 'nail' ? 'Throw is Nail switch: no levers, each blade is pushed over by hand' : c.fdb && c.o.throwStyle === 'bricktracks' ? 'Throw is BrickTracks switch stand: a stand each side, each working the blade on its side' : undefined), get: () => d().options?.threeWayLevers ?? 2, set: (v) => { d().options = { ...d().options, threeWayLevers: Number(v) === 1 ? 1 : 2 }; }, def: 2,
         help: 'For three-way switches (two branches leaving one track at the same place, one each side). Other switches have one lever.', choices: [
         { v: '1', t: 'One lever, three positions', tip: 'One slider under both blades. The lever clicks at left, straight and right.',
           con: 'The middle position isn\'t locked: a train trailing through can push the lever over. Neither side can be set on its own.' },
@@ -203,10 +210,10 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
     ] },
     { title: 'Buffer stops', kind: 'train', fields: [
       { key: 'bufferStyle', label: 'Style', choices: [
-        { v: 'frame', t: 'Rail-built frame with buffers', tip: 'A braced frame over each rail, a beam across with two sprung buffers, like a real buffer stop.' },
+        { v: 'frame', t: 'Rail-built frame with buffers', tip: 'A braced frame over each rail, a beam across, and two sprung buffers at the height and spacing of LEGO trains\', like a real buffer stop.' },
         { v: 'blocks', t: 'Brick posts', tip: 'Two 2 x 2 posts with studs on top to build on, joined by a beam.' }] },
       { key: 'bufferPostPlates', label: 'Post height, plates', step: 1, min: 4, max: 15, off: (c) => (c.o.bufferStyle === 'blocks' ? undefined : 'only with Style: Brick posts'), help: 'Height of the posts above the ballast top, with studs on top.' },
-      { key: 'bufferBeamBottom', label: 'Beam bottom above the rails, mm', step: 0.5, min: 0, max: 10, help: 'Set it to meet your trains\' buffers or magnets.' },
+      { key: 'bufferBeamBottom', label: 'Beam bottom above the rails, mm', step: 0.5, min: 0, max: 10, help: 'Set it to meet your trains\' magnets or, with Style: Brick posts, their buffers (LEGO\'s are 15.6 mm above the rails). The rail-built frame has buffers of its own at that height.' },
       { key: 'bufferBeamTop', label: 'Beam top above the rails, mm', step: 0.5, min: 4, max: 20, help: 'The beam\'s top: with its bottom, how tall the beam the trains stop against is.' },
       { key: 'bufferPinHoles', label: 'Pin holes in the posts', check: true, off: (c) => (c.o.bufferStyle === 'blocks' ? undefined : 'only with Style: Brick posts'), help: 'Holes for LEGO Technic pins at beam height: for a bumper, lights or a sign.' },
     ] },

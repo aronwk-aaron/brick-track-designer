@@ -5,6 +5,9 @@
 import { describe, expect, it } from 'vitest';
 import { kernel } from '../src/geom/kernel';
 import { buildDesign, sizeOf, switchSize } from '../src/app/build';
+import { BUFFER_DEFAULTS, bufferStop, LEGO_BUFFER } from '../src/geom/extras';
+import { Scad } from '../src/geom/scad';
+import { DEFAULTS, Track } from '../src/geom/track';
 import { type Design, type DRoute, type PieceOptions, TEMPLATES, toRoutes } from '../src/app/design';
 
 const BED = { printBedX: 600, printBedY: 600 };
@@ -37,16 +40,33 @@ describe('the OpenSCAD extras', { timeout: 120000 }, () => {
     const low = buildDesign(w, straight(8, { endEnd: 'buffer' }, { ...B, bufferPostPlates: 5, bufferBeamTop: 8, bufferPinHoles: false }));
     expect(top(low.pieces[0].stl)).toBeCloseTo(3.2 + 5 * 3.2 + 1.8, 1);
   });
-  it('the rail-built buffer stop (the default): its beam top 12 mm over the rails, buffers on it, one body; the underside hollow under it too', async () => {
+  it('the rail-built buffer stop (the default): its buffers at the height of a LEGO train, one body; the underside hollow under it too', async () => {
     const w = await kernel();
     const plain = buildDesign(w, straight(8)), b = buildDesign(w, straight(8, { endEnd: 'buffer' }));
     expect(b.info.warnings).toEqual([]);
     expect(b.pieces.map((p) => p.name)).toEqual(['track']);
-    expect(top(b.pieces[0].stl)).toBeCloseTo(3.2 + 6.4 + 12, 1);
+    expect(top(b.pieces[0].stl)).toBeCloseTo(3.2 + 6.4 + 15.6 + 4, 1);
     expect(vol(b)).toBeGreaterThan(vol(plain) + 1000);
     // (track only: no square sockets of its own under the slab: less plastic taken out there than the old way, so more left)
     const blocksTrack = buildDesign(w, straight(8, { endEnd: 'buffer' }, { ballast: 'none', bufferStyle: 'blocks' }));
     expect(blocksTrack.info.warnings).toEqual([]);
+  });
+  it('the rail-built buffer stop prints with nothing under it: every layer of its buffers within 45 degrees of the one below', async () => {
+    const w = await kernel();
+    for (const beamBottom of [2, 10]) for (const gauge of [4, 3]) {
+      const t = new Track(new Scad(w), { ...DEFAULTS, gaugeStuds: gauge });
+      const m = bufferStop(t, { ...BUFFER_DEFAULTS, beamBottom, beamTop: 20 }, false);
+      expect(m.decompose()).toHaveLength(1);
+      // (the buffers: all there is more than 1 mm out in front of the frames)
+      const b = m.intersect(w.Manifold.cube([400, 100, 100]).translate([-200, -16 - 1.05 - 100, 0])), bb = b.boundingBox();
+      if (gauge === 4) expect(bb.max[0] - 4).toBeCloseTo(LEGO_BUFFER.x, 1);
+      const h = 0.2;
+      for (let z = bb.min[2] + h; z < bb.max[2]; z += h) {
+        // (what stands on the frame itself, a layer further back, counts too)
+        const over = b.slice(z).subtract(m.slice(z - h).offset(h * 1.05, 'Round', 2, 32));
+        expect(over.area(), `z ${z.toFixed(1)}, beam bottom ${beamBottom}, gauge ${gauge}`).toBeLessThan(0.05);
+      }
+    }
   });
   it('axle holes through the ends (with the buddy), and the peg and clip kept on ballast', async () => {
     const w = await kernel();
