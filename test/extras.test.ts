@@ -9,6 +9,7 @@ import { BUFFER_DEFAULTS, bufferStop, LEGO_BUFFER } from '../src/geom/extras';
 import { Scad } from '../src/geom/scad';
 import { DEFAULTS, Track } from '../src/geom/track';
 import { type Design, type DRoute, type PieceOptions, TEMPLATES, toRoutes } from '../src/app/design';
+import { solid } from './assembled.shared';
 
 const BED = { printBedX: 600, printBedY: 600 };
 const straight = (studs: number, more: Partial<DRoute> = {}, options: Partial<PieceOptions> = {}): Design =>
@@ -111,6 +112,17 @@ describe('the OpenSCAD extras', { timeout: 120000 }, () => {
     // (a curve: along it)
     const curve = (o: Partial<PieceOptions>) => buildDesign(w, { version: 1, gaugeStuds: 4, options: { ...BED, ballast: 'buddy', bottomStyle: 'float', ...o }, routes: [{ name: 'C', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 22.5 }] }] });
     expect(vol(curve({ labelText: 'ARON-TRACKS' }))).toBeLessThan(vol(curve({})) - 20);
+  });
+  it('the track and ballast printed apart, cut for the bed: the ballast\'s cuts have no rail tongues and no pegs in its seat', async () => {
+    const w = await kernel();
+    // (a long straight's two ballast parts had the rails' tongues and a peg and clip at their cut, loose in the seat: 178 mm3 each)
+    const b = buildDesign(w, straight(32, {}, { ballast: 'ballast', trackBallast: 'apart', legoTrack: 'print', splitTrack: 'bed', printBedX: 180, printBedY: 180 }));
+    const of = (re: RegExp) => b.pieces.filter((p) => re.test(p.name)).map((p) => ({ name: p.name, m: solid(w, p.positions)! })), ballast = of(/-ballast$/);
+    expect(ballast.length).toBeGreaterThan(1);
+    for (const q of ballast) {
+      expect(q.m.decompose().length, `${q.name}'s bodies`).toBe(1);
+      for (const t of of(/-track$/)) expect(t.m.intersect(q.m).volume(), `${t.name} in ${q.name}`).toBeLessThan(0.5);
+    }
   });
   it('the labels\' size line', () => {
     const d = (segs: DRoute['segs']) => toRoutes({ version: 1, gaugeStuds: 4, routes: [{ name: 'A', x: 0, y: 0, heading: 0, segs }] });
