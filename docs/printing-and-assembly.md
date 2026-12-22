@@ -29,7 +29,7 @@ The files you may meet:
 
 | File | What it is |
 |---|---|
-| `track…` | Plain track, in pieces cut to fit your print bed (or into LEGO-length pieces, Settings › Print bed and cutting into parts). |
+| `track…` | Plain track, in pieces cut to fit your print bed (or into LEGO-length pieces, Settings › Cutting and joints). |
 | `…-ballast` | Ballast printed apart from its track, when Settings › Ballast › Track and ballast printed is Apart. Bought track drops into one. |
 | `switch-base…` | The track of a switch or crossing, whole, or cut for the bed. Its moving parts are the files below. |
 | `…-throw` | The slider that carries the blades over. A longer arm under other track is `…-throw` and `…-throw-posts`. |
@@ -54,7 +54,7 @@ with a small screwdriver and check nothing is left in the slots.
 
 | Where | What to take out |
 |---|---|
-| Under every rail end of a cut part (Settings › Joints › Supports under rail ends, on by default) | A small block under each rail tongue. It snaps off whole, and the tongue's underside has to be flat enough to slide over the next piece's sleeper. In the October prints it came out clean. |
+| Under every rail end of a cut part (Settings › Cutting and joints › Supports under rail ends, on by default) | A small block under each rail tongue. It snaps off whole, and the tongue's underside has to be flat enough to slide over the next piece's sleeper. In the October prints it came out clean. |
 | Under the peg and clip on ballast ends (Peg and clip on ballast ends, when it's on) | Small supports under the peg and the clip. |
 | In each sprung blade (`…-points-a`, `…-points-b`, with Blade shape: Sprung, the default) | Small loose pieces in the spring pocket under the plate, 0.2 under its roof, with a slit off the two beams. Break them out: the pocket must be empty end to end, so the plate's spring flexes when you press the blade sideways. *Not yet confirmed by a test print since the plates changed.* |
 | Under the monorail points' frame (`monorail-points-frame`, experimental) | Thin walls under its bars and racks. |
@@ -77,20 +77,20 @@ If you'd rather your slicer made the rail-end supports, turn Supports under rail
   (`test/printable.*.test.ts`, [what it checks](#what-the-ci-checks-about-printing)) finds roof that nothing
   holds (more than 10 mm across) in every track part it looks at, from about 60 mm2 (plain sleepered track) to a few thousand (ballast, switch bases). *Not yet confirmed
   by a test print:* watch the layers over the hollows, and use your slicer's bridge settings.
-- **Sleepers with gaps** (Settings › Track › Under the rails): the rails print as bridges over the gaps between
+- **Sleepers with gaps** (Settings › Track and sleepers › Under the rails): the rails print as bridges over the gaps between
   sleepers. Solid bed has none.
-- **Ties past the frog** (Settings › Points and levers): *Long ties, square to the straight* is the default.
+- **Ties past the frog** (Settings › Track and sleepers): *Long ties, square to the straight* is the default.
   *Square to each route* stops the long ties just past the frog; after that each route has its own ties, square to it
   and cut short in whole studs towards the other route. The rails bridge a wider gap where the ties change direction,
   and on a short switch the branch can end before its own ties fit.
 - **Studs at cuts:** where a cut passes a stud, the setting Studs a cut goes through decides. *Whole on one part*
   leaves studs standing a little over the joint's edge: printed on the edge, they can snap off.
-- **A part that is too long for your bed** is cut to fit (Settings › Print bed and cutting into parts). Enter your
+- **A part that is too long for your bed** is cut to fit (Settings › Cutting and joints). Enter your
   bed's size there first.
 
 ### The fit settings, and the test prints
 
-LEGO studs and tubes need a fit tuned to your printer. Two numbers do it (Settings › LEGO fit):
+LEGO studs and tubes need a fit tuned to your printer. Two numbers do it (Settings › Fits):
 
 | Setting | Today | Bigger means |
 |---|---|---|
@@ -102,7 +102,7 @@ switch and the seat for bought track. [docs/test-prints.md](test-prints.md) says
 to put each together, and has the form to fill in. Print them before a whole layout. The first one is five
 two-stud straights with 1 to 5 ribs on a sleeper end: the number of ribs that fits your baseplate and bricks
 says what to set. The quickest way to the two fits is **Test print 11: fit coupons**: seven small plates (20 g in
-all), each with its stud fit and anti-stud fit in raised text on its tab (`S.18`, `A-.09`). Settings › Fit coupons
+all), each with its stud fit and anti-stud fit in raised text on its tab (`S.18`, `A-.09`). Settings › Fits
 sets the middle coupon's two values (the defaults above), the step between coupons (0.05 mm; 0.01 to 0.1) and how many
 there are (5, 7 or 9; 7).
 
@@ -114,7 +114,7 @@ there are (5, 7 or 9; 7).
 *(Two parts of a cut straight, drawn apart: peg and clip above, dovetail below. The axle joint looks like the first, with a
 cross-shaped hole in each end face.)*
 
-1. **Joints.** Parts cut for your print bed, or at a baseplate's edge, join as Settings › Joints › Parts join with
+1. **Joints.** Parts cut for your print bed, or at a baseplate's edge, join as Settings › Cutting and joints › Parts join with
    says:
    - **Rail tongues + peg and clip** (default): like LEGO track ends. Push the two parts together along the track:
      the round peg on one goes into the clip on the other.
@@ -221,7 +221,7 @@ may not hold: *not yet confirmed by a test print.*
 
 - **One lever** (the default): one slider under both blades, one lever. Put in the slider, both blades, then the
   lever; it clicks at left, straight and right.
-- **Two levers** (Settings › Switches: throw › Three-way switches worked by): each blade has its own slider and
+- **Two levers** (Settings › Levers and throws › Three-way switches worked by): each blade has its own slider and
   lever, one each side. Do the steps above once for each blade, left with its lever on the left, right with its lever
   on the right. Both levers thrown at once set no route: a train derails there.
 
@@ -247,7 +247,7 @@ pivot; as Two parts each blade has its own pivot and spring. The spring tines ar
 
 ![Pillars and a beam](printing-and-assembly/raised.webp)
 
-A route given a Height (its card › Place) stands on **printed pillars** (Settings › Track › Raised track stands on),
+A route given a Height (its card › Place) stands on **printed pillars** (Settings › Track and sleepers › Raised track stands on),
 every 16 studs: a beam across under the track, on two pillars beside it, each on a flared foot, one part each. The
 beam has a 2 x 2 of studs on top that go up into the track's underside. Print the pillar parts, press their feet
 onto the baseplate, and set the track on the beams. The parts print as they stand: the beam is a bridge from pillar
@@ -263,10 +263,10 @@ own: its base grips the baseplate and the beam sits on top. Parts are cut over a
 A support is always a plain column: whole bricks and plates tall, its top level, its studs straight up. Under a **ramp**
 the beam carries a level pad over each one, its stud holes straight down: mid-part the pad is set up into the beam (as
 LEGO's ramp pieces have it: 5 plates up under the lower one's middle, a brick below the top under the upper one's);
-under a joint between two parts half of it is on each part's end and hangs a little below the beam. (Settings › Monorail supports › Ramp joint over a support: with No axle holes there, those two ends have no axle holes and the half pads sit up in the beam as mid-part, the support LEGO's height; with Never cut over a support, ramps are cut clear of their supports, so every pad is mid-part.) Ramp parts print
+under a joint between two parts half of it is on each part's end and hangs a little below the beam. (Settings › Monorail › Ramp joint over a support: with No axle holes there, those two ends have no axle holes and the half pads sit up in the beam as mid-part, the support LEGO's height; with Never cut over a support, ramps are cut clear of their supports, so every pad is mid-part.) Ramp parts print
 tilted on thin ribs that break away (0.25 mm clear of the part); a pad has ribs of its own, pull them out of it too.
 
-**Banked curves** (Settings › Monorail banked curves › Bank curves, degrees; 0, the default, is level): every monorail
+**Banked curves** (Settings › Monorail › Bank curves, degrees; 0, the default, is level): every monorail
 curve leans in, the outer side up. Only the top tilts: the running surface turns about its inner edge, so the inner
 side keeps its height and the outer side is taller by the beam's width × tan(bank) (about 5.6 mm at 10°), and the
 ridge and its rack stand square to the tilted top. Both sides stay upright, and the footprint, the flat underside,
@@ -306,7 +306,7 @@ studs makes a handle, as on LEGO's.
 the other is drawn back and down, level with the rack's top. A train coming in from the exit the points are not set
 for pushes that tooth along before it, which throws the points for it; the tooth goes down under the train as the
 lever clicks home. A train on the route the points are set for touches neither tooth. The fins are thin (1.2 mm):
-print the teeth in a tough plastic if they break. Points clearance (Settings › Monorail) is the gap round the moving
+print the teeth in a tough plastic if they break. Monorail points clearance (Settings › Fits) is the gap round the moving
 parts.
 *Not yet confirmed by a test print.*
 
@@ -324,7 +324,7 @@ parts.
 | Rail-end supports leave stubs | Supports under rail ends off, and let your slicer do it |
 | Wheels rub in a switch or crossing | Flangeway width and depth, mm (3 and 3); Check rail width, mm (1) |
 | A flange touches a sprung blade's plate | Flange relief in sprung blades |
-| The open blade's back touches the wheels, or the blades don't close | Blade throw, mm (3), Clearance, mm (0.3) |
+| The open blade's back touches the wheels, or the blades don't close | Blade throw, mm (3), Points clearance, mm (0.3) |
 | The lever doesn't hold the points | Points kept set by: try Snap clamp; Spring preload, mm (1) |
 | A part leaves slots full | Break the supports out again; check the pocket end to end |
 | A stud snaps off at a cut | Studs a cut goes through: Taken off |

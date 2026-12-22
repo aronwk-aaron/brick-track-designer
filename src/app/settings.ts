@@ -84,7 +84,7 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
         { v: 'together', t: 'In one part', tip: 'Track and ballast print as one part.' },
         { v: 'apart', t: 'Apart, the track seated in the ballast', tip: 'Track and ballast print as separate parts (…-track, …-ballast). The track drops into a seat in the ballast.',
           con: 'Twice as many parts. The track is held only by its fit and the baseplate; with a solid bed the seat is just the ballast steps (with sleepers, each sleeper gets a pocket).' }] },
-      { key: 'trackFitTol', label: 'Track fit in the seat, mm', step: 0.05, min: 0, max: 1, off: (c) => (!c.ballast ? 'only with ballast' : c.o.trackBallast !== 'apart' ? 'Track and ballast printed is In one part' : undefined), help: 'Gap round the track in its seat.' },
+      { key: 'trackFitTol', label: 'Track fit in the seat, mm', step: 0.05, min: 0, max: 1, off: (c) => (!c.ballast ? 'only with ballast' : c.o.trackBallast !== 'apart' && (c.o.legoTrack ?? 'lego') === 'print' ? 'no track sits in a seat: Track and ballast printed is In one part, and Bought track is Printed' : undefined), help: 'Gap round the track in its seat in the ballast: bought track\'s, and all track\'s with Track and ballast printed Apart.' },
     ] },
     { title: 'Underside', kind: 'train', fields: [
       { key: 'bottomStyle', label: 'Ballast underside', off: (c) => (c.ballast ? undefined : 'only with ballast'), choices: [
@@ -125,7 +125,7 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
           con: 'Each blade\'s rail starts a little further back (its front is bevelled under the lip). Where other track runs too close to a blade\'s front, that blade keeps the snap lip.',
           no: (c) => (c.o.bladeStyle === 'simple' ? 'a Rigid blade\'s plate is kept off the stock rail\'s foot, so its front is too narrow to hold (Rigid, realistic works)' : undefined) }] },
       { key: 'pointThrow', label: 'Blade throw, mm', step: 0.25, min: 2, max: 6, help: 'How far the blade tips move.' },
-      { key: 'pointClearance', label: 'Clearance, mm', step: 0.05, min: 0.1, max: 0.8, help: 'Gap round the moving parts.' },
+      { key: 'pointClearance', label: 'Points clearance, mm', step: 0.05, min: 0.1, max: 0.8, help: 'Gap round the points\' moving parts: blades, slider and lever. Bigger: looser.' },
       { key: 'springPreload', label: 'Spring preload, mm', step: 0.25, min: 0, max: 3, help: 'How far past closed the springs push the blades, to hold them shut.' },
       { key: 'tiesPastFrog', label: 'Ties past the frog', def: 'long', get: () => d().options?.tiesPastFrog ?? 'long', set: (v) => { d().options = { ...d().options, tiesPastFrog: v === 'route' ? 'route' : 'long' }; },
         help: 'Which way the ties lie where a switch\'s routes part. Where the switch is on a solid bed there are no ties, and nothing changes.', choices: [
@@ -302,7 +302,7 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
         { v: 'none', t: 'None', tip: 'Plain ends, the full beam width.' }] },
       { key: 'monoAxleHoles', label: 'Axle holes in the ends', check: true, help: 'Two LEGO cross-axle holes in each end face, to pin pieces together with axles.' },
       { key: 'monoAxleLengthStuds', label: 'Joining axle length, studs', step: 1, min: 2, max: 6, off: (c) => (c.o.monoAxleHoles === false ? 'Axle holes in the ends is off' : undefined), help: 'Each end\'s hole takes half the axle.' },
-      { key: 'monoAntistudFit', label: 'Anti-stud fit, mm', step: 0.05, min: 0, max: 0.5, help: 'Added round the studs\' places under the monorail\'s ends. Bigger: looser. (The axle holes: Axle hole fit, in Fits and clearances.)' },
+      { key: 'monoAntistudFit', label: 'Monorail anti-stud fit, mm', step: 0.05, min: 0, max: 0.5, help: 'Added round the studs\' places under the monorail\'s ends. Bigger: looser.' },
       { key: 'monoLegoAntistud', label: 'Anti-stud depth', get: () => ((d().options?.monoLegoAntistud ?? false) ? 'lego' : 'short'), set: (v) => { d().options = { ...d().options, monoLegoAntistud: v === 'lego' }; }, def: 'short', choices: [
         { v: 'short', t: '2.2 mm', tip: 'Deep enough for a stud, with room for the axle holes above.' },
         { v: 'lego', t: '4 mm, like LEGO', tip: 'As deep as LEGO monorail track\'s anti-studs.',
@@ -311,7 +311,7 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
         { v: 'name', t: 'Label text and part name', tip: 'Two lines underneath, reading from below: the Label text (Labels section; empty: the design\'s name) and the part\'s name, as its file.' },
         { v: 'part', t: 'Part name', tip: 'One line underside: the part\'s name, as its file.' },
         { v: 'none', t: 'Nothing', tip: 'A plain underside.' }] },
-      { key: 'monoSwitchFit', label: 'Points clearance, mm', step: 0.05, min: 0.1, max: 0.6, sub: 'Points', help: 'The gap round the points\' moving parts: the slide, the wheel, the links, the lever and the two teeth that set the points when a train comes in from the other exit. 0.1 to 0.6; 0.3 unless changed.' },
+      { key: 'monoSwitchFit', label: 'Monorail points clearance, mm', step: 0.05, min: 0.1, max: 0.6, sub: 'Points', help: 'The gap round the points\' moving parts: the slide, the wheel, the links, the lever and the two teeth that set the points when a train comes in from the other exit. 0.1 to 0.6; 0.3 unless changed.' },
       { key: 'monoBank', label: 'Bank curves, °', step: 1, min: 0, max: MONO_BANK_MAX, rerender: true, sub: 'Banked curves', help: 'Every monorail curve leans in by this many degrees: only the top tilts, the outer side up, the sides stay upright and the underside flat, so parts print flat and supports and joints are as on level track. 0: level (default). 0 to 20; 10 at most advised. In a reference design\'s tests 10° ran well, at 15° the train derailed leaving the curve, at 20° it fell off: the build warns above 10. Level at points, crossings, ramps and the ends of the beam. A curve can have its own (its card › bank °).' },
       { key: 'monoBankRampStuds', label: 'Bank transition, studs', step: 1, min: 4, max: 64, off: (c) => ((c.o.monoBank ?? 0) > 0 || d().routes.some((r) => isMono(r) && r.segs.some((sg) => sg.kind === 'curve' && (sg.bank ?? 0) > 0)) ? undefined : 'Bank curves is 0'), help: 'The length inside the curve over which the tilt eases in from level, and out again: no kink, level where it meets straight track. 4 to 64; default 20. Made longer by itself where the outer edge would climb steeper than 1 in 8. A curve too short for both transitions tilts less, and the build says by how much.' },
       { key: 'monoSupportStuds', label: 'Support every, studs', step: 4, min: 0, max: 256, rerender: true, sub: 'Supports', help: 'A support column under the beam this often, each its own part. 0: none. Parts are cut over a support where they can. Under a ramp each is whole plates tall with a level top, and the beam has a level pad over it.' },

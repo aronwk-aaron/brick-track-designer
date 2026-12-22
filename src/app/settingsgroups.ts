@@ -16,53 +16,66 @@ export function designFacts(d: Design, switches: boolean | undefined): Facts {
   };
 }
 
+type Need = 'train' | 'mono' | 'switches' | 'banked' | 'buffers' | 'coupons';
+/** A heading inside a group; needs: what a design must have for the settings under it to apply (as a group's). */
+export interface Sub { title: string; needs?: Need }
 export interface Group {
   id: string; title: string;
   /** the design must have this for the group to apply: set before drawing, it's still a design default */
-  needs?: 'train' | 'mono' | 'switches' | 'banked' | 'buffers' | 'coupons';
-  /** the settings in it, in order; a heading over the one it names */
-  keys: string[]; subs?: Record<string, string>;
+  needs?: Need;
+  /** the settings in it, in order; a heading over the one it names, and those after it up to the next */
+  keys: string[]; subs?: Record<string, string | Sub>;
 }
-/** Every setting in one group, once (a test checks it). */
+/**
+ * Every setting in one group, once (a test checks it): what's asked first and most first (the printer, its fits), then
+ * how track is cut and joined, what it's made of from the rails down, switches, and what few designs have. A fit is in
+ * Fits whatever it's of: they are all found the same way, from a print.
+ */
 export const GROUPS: Group[] = [
-  { id: 'bed', title: 'Printer and bed', keys: ['printBedX', 'printBedY'] },
-  { id: 'cuts', title: 'Cutting and joints', keys: ['cutParts', 'splitTrack', 'pieceLengthStuds', 'baseplate', 'baseplateX', 'baseplateY', 'studsAtCuts', 'pathSquare', 'jointCuts', 'slipCuts', 'joint', 'axleStuds', 'tongueRails', 'endSupports', 'pegOnBallast', 'axleHoles'],
+  { id: 'bed', title: 'Printer', keys: ['printBedX', 'printBedY'] },
+  { id: 'fits', title: 'Fits', keys: ['studFit', 'antistudFit', 'axleFit', 'trackFitTol', 'pointClearance', 'btEyeHole', 'monoAntistudFit', 'monoSwitchFit', 'couponStudFit', 'couponAntistudFit', 'couponStep', 'couponCount'],
+    subs: { studFit: 'LEGO', trackFitTol: 'Track in its ballast', pointClearance: { title: 'Points and throws', needs: 'switches' }, monoAntistudFit: { title: 'Monorail', needs: 'mono' }, couponStudFit: { title: 'Fit coupons (Test print 11)', needs: 'coupons' } } },
+  { id: 'cuts', title: 'Cutting and joints', keys: ['cutParts', 'splitTrack', 'pieceLengthStuds', 'baseplate', 'baseplateX', 'baseplateY', 'studsAtCuts', 'pathSquare', 'jointCuts', 'slipCuts', 'joint', 'axleStuds', 'tongueRails', 'endSupports'],
     subs: { cutParts: 'Cutting', joint: 'Joints' } },
-  { id: 'fits', title: 'Fits and clearances', keys: ['studFit', 'antistudFit', 'axleFit', 'trackFitTol'] },
-  { id: 'track', title: 'Track and rails', needs: 'train', keys: ['gaugeStuds', 'raisedOn', 'curveStuds', 'studsFullPitch'] },
-  { id: 'ballast', title: 'Sleepers and ballast', needs: 'train', keys: ['sleepers', 'sleeperWidthStuds', 'sleeperGapStuds', 'ballast', 'ballastLeftStuds', 'ballastRightStuds', 'ballastEnds', 'trackBallast'] },
-  { id: 'under', title: 'Underside', keys: ['bottomStyle', 'undersideGrid', 'grip'] },
-  { id: 'labels', title: 'Labels', keys: ['labelText', 'labelSize', 'labelGauge', 'labelParts'] },
-  { id: 'points', title: 'Points and levers', needs: 'switches', subs: { mechStyle: 'Points', pointsPieces: 'Spring tines', throwStyle: 'Levers and throws' },
-    keys: ['mechStyle', 'pointBlades', 'bladeStyle', 'bladeRelief', 'bladeLip', 'pointThrow', 'pointClearance', 'springPreload', 'tiesPastFrog', 'diamondBed', 'pointsPieces', 'pointsModule', 'springThickness', 'springLength', 'bladeDiscD',
-      'throwStyle', 'btEyeHole', 'leverHousing', 'slipLevers', 'threeWayLevers', 'boxedThrow', 'throwAction', 'throwSide', 'leverOffset', 'throwBallast'] },
+  { id: 'ends', title: 'Track ends and buffer stops', needs: 'train', keys: ['pegOnBallast', 'axleHoles', 'bufferStyle', 'bufferPostPlates', 'bufferBeamBottom', 'bufferBeamTop', 'bufferPinHoles'],
+    subs: { pegOnBallast: 'Track ends', bufferStyle: { title: 'Buffer stops', needs: 'buffers' } } },
+  { id: 'track', title: 'Track and sleepers', needs: 'train', keys: ['gaugeStuds', 'sleepers', 'sleeperWidthStuds', 'sleeperGapStuds', 'tiesPastFrog', 'diamondBed', 'raisedOn'],
+    subs: { tiesPastFrog: 'Where tracks meet', raisedOn: 'Raised track' } },
+  { id: 'ballast', title: 'Ballast', needs: 'train', keys: ['ballast', 'ballastLeftStuds', 'ballastRightStuds', 'ballastEnds', 'trackBallast'] },
+  { id: 'under', title: 'Studs and underside', needs: 'train', keys: ['curveStuds', 'studsFullPitch', 'bottomStyle', 'undersideGrid', 'grip'], subs: { curveStuds: 'Studs on top', bottomStyle: 'Underneath' } },
   { id: 'check', title: 'Check rails and flangeways', needs: 'train', keys: ['checkRailLen', 'checkRailW', 'checkRailFlare', 'flangeway', 'flangewayDepth'] },
+  { id: 'points', title: 'Points', needs: 'switches', subs: { pointsPieces: 'Spring tines' },
+    keys: ['mechStyle', 'pointBlades', 'bladeStyle', 'bladeRelief', 'bladeLip', 'pointThrow', 'springPreload', 'pointsPieces', 'pointsModule', 'springThickness', 'springLength', 'bladeDiscD'] },
+  { id: 'levers', title: 'Levers and throws', needs: 'switches', keys: ['throwStyle', 'leverHousing', 'slipLevers', 'threeWayLevers', 'boxedThrow', 'throwAction', 'throwSide', 'leverOffset', 'throwBallast'] },
   { id: 'bank', title: 'Banked curves', needs: 'banked', keys: ['bankRampAt', 'bankRampStuds', 'bankClimb'] },
-  { id: 'buffer', title: 'Buffer stops', needs: 'buffers', keys: ['bufferStyle', 'bufferPostPlates', 'bufferBeamBottom', 'bufferBeamTop', 'bufferPinHoles'] },
   { id: 'bought', title: 'Bought track', needs: 'train', keys: ['legoTrack', 'boughtBallast'] },
-  { id: 'mono', title: 'Monorail', needs: 'mono', subs: { monoSwitchFit: 'Points' }, keys: ['monoEndStuds', 'monoAxleHoles', 'monoAxleLengthStuds', 'monoAntistudFit', 'monoLegoAntistud', 'monoLabels', 'monoSwitchFit'] },
-  { id: 'monobank', title: 'Monorail banked curves', needs: 'mono', keys: ['monoBank', 'monoBankRampStuds'] },
-  { id: 'monosup', title: 'Monorail supports', needs: 'mono', keys: ['monoSupportStuds', 'monoSupportBricks', 'monoSupportPlates', 'monoSupportBaseXStuds', 'monoSupportBaseYStuds', 'monoSupportAntistud', 'monoSupportBaseStuds', 'monoSupportSolid', 'monoRampJoint'] },
-  // (the fit coupons of Test print 11: their ladder)
-  { id: 'coupons', title: 'Fit coupons', needs: 'coupons', keys: ['couponStudFit', 'couponAntistudFit', 'couponStep', 'couponCount'] },
+  { id: 'labels', title: 'Labels', keys: ['labelText', 'labelSize', 'labelGauge', 'labelParts', 'monoLabels'], subs: { monoLabels: { title: 'Monorail', needs: 'mono' } } },
+  { id: 'mono', title: 'Monorail', needs: 'mono', subs: { monoEndStuds: 'Ends', monoBank: 'Banked curves', monoSupportStuds: 'Supports' },
+    keys: ['monoEndStuds', 'monoAxleHoles', 'monoAxleLengthStuds', 'monoLegoAntistud', 'monoBank', 'monoBankRampStuds',
+      'monoSupportStuds', 'monoSupportBricks', 'monoSupportPlates', 'monoSupportBaseXStuds', 'monoSupportBaseYStuds', 'monoSupportAntistud', 'monoSupportBaseStuds', 'monoSupportSolid', 'monoRampJoint'] },
 ];
+/** Where a setting is in the panel, as a message says it: "Settings › Fits". */
+export const whereSet = (key: string): string => `Settings › ${GROUPS.find((g) => g.keys.includes(key))!.title}`;
 
-const UNUSED: Record<NonNullable<Group['needs']>, string> = {
+const UNUSED: Record<Need, string> = {
   train: 'no train track in this design', mono: 'no monorail in this design', switches: 'no switches in this design yet',
   banked: 'no curve is banked in this design', buffers: 'no route ends in a buffer stop', coupons: 'no fit coupons in this design (Templates › Test prints › Test print 11)',
 };
-/** Why the group doesn't apply to this design (undefined: it does, or the design is empty). */
-export function unusedWhy(g: Group, f: Facts): string | undefined {
+/** Why the group (or the settings under a heading) doesn't apply to this design (undefined: it does, or the design is empty). */
+export function unusedWhy(g: { needs?: Need }, f: Facts): string | undefined {
   if (!g.needs || !f.tracks) return undefined;
   const has = g.needs === 'switches' ? f.switches !== false : g.needs === 'train' ? f.train : g.needs === 'mono' ? f.mono : g.needs === 'banked' ? f.banked : g.needs === 'coupons' ? !!f.coupons : f.buffers;
   return has ? undefined : UNUSED[g.needs];
 }
 
+/** Is any track dropped into a seat in printed ballast: its own, printed apart, or bought track. */
+export const seated = (c: OptCtx) => c.ballast && (c.o.trackBallast === 'apart' || (c.o.legoTrack ?? 'lego') !== 'print');
 /** A feature that's off: the settings only it uses aren't listed (searching still finds them, locked). */
 const HIDDEN_WHEN: Record<string, (c: OptCtx) => boolean> = {
   sleeperWidthStuds: (c) => c.ballast || c.o.sleepers !== 'sleepers', sleeperGapStuds: (c) => c.ballast || c.o.sleepers !== 'sleepers',
   ballastLeftStuds: (c) => !c.ballast, ballastRightStuds: (c) => !c.ballast, ballastEnds: (c) => !c.ballast,
-  trackBallast: (c) => !c.ballast, trackFitTol: (c) => !c.ballast || c.o.trackBallast !== 'apart',
+  trackBallast: (c) => !c.ballast, trackFitTol: (c) => !seated(c),
+  btEyeHole: (c) => c.o.throwStyle !== 'bricktracks',
   bottomStyle: (c) => !c.ballast, undersideGrid: (c) => c.ballast,
   labelSize: (c) => !c.o.labelText, labelGauge: (c) => !c.o.labelText, labelParts: (c) => !c.o.labelText,
   // (Cut into print parts: No: nothing is cut, so how it would be isn't asked)
@@ -82,7 +95,7 @@ const HIDDEN_WHEN: Record<string, (c: OptCtx) => boolean> = {
   monoSupportBaseStuds: (c) => !((c.o.monoSupportStuds ?? 0) > 0), monoSupportSolid: (c) => !((c.o.monoSupportStuds ?? 0) > 0), monoRampJoint: (c) => !((c.o.monoSupportStuds ?? 0) > 0),
 };
 
-export interface Row { f: OptField; /** heading over it */ sub?: string; /** why it can't be changed now */ off?: string; /** a feature that's off: listed only when searched for */ hidden: boolean; changed: boolean }
+export interface Row { f: OptField; /** heading over it */ sub?: string; /** why what's under that heading isn't used in this design */ subUnused?: string; /** why it can't be changed now */ off?: string; /** a feature that's off: listed only when searched for */ hidden: boolean; changed: boolean }
 export interface GroupView {
   group: Group; rows: Row[]; /** how many settings are away from their default */ changed: number; total: number;
   /** settings not listed because their feature is off */ hiddenCount: number; unused?: string; summary: string;
@@ -105,13 +118,19 @@ export function groupView(form: OptSection[], c: OptCtx, facts: Facts, query = '
   for (const g of GROUPS) {
     const rows: Row[] = [];
     let changed = 0, hiddenCount = 0, total = 0;
+    // (the heading the settings are under now, and whether it's still to be shown: over the first of them that's listed)
+    let sub: Sub | undefined, due = false;
     for (const key of g.keys) {
       const f = fields.get(key); if (!f) continue;
       total++;
-      const hidden = HIDDEN_WHEN[key]?.(c) ?? false, ch = isChanged(f, c.o);
+      const s = g.subs?.[key];
+      if (s) { sub = typeof s === 'string' ? { title: s } : s; due = true; }
+      // (the fit coupons' ladder: only a design with coupons lists it, an empty one neither)
+      const hidden = (HIDDEN_WHEN[key]?.(c) ?? false) || (sub?.needs === 'coupons' && !facts.coupons), ch = isChanged(f, c.o);
       if (ch) changed++;
-      if (words.length ? !words.every((w) => searchText(f).includes(w)) : hidden) { if (hidden) hiddenCount++; continue; }
-      rows.push({ f, sub: g.subs?.[key], off: f.off?.(c), hidden, changed: ch });
+      if (words.length ? !words.every((w) => searchText(f).includes(w)) : hidden) { if (hidden && sub?.needs !== 'coupons') hiddenCount++; continue; }
+      rows.push({ f, ...(due && sub && { sub: sub.title, subUnused: unusedWhy(sub, facts) }), off: f.off?.(c), hidden, changed: ch });
+      due = false;
     }
     if (words.length && !rows.length) continue;
     const unused = unusedWhy(g, facts);

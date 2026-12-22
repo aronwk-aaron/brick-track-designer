@@ -49,7 +49,7 @@ import { initTemplateBrowser } from './templatebrowser';
 import { carryChange, type Joint, jointNames, pruneApart, renameApart, setApart, tidyExpert } from './connections';
 import { type CopiedEdit, copyEdits, followTrackwork, isEdit, leftOver, mirrorAnchors, pasteEdits, reconcileTrackwork, renameAnchors } from './twfollow';
 import { type OptChoice, optionForm, type OptCtx, type OptField } from './settings';
-import { designFacts, GROUPS, groupFields, groupView, resetFields } from './settingsgroups';
+import { designFacts, GROUPS, groupFields, groupView, resetFields, whereSet } from './settingsgroups';
 import { touchTips } from './tips';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -270,7 +270,7 @@ function bankFields(sg: DSeg, mono: boolean): HTMLElement[] {
     const i = document.createElement('input');
     i.type = 'number'; i.step = '1'; i.min = '0'; i.max = String(MONO_BANK_MAX); i.value = sg.bank === undefined ? '' : String(sg.bank);
     i.placeholder = String(design.options?.monoBank ?? OPTION_DEFAULTS.monoBank ?? 0);
-    i.title = `This curve's own tilt, degrees: its top leans in, the outer side up; sides upright, underside flat. Empty: the design's (Settings › Monorail banked curves › Bank curves, shown grey). 0 = level. Range 0 to ${MONO_BANK_MAX}; 10 at most advised.`;
+    i.title = `This curve's own tilt, degrees: its top leans in, the outer side up; sides upright, underside flat. Empty: the design's (Settings › Monorail › Bank curves, shown grey). 0 = level. Range 0 to ${MONO_BANK_MAX}; 10 at most advised.`;
     i.addEventListener('change', () => {
       const n = Number(i.value);
       if (i.value.trim() === '' || !Number.isFinite(n)) { delete sg.bank; i.value = ''; } else { sg.bank = Math.min(Math.max(n, 0), MONO_BANK_MAX); i.value = String(sg.bank); }
@@ -370,7 +370,7 @@ function renderTables() {
   pre.addEventListener('change', () => { const k = Number(pre.value); if (pre.value !== '') { const [x, y] = at(); add(presets[k][1](x, y)); changed(true); } pre.value = ''; });
   bar.append(pre);
   body.append(bar);
-  if (ts.length && (design.options?.splitTrack ?? OPTION_DEFAULTS.splitTrack) !== 'lengths') { const p = document.createElement('div'); p.className = 'tnote'; p.style.color = 'var(--warn, #c0392b)'; p.textContent = 'Not used now: tables cut the track only with Long track cut into: Track pieces (Settings › Print bed and cutting into parts).'; body.append(p); }
+  if (ts.length && (design.options?.splitTrack ?? OPTION_DEFAULTS.splitTrack) !== 'lengths') { const p = document.createElement('div'); p.className = 'tnote'; p.style.color = 'var(--warn, #c0392b)'; p.textContent = 'Not used now: tables cut the track only with Long track cut into: Track pieces (Settings › Cutting and joints).'; body.append(p); }
   if (!ts.length) { const p = document.createElement('div'); p.className = 'tnote'; p.textContent = 'No tables. With tables, the track is cut where one meets the next: plain track at an ordinary track end; bought track\'s printed ballast along the seam. Only with Long track cut into: Track pieces.'; body.append(p); }
   ts.forEach((t, k) => {
     const card = document.createElement('div'); card.className = 'tcard';
@@ -448,7 +448,7 @@ function renderPalette() {
   const bought = o.legoTrack ?? 'lego';
   if (bought === 'print') note('Bought track is set to Printed (Settings › Bought track): these are printed, not bought.', true);
   else if (bought === 'lego-only') note('Bought track is set to LEGO\'s only (Settings › Bought track): the BrickTracks parts are printed.', true);
-  else if (o.splitTrack !== 'lengths') note('Bought only with Long track cut into: Track pieces (Settings › Print bed and cutting into parts): now they\'re printed.', true);
+  else if (o.splitTrack !== 'lengths') note('Bought only with Long track cut into: Track pieces (Settings › Cutting and joints): now they\'re printed.', true);
   else if (design.gaugeStuds !== 4) note('Bought only at a gauge of 4 studs: now they\'re printed.', true);
 }
 
@@ -492,7 +492,7 @@ function renderCircle() {
   show();
   body.append(r.f, n2.f, info, fit);
   // (the build cuts a curve where its own pieces join only with pieces cut to length and bought track on: else by length from the start, which makes unequal pieces)
-  if (o.splitTrack !== 'lengths') { const w = document.createElement('div'); w.className = 'cnote warn'; w.textContent = 'Equal pieces need Long track cut into: Track pieces (Settings › Print bed and cutting into parts).'; body.append(w); }
+  if (o.splitTrack !== 'lengths') { const w = document.createElement('div'); w.className = 'cnote warn'; w.textContent = 'Equal pieces need Long track cut into: Track pieces (Settings › Cutting and joints).'; body.append(w); }
   else if ((o.legoTrack ?? 'lego') === 'print') { const w = document.createElement('div'); w.className = 'cnote warn'; w.textContent = 'Equal pieces need Bought track set to something other than Printed (Settings › Bought track): now the track is cut by length from the start.'; body.append(w); }
   body.append(add);
 }
@@ -516,9 +516,9 @@ function renderCutPaths() {
   addB.title = 'Then click its points on the plan: they snap to the corners between studs. Start outside the part (or on another cut) and end outside it. Enter ends the path, Esc cancels.';
   addB.addEventListener('click', () => { canvas.drawCutPath(); addB.blur(); });
   bar.append(addB); body.append(bar);
-  if ((design.options?.cutParts ?? OPTION_DEFAULTS.cutParts) === 'no') { if (ps.length) body.append(small('Not made now: Cut into print parts is No (Settings › Print bed and cutting into parts).', true)); }
-  else if ((design.options?.splitTrack ?? OPTION_DEFAULTS.splitTrack) !== 'lengths' && ps.length) body.append(small('Cut paths are made only with Long track cut into: Track pieces (Settings › Print bed and cutting into parts).', true));
-  // (named as Settings › Parts join with names them)
+  if ((design.options?.cutParts ?? OPTION_DEFAULTS.cutParts) === 'no') { if (ps.length) body.append(small('Not made now: Cut into print parts is No (Settings › Cutting and joints).', true)); }
+  else if ((design.options?.splitTrack ?? OPTION_DEFAULTS.splitTrack) !== 'lengths' && ps.length) body.append(small('Cut paths are made only with Long track cut into: Track pieces (Settings › Cutting and joints).', true));
+  // (named as Settings › Cutting and joints › Parts join with names them)
   const jointNames: Record<PathJoint, string> = { lego: 'Rail tongues + peg and clip', dovetail: 'Rail tongues + dovetails', axle: 'Rail tongues + LEGO axles', flataxle: 'Straight cuts + LEGO axles', butt: 'Straight cuts' };
   ps.forEach((p, k) => {
     const row = document.createElement('div'); row.className = 'cprow'; row.style.cssText = 'border-top:1px solid var(--line);padding:6px 0';
@@ -527,7 +527,7 @@ function renderCutPaths() {
     head.title = 'Select this cut path on the plan: drag its corners or the path, Delete removes it';
     head.addEventListener('click', () => canvas.selectItem({ kind: 'cutpath', id: p.id }));
     const sel = document.createElement('select');
-    sel.title = 'How the two sides of this cut join. Design default: as Settings › Print bed and cutting into parts › Parts join with.';
+    sel.title = 'How the two sides of this cut join. Design default: as Settings › Cutting and joints › Parts join with.';
     sel.append(new Option('Joint: design default', ''), ...PATH_JOINTS.map((j) => new Option(`Joint: ${jointNames[j]}`, j)));
     sel.value = p.joint ?? '';
     sel.addEventListener('change', () => { if (sel.value) p.joint = sel.value as PathJoint; else delete p.joint; changed(true); });
@@ -1079,7 +1079,7 @@ function overrideRow(o: { label: string; cur: number | undefined; def: number; d
  */
 function ownRow(r: DRoute, i: number, key: RouteKey): HTMLElement {
   const f = OPTION_FORM.flatMap((sec) => sec.fields).find((x) => x.key === key)!;
-  const where = `Settings › ${OPTION_FORM.find((sec) => sec.fields.includes(f))!.title}`;
+  const where = whereSet(key);
   // (a setting neither the design nor the defaults say, OWN_UNSET: what it is then)
   const dop = { ...OWN_UNSET, ...designOptions(design) } as PieceOptions, o = { ...OWN_UNSET, ...inForce(design, i) } as PieceOptions, cur = r.own?.[key];
   const from = (PART_KEYS as readonly string[]).includes(key) && hasPartOwn(design) ? partGroups(design).takes[i] : undefined;
@@ -1156,30 +1156,24 @@ function bedSection(box: HTMLElement, r: DRoute, i: number) {
   stretchList(box, r, i);
 }
 /**
- * (expert) A route card's More of its own: the rest of what a part is made with, by group, each only where it applies
- * (cardsections.ts moreGroups): check rails and flangeways; buffer stops, with a buffer stop at an end; what it stands on,
- * raised; labels (one line where they can't be). The one-part rule as Bed and underside's.
+ * (expert) A track's own settings kept beside what they're about (cardsections.ts moreGroups): a buffer stop's in Ends, check
+ * rails' in Rails, what raised track stands on in Height and grade, labels' in Labels. Under a heading (title), with the
+ * one-part rule as Bed and underside's; nothing where the track has no use for them.
  */
-function moreSection(box: HTMLElement, r: DRoute, i: number) {
+function moreRows(box: HTMLElement, r: DRoute, i: number, g: keyof typeof MORE_KEYS, title?: string) {
+  if (!expertTools || isMono(r) || !moreGroups(r).includes(g)) return;
   const small = (text: string, warn = false) => { const n = document.createElement('small'); n.className = 'desc'; n.style.color = warn ? 'var(--warn)' : 'var(--muted)'; n.textContent = text; box.append(n); };
-  const head = (text: string) => { const h = document.createElement('div'); h.className = 'rsub'; h.textContent = text; h.style.cssText = 'font-weight:600;margin-top:8px'; box.append(h); };
-  small('The design\'s settings unless this track has its own. Tracks that are one part (points, a crossing, or side by side) share them: the first with its own wins.');
+  if (title) { const h = document.createElement('div'); h.className = 'rsub'; h.textContent = title; h.style.cssText = 'font-weight:600;margin-top:8px'; box.append(h); }
+  if (g === 'check') small('Where other track crosses this one, and its check rails opposite a frog.');
+  if (g === 'labels') {
+    // (labels can't be on this track: one line, not four greyed rows)
+    const o = { ...OWN_UNSET, ...inForce(design, i) } as PieceOptions;
+    if (!(o.ballast !== 'none' && o.bottomStyle === 'float')) { small('Labels go only on a flat underside: set Ballast layers to 1 or 2 and Ballast underside to Flat (Bed and underside, or Settings).'); return; }
+  }
   const from = hasPartOwn(design) ? partGroups(design).takes[i] : undefined;
   if (from !== undefined) small(`Locked: one part with ${design.routes[from].name}, so it takes ${design.routes[from].name}'s settings here. Set them on that track's card.`, true);
-  const groups = moreGroups(r);
-  const TITLES = { check: 'Check rails and flangeways', buffer: 'Buffer stops', raised: 'Raised track', labels: 'Labels' } as const;
-  for (const g of groups) {
-    head(TITLES[g]);
-    if (g === 'check') small('Where other track crosses this one, and its check rails opposite a frog.');
-    if (g === 'labels') {
-      // (labels can't be on this track: one line, not four greyed rows)
-      const o = { ...OWN_UNSET, ...inForce(design, i) } as PieceOptions;
-      if (!(o.ballast !== 'none' && o.bottomStyle === 'float')) { small('Labels go only on a flat underside: set Ballast layers to 1 or 2 and Ballast underside to Flat (Bed and underside, or Settings).'); continue; }
-    }
-    for (const key of MORE_KEYS[g]) box.append(ownRow(r, i, key));
-  }
-  if (!groups.includes('buffer')) small('Buffer stops: none on this track (Ends).');
-  if (!groups.includes('raised')) small('Raised track: this track is on the baseplate (Height and grade).');
+  else small('The design\'s settings unless this track has its own. Tracks that are one part share them.');
+  for (const key of MORE_KEYS[g]) box.append(ownRow(r, i, key));
 }
 /**
  * (expert) One setting of a stretch (DRoute.stretches): a choice whose first entry is the track's ("As the track: Sleepers"),
@@ -1440,7 +1434,7 @@ function railsSection(box: HTMLElement, r: DRoute) {
  */
 function cutsSection(box: HTMLElement, r: DRoute, i: number) {
   const L = cutLength(r), lost = new Set(lostCuts(r)), small = (text: string, warn = false) => { const n = document.createElement('small'); n.className = 'desc'; n.style.color = warn ? 'var(--warn)' : 'var(--muted)'; n.textContent = text; return n; };
-  box.append(small(`Where this track is cut into separate parts: an ordinary track end each side, as between two track pieces. Studs from its start, ${CUT_MIN} to ${+(L - CUT_MIN).toFixed(1)}, at least ${CUT_MIN} apart. Left empty, the app cuts it (Settings › Cutting).`));
+  box.append(small(`Where this track is cut into separate parts: an ordinary track end each side, as between two track pieces. Studs from its start, ${CUT_MIN} to ${+(L - CUT_MIN).toFixed(1)}, at least ${CUT_MIN} apart. Left empty, the app cuts it (Settings › Cutting and joints).`));
   (r.cuts ?? []).forEach((at, k) => {
     const inp = document.createElement('input'); inp.type = 'number'; inp.step = '1'; inp.min = String(CUT_MIN); inp.max = String(Math.max(CUT_MIN, Math.floor(L - CUT_MIN))); inp.value = String(at);
     inp.title = `This cut, studs from the track's start. Range ${CUT_MIN} to ${+(L - CUT_MIN).toFixed(1)}.`;
@@ -1541,7 +1535,7 @@ function makeCard(r: DRoute, i: number): HTMLElement {
     };
     const shape = part('Shape', `${r.segs.length} piece${r.segs.length === 1 ? '' : 's'}`);
     const hBox = document.createElement('div');
-    const place = part('Place', `${r.x}, ${r.y} · ${r.heading}°${isMono(r) ? ' · monorail' : ''}${!isMono(r) && r.gaugeStuds !== undefined && r.gaugeStuds !== design.gaugeStuds ? ` · gauge ${r.gaugeStuds}` : ''}${r.monoHeight !== undefined ? ` · ${r.monoHeight}${r.monoHeightEnd !== undefined && r.monoHeightEnd !== r.monoHeight ? `→${r.monoHeightEnd}` : ''} plates up` : ''}`);
+    const place = part('Place', `${r.x}, ${r.y} · ${r.heading}°${isMono(r) ? ' · monorail' : ''}${!isMono(r) && r.gaugeStuds !== undefined && r.gaugeStuds !== design.gaugeStuds ? ` · gauge ${r.gaugeStuds}` : ''}`);
     const name = document.createElement('input'); name.value = r.name; name.type = 'text';
     // (routes are known by their names, in the trackwork and the switches: no two the same)
     name.addEventListener('change', () => {
@@ -1573,7 +1567,7 @@ function makeCard(r: DRoute, i: number): HTMLElement {
       place.append(field('Track', sys));
       // (its own gauge: the design's, unless set here; the value in force is said, with a reset)
       place.append(overrideRow({
-        label: 'Gauge, studs', cur: isMono(r) ? undefined : r.gaugeStuds, def: design.gaugeStuds, defWhere: 'Settings › Track › Gauge for new tracks', range: LIMITS.gauge, step: 1,
+        label: 'Gauge, studs', cur: isMono(r) ? undefined : r.gaugeStuds, def: design.gaugeStuds, defWhere: 'Settings › Track and sleepers › Gauge for new tracks', range: LIMITS.gauge, step: 1,
         help: 'Studs between this track\'s rails. Tracks of different gauges cross and run side by side in one design.',
         locked: isMono(r) ? 'a monorail beam has no gauge' : undefined, set: (v) => { const was = routeGaugeStuds(design, r); if (v === undefined) delete r.gaugeStuds; else r.gaugeStuds = clamp(Math.round(v), LIMITS.gauge); reseatOnDual(design, design.routes.indexOf(r), was); changed(true); },
       }));
@@ -1596,10 +1590,10 @@ function makeCard(r: DRoute, i: number): HTMLElement {
         const g = gradeOf(r), n5 = document.createElement('small'); n5.className = 'desc';
         n5.textContent = `Grade ${g.toFixed(2)}%${g > 4 ? ': too steep for most LEGO trains' : g > 2.5 + 1e-6 ? ': steeper than the standard 2.5%' : ''}.`;
         if (g > 2.5 + 1e-6) n5.style.color = 'var(--warn)';
-        place.append(n5);
+        hBox.append(n5);
       }
       hBox.append(rangeNote('Heights: 0 to 250 plates; empty: none.'));
-      if (r.monoHeight === undefined) { const n4 = document.createElement('small'); n4.className = 'desc'; n4.textContent = 'End height: locked until Height is set.'; n4.style.color = 'var(--warn)'; place.append(n4); }
+      if (r.monoHeight === undefined) { const n4 = document.createElement('small'); n4.className = 'desc'; n4.textContent = 'End height: locked until Height is set.'; n4.style.color = 'var(--warn)'; hBox.append(n4); }
     }
     r.segs.forEach((_, k) => {
       const row = segRow(r, k, i);
@@ -1615,6 +1609,7 @@ function makeCard(r: DRoute, i: number): HTMLElement {
     const keys = new Set(items.filter((it) => it.kind === 'points' && !it.cand && (it.routes ?? []).slice(1).includes(id)).map((it) => it.key));
     // (the sections that are the expert tools' own: only while those are shown)
     const secs = cardSections(design, r, { branches: keys.size > 0 }), sec = (sid: SectionId) => (expertTools || !EXPERT_SECTIONS.includes(sid) ? secs.find((x) => x.id === sid) : undefined);
+    { const hs = part(sec('height')!.title, sec('height')!.summary); hs.append(...hBox.childNodes); moreRows(hs, r, i, 'raised'); }
     if (sec('ends')) {
       const ends = part('Ends', sec('ends')!.summary);
       // (each end: an ordinary end connector, or a buffer stop)
@@ -1626,6 +1621,7 @@ function makeCard(r: DRoute, i: number): HTMLElement {
         es.addEventListener('change', () => { if (es.value === 'connector') delete r[prop]; else r[prop] = es.value as EndKind; changed(true); });
         const f = field(label, es); f.classList.add('stack'); ends.append(f);
       }
+      moreRows(ends, r, i, 'buffer', 'Buffer stops');
     }
     // (guard rails and dual gauge: a section each, a switch in the heading; the options come once it's on; none on a monorail)
     if (sec('guard')) {
@@ -1639,7 +1635,6 @@ function makeCard(r: DRoute, i: number): HTMLElement {
       if (r.dualGauge) extraRailFields(r, g, 'dual');
     }
     if (sec('bed')) bedSection(part('Bed and underside', sec('bed')!.summary), r, i);
-    if (sec('more')) moreSection(part(sec('more')!.title, sec('more')!.summary), r, i);
     // (a branch, i.e. a switch's: its lever's side, where it branches; shown once the plan knows it's one)
     if (sec('levers')) {
       const lev = part('Points and levers', sec('levers')!.summary);
@@ -1657,9 +1652,9 @@ function makeCard(r: DRoute, i: number): HTMLElement {
         lev.append(n);
       }
     }
-    { const hs = part(sec('height')!.title, sec('height')!.summary); hs.append(...hBox.childNodes); }
     if (sec('sleepers')) sleepersSection(part(sec('sleepers')!.title, sec('sleepers')!.summary), r, i);
-    if (sec('rails')) railsSection(part(sec('rails')!.title, sec('rails')!.summary), r);
+    if (sec('rails')) { const rb = part(sec('rails')!.title, sec('rails')!.summary); railsSection(rb, r); moreRows(rb, r, i, 'check', 'Check rails and flangeways'); }
+    if (sec('labels')) moreRows(part(sec('labels')!.title, sec('labels')!.summary), r, i, 'labels');
     if (sec('cuts')) { const cb = part(sec('cuts')!.title, sec('cuts')!.summary); cutsSection(cb, r, i); cb.append(ownRow(r, i, 'legoTrack')); }
     const add = document.createElement('div'); add.className = 'row';
     add.append(
@@ -3313,7 +3308,7 @@ function drawOptions() {
     for (const row of gv.rows) {
       const f = row.f;
       shown++;
-      if (row.sub) { const h = document.createElement('div'); h.className = 'sub'; h.textContent = row.sub; box.append(h); }
+      if (row.sub) { const h = document.createElement('div'); h.className = 'sub'; h.textContent = row.sub; if (row.subUnused && !gv.unused) { const ab = document.createElement('em'); ab.className = 'ab'; ab.textContent = 'not used in this design'; ab.title = `${row.subUnused[0].toUpperCase()}${row.subUnused.slice(1)}. These are the design's defaults: set them before drawing if you like.`; h.append(' ', ab); } box.append(h); }
       const cur = f.get ? f.get() : (o as unknown as Record<string, string | number | boolean>)[f.key];
       const def = f.def ?? (OPTION_DEFAULTS as unknown as Record<string, string | number | boolean>)[f.key];
       // (can't be changed now: greyed out, and why, exactly)
@@ -3628,7 +3623,7 @@ function drawTrackwork(list: TwItem[], focus?: { kind: keyof Trackwork; key: str
             };
             pick('Mechanism, these points', 'mech', [['plates', 'Blades on top, on pins'], ['tines', 'Under the bed, on spring tines']], mechD ?? 'plates',
               'These points\' mechanism: its bed, the floor under its throw and its moving parts are that mechanism\'s. Default: the design\'s.', ids.length > 2 ? 'a three-way keeps the design\'s' : undefined);
-            const plates = mech === 'plates' ? undefined : 'only with blades on top (Mechanism, these points; or Settings › Points and levers: Mechanism)';
+            const plates = mech === 'plates' ? undefined : 'only with blades on top (Mechanism, these points; or Settings › Points: Mechanism)';
             pick('Blade shape, these points', 'bladeStyle', [['sprung', 'Sprung'], ['simple', 'Rigid'], ['prototype', 'Rigid, realistic']], design.options?.bladeStyle ?? OPTION_DEFAULTS.bladeStyle ?? 'sprung', 'These points\' blades. Default: the design\'s.', plates);
             pick('Moving blades, these points', 'blades', [['2', 'Two'], ['1', 'One (single point)']], String(design.options?.pointBlades ?? OPTION_DEFAULTS.pointBlades), 'How many of these points\' blades move. Default: the design\'s.', plates ?? (ids.length > 2 ? 'a three-way keeps both blades' : undefined));
           }
@@ -3707,7 +3702,7 @@ function drawTrackwork(list: TwItem[], focus?: { kind: keyof Trackwork; key: str
     monoToes().forEach((q, k) => {
       const row = item(g, `mono:${k}`, `Monorail points ${k + 1}`, `at ${(q[0] / 8).toFixed(0)}, ${(q[1] / 8).toFixed(0)} studs`, false);
       const n2 = document.createElement('div'); n2.className = 'none';
-      n2.textContent = 'LEGO\'s points, built where the routes part: 32 studs straight, the branch ending 20 studs on and 8 to the side. The lever is beside the straight exit, away from the branch. To move them, redraw the routes; their clearance is in Settings › Monorail.';
+      n2.textContent = 'LEGO\'s points, built where the routes part: 32 studs straight, the branch ending 20 studs on and 8 to the side. The lever is beside the straight exit, away from the branch. To move them, redraw the routes; their clearance is in Settings › Fits.';
       row.append(n2);
     });
   }

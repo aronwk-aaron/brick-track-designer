@@ -36,7 +36,7 @@ of it goes on rails and sleepers. Each coupon is a small plate with studs on top
 track's own undersides at its anti-stud fit: a hollow two studs wide with its tubes, beside a single row with its pins,
 the wall between them as under track (with Grip on the baseplate: Square cells, a cell for each stud instead). The
 depths and walls are the track's, so the value that's right on a coupon is right on track. Its ladder is set in
-Settings › Fit coupons: the middle coupon's stud fit and anti-stud fit (as they come: today's settings, 0.18 and
+Settings › Fits: the middle coupon's stud fit and anti-stud fit (as they come: today's settings, 0.18 and
 -0.09), the step between coupons (0.05 mm; 0.01 to 0.1) and how many (5, 7 or 9; 7). After a first print, put the
 best coupon's values in the middle, halve the step, and print again. Seven fit a 256 mm bed in one row (216 mm);
 nine go in two rows. 1 and 10 are still there for the same question asked of real track.
@@ -215,7 +215,7 @@ Anything else: ________________
 | 3 against 4C | Blade throw, mm | 3 |
 | 5 | Track fit in the seat, mm | 0.2 |
 | 6 | Track fit in the seat, mm (ribs 1 to 3 = 0.1, 0.2, 0.3) | 0.2 |
-| 7 | Clearance, mm (ribs 1 to 3 = 0.2, 0.3, 0.4) | 0.3 |
+| 7 | Points clearance, mm (ribs 1 to 3 = 0.2, 0.3, 0.4) | 0.3 |
 | 8 | Flangeway width, mm (ribs 1 to 3 = 2.5, 3, 3.5) | 3 |
 | 9 | Axle hole fit, mm; Anti-stud fit, mm (the monorail section) | 0.1; 0.1 |
 | 10, stud ladder | Stud fit, mm (ribs 1 to 7 = 0.03, 0.08, 0.13, 0.18, 0.23, 0.28, 0.33) | 0.18 |

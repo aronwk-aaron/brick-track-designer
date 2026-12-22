@@ -212,7 +212,7 @@ describe('a track\'s own settings are the Settings panel\'s', () => {
       else expect([OWN_RANGES[k]?.min, OWN_RANGES[k]?.max, OWN_RANGES[k]?.step], k).toEqual([f.min, f.max, f.step]);
     }
   });
-  it('every part setting is on the card once: under Bed and underside, More of its own, or (bought or printed) Cuts into parts', () => {
+  it('every part setting is on the card once: under Bed and underside, with what it is about (MORE_KEYS), or (bought or printed) in Cuts into parts', () => {
     const more = Object.values(MORE_KEYS).flat();
     expect([...BED_KEYS, 'legoTrack', ...more].sort()).toEqual([...PART_KEYS].sort());
     // (a stretch has the bed's only: the rest are the whole track's)
@@ -248,7 +248,10 @@ describe('a track\'s own settings are the Settings panel\'s', () => {
     expect(moreGroups({ ...plain, monoHeight: 4, startEnd: 'buffer' })).toEqual(['check', 'buffer', 'raised', 'labels']);
     expect(moreGroups({ ...plain, monoHeightEnd: 2 })).toEqual(['check', 'raised', 'labels']);
     const d = design([{ ...plain, own: { flangeway: 3.5, bufferStyle: 'blocks', ballast: 'ballast' } }, straight('B', 24)]);
-    expect(moreSummary(d, d.routes[0])).toBe('2 of its own'); expect(moreSummary(d, d.routes[1])).toBe('design default');
+    expect(moreSummary(d, d.routes[0], 'check')).toBe('1 setting of its own'); expect(moreSummary(d, d.routes[1], 'check')).toBe('');
+    // (a buffer stop's: only with a buffer stop at an end)
+    expect(moreSummary(d, d.routes[0], 'buffer')).toBe('');
+    d.routes[0].endEnd = 'buffer'; expect(moreSummary(d, d.routes[0], 'buffer')).toBe('1 setting of its own');
   });
 });
 
