@@ -179,6 +179,8 @@ export function railCrossings(s: Scad, routes: Route[], G: number, f: CutFrame, 
 }
 
 /** Is there floor (cross-section fl) all over the square of half-side r round q? */
+/** (mm) Half a rail-end tongue joint's width along the cut. */
+const TONGUE_HALF = 4;
 /** (mm) How far a comb cut's fingers reach either side of its line. */
 const COMB_REACH = 8;
 export const floorAt = (s: Scad, fl: CS, q: [number, number], r: number) => s.w.CrossSection.square([2 * r, 2 * r], true).translate(q).intersect(fl).area() > 4 * r * r * 0.95;
@@ -294,12 +296,15 @@ export function cutPiece(s: Scad, t: Track, body: Man, routes: Route[], lines: C
     // comb: a coupler there would be half in a finger. In a big layout built in blocks the finger is the next block's,
     // which knows only its own stretch of this cut's couplers: it had no peg there, and the clip's jaw stood in it)
     const combs = lines.flatMap((L2) => { const cr = L.d[0] * L2.d[1] - L.d[1] * L2.d[0]; return L2 === L || !L2.comb || Math.abs(cr) < 1e-9 ? [] : [((L2.p[0] - L.p[0]) * L2.d[1] - (L2.p[1] - L.p[1]) * L2.d[0]) / cr]; });
+    // (and a peg or a dovetail clear of where another cut crosses this one: half of it would be on either part)
+    const crossed = breaks.filter((c) => lines.some((L2) => { if (L2 === L) return false; const q = f.at(c), n2 = Math.abs((q[0] - L2.p[0]) * -L2.d[1] + (q[1] - L2.p[1]) * L2.d[0]), u2 = (q[0] - L2.p[0]) * L2.d[0] + (q[1] - L2.p[1]) * L2.d[1]; return n2 < 1e-6 && (!L2.span || (u2 >= L2.span[0] - 1 && u2 <= L2.span[1] + 1)); }));
+    const offCuts = (u: number) => crossed.every((c) => Math.abs(u - c) >= kit.couplerReach(kind)[0] + 0.5);
     const offCombs = (u: number) => combs.every((c) => Math.abs(u - c) >= COMB_REACH + kit.couplerReach(kind)[0] + 0.5);
     const couplers = L.comb || kind === 'butt' ? [] : kind === 'axle'
       // (an axle anywhere there's solid all along it: in the ballast between tracks too, not only by a track)
       // (and 9 mm clear of the rails crossing the cut: their tongue joints' columns go down through the bed there)
       ? spreadSpots(lo, hi, (u) => us.every((r) => Math.abs(u - r) >= RAIL_CLEAR) && floorAt(s, strip, f.at(u, 2.5), 2.5) && floorAt(s, strip, f.at(u, -2.5), 2.5) && axleOk(u) && offCombs(u), breaks, kit.couplerReach('axle')[0] + kit.couplerReach('axle')[1] + 2)
-      : pickSpots(lo, hi, (u) => onBed(u) && offCombs(u) && us.every((r) => Math.abs(u - r) >= RAIL_CLEAR));
+      : pickSpots(lo, hi, (u) => onBed(u) && offCombs(u) && offCuts(u) && us.every((r) => Math.abs(u - r) >= RAIL_CLEAR));
     if (holes && kind === 'axle') for (const u of couplers) for (let o = -kit.axleHalf; o <= kit.axleHalf + 1e-9; o += 4) holes.push([...f.at(u, o), 4]);
     return { L, ...f, rails, couplers, kind, tongues: kit.tongues(L.joint ?? joint, flatRails) };
   });
@@ -308,9 +313,9 @@ export function cutPiece(s: Scad, t: Track, body: Man, routes: Route[], lines: C
   // material removed at every cut: the rails round each joint, the notches and sockets on the far side (taken off each
   // part once it's cut, only those near it: taken off the whole piece first, a big piece's one boolean took minutes)
   const removals = frames.flatMap((f) => [
-    ...(f.tongues ? f.rails.filter(tongued).map((r) => f.place(kit.tongueCut(r), r[0])) : []),
-    ...f.couplers.flatMap((u) => kit.couplerCut(f.kind).map((m) => f.place(m, u))),
-  ]).map((m) => ({ m, bb: m.boundingBox() }));
+    ...(f.tongues ? f.rails.filter(tongued).map((r) => ({ f, u: r[0], w: TONGUE_HALF, m: f.place(kit.tongueCut(r), r[0]) })) : []),
+    ...f.couplers.flatMap((u) => kit.couplerCut(f.kind).map((m) => ({ f, u, w: kit.couplerReach(f.kind)[0], m: f.place(m, u) }))),
+  ]).map((q) => ({ ...q, bb: q.m.boundingBox() }));
 
   // the cells, each the piece within one region the lines cut the plane into (convex: each the box round it clipped
   // by one side of every line), each from the whole piece at once. (A line at a time, each cut made from the last one's
@@ -379,8 +384,23 @@ export function cutPiece(s: Scad, t: Track, body: Man, routes: Route[], lines: C
     }
     if (!merged) { const kept = cellsR[k]; tried.add(kept); cellsR = cellsR.filter((_, i) => i !== k).concat([kept]); }
   }
+  // The two parts a joint (at u along the cut f, w either way) is between: the one on each side of the cut there, found by
+  // the parts' own outlines (a small cell kept with the one beside it reaches over a cut). None where it's one part both
+  // sides, or where another cut ends the part within the joint's width: half of it would be on a third part, which knows
+  // nothing of it (a switch on a 180 mm bed had a rail's tongue and a peg each in two parts, 85 to 590 mm3): the rail's
+  // cut plain there
+  const inside = (p: CS, q: [number, number]) => p.intersect(s.w.CrossSection.square([0.02, 0.02], true).translate(q)).area() > 2e-4;
+  const memo = new Map<string, [Cell, Cell] | undefined>();
+  const between = (f: typeof frames[number], u: number, w: number): [Cell, Cell] | undefined => {
+    const key = `${frames.indexOf(f)}:${u}:${w}`;
+    if (memo.has(key)) return memo.get(key);
+    const far = f.L.comb ? 9 : 0.5, at = (sd: number) => { const c = cellsR.find((r) => inside(r.p, f.at(u, sd * far))); return c && [-w, w].every((d) => inside(c.p, f.at(u + d, sd * far))) ? c : undefined; };
+    const a = at(1), b = at(-1), got = a && b && a !== b ? [a, b] as [Cell, Cell] : undefined;
+    memo.set(key, got);
+    return got;
+  };
   const parts = cellsR.map((r) => {
-    const m = r.m, bb = m.boundingBox(), near = removals.filter(({ bb: q }) => q.min[0] <= bb.max[0] && q.max[0] >= bb.min[0] && q.min[1] <= bb.max[1] && q.max[1] >= bb.min[1]).map(({ m: q }) => q);
+    const m = r.m, bb = m.boundingBox(), near = removals.filter(({ f, u, w, bb: q }) => !!between(f, u, w) && q.min[0] <= bb.max[0] && q.max[0] >= bb.min[0] && q.min[1] <= bb.max[1] && q.max[1] >= bb.min[1]).map(({ m: q }) => q);
     return near.length ? s.difference(m, near) : m;
   });
   // (the rail tops: a nub at a cut's edge is taken off down to the flangeways' floor, the rail left running through
@@ -389,32 +409,21 @@ export function cutPiece(s: Scad, t: Track, body: Man, routes: Route[], lines: C
   // (at a cut's edge: its box reaches the line)
   const nubless = (cell: Man) => !straight.length ? cell : railNubsOff(s, cell, t.o.flangewayDepth, (cs) => straight.some((f) => { const vs = cs.map((p) => f.toLocal(p)[1]); return Math.min(...vs.map(Math.abs)) < 0.3 || Math.min(...vs) * Math.max(...vs) < 0; }));
   const cells: Man[] = [];
-  for (const cell0 of parts) {
-    const cell = nubless(cell0);
-    // which side of each line the cell is on (from a point of it off the line), and its joints on the lines it meets
-    const mesh = cell.getMesh(), vp = mesh.vertProperties, np = mesh.numProp;
-    const sideOf = (f: typeof frames[number]) => {
-      const far = f.L.comb ? 9 : 0.05; // (past a comb's fingers)
-      for (let k = 0; k < vp.length; k += np) { const v = f.toLocal([vp[k], vp[k + 1]])[1]; if (Math.abs(v) > far) return v > 0 ? 1 : -1; }
-      return 1;
-    };
-    const sides = frames.map(sideOf);
-    const cb = cell.boundingBox();
-    const inCell = (q: [number, number]) => q[0] >= cb.min[0] - 6 && q[0] <= cb.max[0] + 6 && q[1] >= cb.min[1] - 6 && q[1] <= cb.max[1] + 6
-      && frames.every((g2, k) => { const v = g2.toLocal(q)[1]; return Math.abs(v) < 1e-6 || (v > 0) === (sides[k] > 0); });
+  parts.forEach((cell0, n) => {
+    const cell = nubless(cell0), mine = cellsR[n];
+    // (its joints: those it's one of the two parts of, on its side)
     const joints: Man[] = [];
-    frames.forEach((f, k) => {
-      const side = sides[k];
-      if (f.tongues) for (const r of f.rails.filter(tongued)) if (inCell(f.at(r[0]))) joints.push(f.place(kit.tonguePart(r, side), r[0]));
+    for (const f of frames) {
+      const sideAt = (u: number, w: number) => { const two = between(f, u, w); return two ? (two[0] === mine ? 1 : two[1] === mine ? -1 : 0) : 0; };
+      if (f.tongues) for (const r of f.rails.filter(tongued)) { const side = sideAt(r[0], TONGUE_HALF); if (side) joints.push(f.place(kit.tonguePart(r, side), r[0])); }
       for (const u of f.couplers) {
-        if (!inCell(f.at(u))) continue;
-        const part = kit.couplerPart(f.kind, side);
+        const side = sideAt(u, kit.couplerReach(f.kind)[0]), part = side ? kit.couplerPart(f.kind, side) : undefined;
         if (part) joints.push(f.place(part, u));
       }
-    });
+    }
     // (and nothing loose: bits under a few mm3 a cut left over)
     cells.push(tidy(s, joints.length ? s.union([cell, ...joints]) : cell));
-  }
+  });
   return cells;
 }
 
