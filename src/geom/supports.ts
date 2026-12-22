@@ -120,27 +120,26 @@ export function finishSupports(w: Wasm, part: Man, notes?: SupportNote[]): Man |
  * a tenth of a build on small parts.
  */
 function withinReach(part: Man, sp: Man): boolean {
-  const g = sp.getMesh(), pts: [number, number][] = [];
+  // (each corner once in plan, and out of the list once it's found within reach: only the ones left are looked at)
+  const g = sp.getMesh(), pts: [number, number][] = [], had = new Set<string>();
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (let i = 0; i < g.vertProperties.length; i += g.numProp) { const x = g.vertProperties[i], y = g.vertProperties[i + 1]; pts.push([x, y]); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-  const R = SUPPORT_REACH, ok = new Uint8Array(pts.length), m = part.getMesh(), vp = m.vertProperties, tv = m.triVerts, np = m.numProp;
-  let left = pts.length;
+  for (let i = 0; i < g.vertProperties.length; i += g.numProp) { const x = g.vertProperties[i], y = g.vertProperties[i + 1], key = `${x},${y}`; if (had.has(key)) continue; had.add(key); pts.push([x, y]); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const R = SUPPORT_REACH, m = part.getMesh(), vp = m.vertProperties, tv = m.triVerts, np = m.numProp;
   const seg = (p: [number, number], ax: number, ay: number, bx: number, by: number) => { const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - ay) * dy) / l)) : 0; return Math.hypot(p[0] - ax - t * dx, p[1] - ay - t * dy); };
-  for (let i = 0; i < tv.length && left; i += 3) {
+  for (let i = 0; i < tv.length && pts.length; i += 3) {
     const a = tv[i] * np, b = tv[i + 1] * np, c = tv[i + 2] * np, ax = vp[a], ay = vp[a + 1], bx = vp[b], by = vp[b + 1], cx = vp[c], cy = vp[c + 1];
     const lx = Math.min(ax, bx, cx) - R, hx = Math.max(ax, bx, cx) + R, ly = Math.min(ay, by, cy) - R, hy = Math.max(ay, by, cy) + R;
     if (hx < x0 || lx > x1 || hy < y0 || ly > y1) continue;
     const d = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-    for (let k = 0; k < pts.length; k++) {
-      if (ok[k]) continue;
+    for (let k = pts.length - 1; k >= 0; k--) {
       const q = pts[k];
       if (q[0] < lx || q[0] > hx || q[1] < ly || q[1] > hy) continue;
       // (in the triangle from above, or within reach of a side)
       const u = ((q[0] - ax) * (cy - ay) - (q[1] - ay) * (cx - ax)) / (d || 1), v = ((bx - ax) * (q[1] - ay) - (by - ay) * (q[0] - ax)) / (d || 1);
-      if ((d && u >= 0 && v >= 0 && u + v <= 1) || seg(q, ax, ay, bx, by) <= R || seg(q, bx, by, cx, cy) <= R || seg(q, cx, cy, ax, ay) <= R) { ok[k] = 1; left--; }
+      if ((d && u >= 0 && v >= 0 && u + v <= 1) || seg(q, ax, ay, bx, by) <= R || seg(q, bx, by, cx, cy) <= R || seg(q, cx, cy, ax, ay) <= R) { pts[k] = pts[pts.length - 1]; pts.pop(); }
     }
   }
-  return left === 0;
+  return pts.length === 0;
 }
 
 /**
