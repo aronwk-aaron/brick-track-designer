@@ -72,6 +72,17 @@ describe('sleepers edited by hand, built', { timeout: 600000 }, () => {
       expect(solidAt(b, 4.6, 16 * 8 + 4.7, 4.2), 'studded').toBe(true);
     }
   });
+  it('with ballast printed apart the edits are made, in the track and in its seat, and nothing says they aren\'t', async () => {
+    const w = await kernel(), more = { options: { sleepers: 'sleepers' as const, legoTrack: 'print' as const, splitTrack: 'bed' as const, printBedX: 400, printBedY: 400, ballast: 'ballast' as const, trackBallast: 'apart' as const } };
+    const b = buildDesign(w, onSleepers([straight({ sleeperEdits: [{ at: 8, off: true }, { at: 22, add: true }] })], more));
+    expect(b.info.warnings).toEqual([]);
+    const only = (re: RegExp) => ({ ...b, pieces: b.pieces.filter((p) => re.test(p.name)) }), track = only(/-track$/), ballast = only(/-ballast$/);
+    // (at 8 no sleeper, ballast instead; at 22 a sleeper, its pocket in the ballast)
+    expect([solidAt(track, X, 8 * 8 + 0.9, Z), solidAt(ballast, X, 8 * 8 + 0.9, Z)]).toEqual([false, true]);
+    expect([solidAt(track, X, 22 * 8 + 0.9, Z), solidAt(ballast, X, 22 * 8 + 0.9, Z)]).toEqual([true, false]);
+    // (all on ballast, one part: they aren't made, and it's said)
+    expect(buildDesign(w, onSleepers([straight({ sleeperEdits: [{ at: 8, off: true }] })], { options: { ...more.options, trackBallast: 'together' } })).info.warnings.join()).toMatch(/sleepers edited by hand aren't made: it's on ballast/);
+  });
   it('edits on a track cut into lengths are each made once, in the length they lie on', async () => {
     const w = await kernel();
     const d = onSleepers([straight({ sleeperEdits: [{ at: 20, off: true }, { at: 40, right: 3 }] }, 64)], { options: { sleepers: 'sleepers', legoTrack: 'print', splitTrack: 'lengths', pieceLengthStuds: 16 } });

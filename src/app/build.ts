@@ -3119,7 +3119,8 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
   if (jointCutList.length) overlay.jointCuts = jointCutList.map((c) => ({ at: c.at, pts: c.pts, made: true }));
   const sleepered = o.sleepers === 'sleepers' && o.ballast === 'none';
   // (expert: the sleepers edited by hand that can't be made as they're asked for: said)
-  for (const wn of sleeperWarnings(design, o)) bedWarnings.add(wn);
+  // (the ballast printed apart: the track over it is on sleepers, its edits made there and in the seat)
+  for (const wn of sleeperWarnings(design, alone ? { ...o, ballast: 'none' } : o)) bedWarnings.add(wn);
   for (const wn of railWarnings(design)) bedWarnings.add(wn);
   // (expert, stage 6: square rail ends asked for where they can't be: said, built with tongues there)
   for (const wn of squareWarnings(design, designJoints(design))) bedWarnings.add(wn);
