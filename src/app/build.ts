@@ -590,7 +590,9 @@ function freeLeftovers<R extends { pieces: Piece[]; info?: { volume?: number } }
   const scad = new Scad(w), o = { ...OPTION_DEFAULTS, ...design.options };
   arena(w, () => {
     const fs = freeSolids(scad, items, o.sleeperWidthStuds ?? 2), boxOf = (P: Float32Array) => { const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]; for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 2; k++) { lo[k] = Math.min(lo[k], P[i + k]); hi[k] = Math.max(hi[k], P[i + k]); } return { lo, hi }; };
-    const parts = r.pieces.filter((p) => !p.lego && p.positions.length).map((p) => ({ p, box: boxOf(p.positions) }));
+    // (the ballast printed apart has a seat for it, not it: a bit over the ballast alone prints on its own and lies in that)
+    const apart = o.trackBallast === 'apart' && o.ballast !== 'none';
+    const parts = r.pieces.filter((p) => !p.lego && p.positions.length && !(apart && /-ballast\d*$/.test(p.name))).map((p) => ({ p, box: boxOf(p.positions) }));
     for (const f of fs) {
       const fb = f.whole.boundingBox(), over = parts.filter((q) => q.box.hi[0] > fb.min[0] && q.box.lo[0] < fb.max[0] && q.box.hi[1] > fb.min[1] && q.box.lo[1] < fb.max[1]);
       const outlines = over.flatMap((q) => {
@@ -1731,6 +1733,8 @@ interface PieceBuild {
   dropInner: (rts: Route[], more?: Iterable<string>) => Set<string>;
   /** (expert, stage 4) the rails and sleepers laid by hand: whole, and as they join a part over it (from FREE_FLOOR up, above its underside's hollow) */
   free?: { whole: Man; merge: Man }[];
+  /** (the ballast printed apart, alone) room each side round the track in its seat, mm: what's laid by hand is the track's, and has its room here */
+  seatTol?: number;
   /** with them: where every track's sleepers lie, in plan (its band): a bit of one off every band that touches a part is that part's */
   bands?: CS;
   /** and where the tracks' own running rails are (each 4 mm either side of its line): what's laid by hand gives way there,
@@ -1840,6 +1844,8 @@ function withFree(b: PieceBuild, m: Man): Man {
   if (!b.free?.length) return m;
   const bb = m.boundingBox(), grow = 0.5, near = b.free.filter(({ whole: f }) => { const q = f.boundingBox(); return q.max[0] > bb.min[0] - grow && q.min[0] < bb.max[0] + grow && q.max[1] > bb.min[1] - grow && q.min[1] < bb.max[1] + grow; });
   if (!near.length) return m;
+  // (the ballast printed apart: laid on the track, which has it; here a seat for it, as for the track. It was built into both)
+  if (b.seatTol !== undefined) return b.scad.difference(m, [trackSeat(b.scad, b.scad.union(near.map((f) => f.whole)), b.seatTol)]);
   const outline = m.project(), prism = (cs: CS) => b.scad.extrude(cs, 200).translate([0, 0, -50]);
   // (over the part: its share, above the underside's hollow)
   const share = near.map((f) => b.scad.intersection(f.merge, prism(outline))).filter((x) => x.volume() > 0.01);
@@ -3157,6 +3163,7 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
   for (const wn of squareWarnings(design, designJoints(design))) bedWarnings.add(wn);
   const labelOn = o.ballast !== 'none' && o.bottomStyle === 'float' && !!o.labelText?.trim();
   const b: PieceBuild = { w, scad, o, gaugeStuds: design.gaugeStuds, track, cut, prog, pieces: [], volume: 0, bedWarnings, overlay, job,
+    ...(alone && { seatTol: o.trackFitTol ?? 0.2 }),
     ...(design.expert?.free?.length && { free: freeSolids(scad, design.expert.free, o.sleeperWidthStuds ?? 2), bands: trackBands(scad, routes, track.c.sleeperLen), railLines: railLines(scad, routes, track.c.railOffset) }),
     labelOn, ...(o.ballast !== 'none' && o.bottomStyle === 'float' && design.expert?.labels?.length && { labels: design.expert.labels }), ...(opts.mark && { mark: opts.mark, markBoth: opts.markBoth }), num: { part: 0, sec: 0 }, alongTrack, gridPose, sleepered, bufs, grooveCuts, grooveKeeps, grooveEdits: tw.groove, dropInner, tables: design.tables ?? [], boughtSw: bought, trackRoutes: routes, ...(handCuts && { handCuts }), ...(cutPaths?.cut.length && inLengths && { cutPaths: cutPaths.cut }), ...(jointCutList.length > 0 && { jointCuts: jointCutList, jointGroups: { routes: jointRoutes, group: trackGroups(jointRoutes, jointHalves) } }) };
   if (network) {
