@@ -56,16 +56,24 @@ export function bufferStop(t: Track, bo: BufferOptions, onBallast: boolean): Man
 }
 
 /**
+ * (mm) Where LEGO trains' buffers are: their middles over the rail top, and out from the track's middle (LDraw's parts, 0.4
+ * mm a unit: 4022's buffers 16 under its top and 50 out; 2878's axle 34 under its top, 2879's tread 21 round it: 55 - 16).
+ */
+export const LEGO_BUFFER = { z: 15.6, x: 20 };
+
+/**
  * A rail-built buffer stop, as on real railways: over each rail a braced
  * frame (a post at the front, a strut sloping back down to the slab, open in
  * the middle), the buffer beam across their fronts, and two sprung buffers
  * on it facing the train. On the same 2-stud slab, in the same frame, as
- * bufferStop. Printable as it stands: the frames' openings and the buffers'
- * heads (teardrops, their points down) need no supports.
+ * bufferStop. Printable as it stands: the frames' openings and the buffers
+ * (on ribs) need no supports.
  */
 function frameStop(t: Track, bo: BufferOptions): Man {
   const s = t.s, c = t.c, G = c.railOffset, y0 = -BUFFER_DEPTH;
-  const railTop = PLATE_H + 6.4, bz0 = railTop + bo.beamBottom, bz1 = Math.max(bz0 + 4, railTop + bo.beamTop), top = bz1;
+  const railTop = PLATE_H + 6.4, bz0 = railTop + bo.beamBottom, bz1 = Math.max(bz0 + 4, railTop + bo.beamTop);
+  // (the frames as high as the buffers on them, whatever the beam's height)
+  const mid = railTop + LEGO_BUFFER.z, headR = 4, top = Math.max(bz1, mid + headR);
   const parts: Man[] = [T(s.cube([c.sleeperLen, BUFFER_DEPTH, PLATE_H]), [-c.sleeperLen / 2, y0, 0])];
   // (a polygon in the y-z plane, extruded w thick across, centred on x)
   const yz = (pts: [number, number][], w: number, x: number) => T(R(s.polygon(pts.map(([y, z]) => [y, z])).extrude(w), [90, 0, 90]), [x - w / 2, 0, 0]);
@@ -76,14 +84,16 @@ function frameStop(t: Track, bo: BufferOptions): Man {
   // the beam across the frames' fronts, a little proud of them
   const bw = 2 * G + frameW + 6;
   parts.push(T(s.cube([bw, 4, bz1 - bz0]), [-bw / 2, y0 - 1, bz0]));
-  // the buffers: a shaft and a head each, facing the train (-y), the heads teardrops (point down) so they print unsupported
-  const bufX = Math.max(8, G - 8), mid = (bz0 + bz1) / 2, headR = Math.min(4.5, (bz1 - bz0) / 2 + 0.5);
-  // (a circle with a 45° point below it, the tangents' meeting point: the least that prints without support)
-  const tear = (r: number) => s.w.CrossSection.circle(r, 40).add(s.polygon([[0, -r * Math.SQRT2], [r / Math.SQRT2, -r / Math.SQRT2], [-r / Math.SQRT2, -r / Math.SQRT2]]));
-  const along = (cs: ReturnType<typeof tear>, len: number, y: number, x: number) => T(R(s.extrude(cs, len), [90, 0, 0]), [x, y, mid]);
+  // the buffers: a shaft and a head each, facing the train (-y), on the frames' posts (over the rails, as far apart as
+  // LEGO's). Heads round with a 45° point below, a rib under the point sloping back at 45° to the post: each layer
+  // stands on the one below it (the points alone hung in the air, lower than the shafts)
+  const ribW = 2.4, front = y0 - 7.8, low = mid - (headR * Math.SQRT2 - ribW / 2);
+  const tear = (r: number) => s.w.CrossSection.circle(r, 40).add(s.polygon([[0, -r * Math.SQRT2], [r / Math.SQRT2, -r / Math.SQRT2], [-r / Math.SQRT2, -r / Math.SQRT2]]))
+    .intersect(s.w.CrossSection.square([4 * r, 4 * r]).translate([-2 * r, low - mid]));
+  const along = (cs: ReturnType<typeof tear>, y0: number, y1: number, x: number) => T(R(s.extrude(cs, y1 - y0), [90, 0, 0]), [x, y1, mid]);
   for (const sg of [-1, 1]) {
-    parts.push(along(tear(1.8), 5, y0 - 1, sg * bufX));
-    parts.push(along(tear(headR), 1.8, y0 - 6, sg * bufX));
+    parts.push(along(tear(1.8), front + 1, y0 + 1, sg * G), along(tear(headR), front, front + 1.8, sg * G));
+    parts.push(yz([[front, mid], [front, low], [y0 + 1, low + front - y0 - 1], [y0 + 1, mid]], ribW, sg * G));
   }
   return s.union(parts);
 }

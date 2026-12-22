@@ -98,6 +98,10 @@
   "long",
   "route"
  ],
+ "diamondBed": [
+  "solid",
+  "ties"
+ ],
  "springPreload": [
   "0",
   "3"
@@ -126,7 +130,12 @@
   "built-in",
   "bracket",
   "stand",
-  "nail"
+  "nail",
+  "bricktracks"
+ ],
+ "btEyeHole": [
+  "3.3",
+  "3.8"
  ],
  "leverHousing": [
   "arm",

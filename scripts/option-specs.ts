@@ -105,6 +105,8 @@ export const SPECS: OptionSpec[] = [
   { key: 'pointClearance', values: [0.3, 0.8], base: D(sw), cam: { dir: '0.3,-0.5,1', r: 90, at: () => [0, 36, 6] } },
   // (a switch long enough past its frog for the branch's own ties: an R40 branch of 56.25 degrees off a 48-stud straight, from above, lying along the picture, filling it)
   { key: 'tiesPastFrog', values: ['long', 'route'], base: D([st(48), { name: 'B', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 56.25 }], throwSide: 'left' }]), pick: /base/, cam: { dir: '0.3,0.04,1', r: 455, at: () => [-55, 192, 3] } },
+  // (two tracks crossing at 45 degrees on sleepers, from above: the crossing's bed solid, or the long ties on through it)
+  { key: 'diamondBed', values: ['solid', 'ties'], base: D([st(32, { y: -16 }), { name: 'B', x: -11.313708, y: -11.313708, heading: -45, segs: [{ kind: 'straight', studs: 32 }] }]), cam: { dir: '0.2,-0.3,1', r: 190, at: () => [0, 0, 3] } },
   { key: 'springPreload', values: [0, 3], base: D(sw, { bladeStyle: 'sprung' }), cam: { dir: '0.3,-0.5,1', r: 120, at: () => [0, 40, 6] } },
   // Switches: tines mechanism
   { key: 'pointsPieces', values: ['1', '2'], base: D(sw, { mechStyle: 'tines' }), cam: tinesUnder },
@@ -113,7 +115,9 @@ export const SPECS: OptionSpec[] = [
   { key: 'springLength', values: [5, 8], base: D(sw, { mechStyle: 'tines' }), cam: tinesUnder },
   { key: 'bladeDiscD', values: [14, 22], base: D(sw, { mechStyle: 'tines' }), cam: tinesUnder },
   // Switches: throw
-  { key: 'throwStyle', values: ['built-in', 'bracket', 'stand', 'nail'], base: D(sw), cam: throwCam },
+  { key: 'throwStyle', values: ['built-in', 'bracket', 'stand', 'nail', 'bricktracks'], base: D(sw), cam: throwCam },
+  // (the BrickTracks stand's eyes, both sides, from above)
+  { key: 'btEyeHole', values: [3.3, 3.8], base: D(sw, { throwStyle: 'bricktracks' }), cam: { dir: '0.15,-0.5,1', r: 150, at: () => [0, 28, 4] } },
   // (the cross-bar: from above the throw, both ends of the bar in view)
   { key: 'leverHousing', values: ['arm', 'crossbar'], base: D(sw), cam: { dir: '0.1,-0.6,1', r: 190, at: () => [0, 26, 6] } },
   // (each lever set by hand how far along it is: its slider not moved along to clear the next set's, so each pair's meet)
