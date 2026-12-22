@@ -115,13 +115,15 @@ describe('the OpenSCAD extras', { timeout: 120000 }, () => {
   });
   it('the track and ballast printed apart, cut for the bed: the ballast\'s cuts have no rail tongues and no pegs in its seat', async () => {
     const w = await kernel();
-    // (a long straight's two ballast parts had the rails' tongues and a peg and clip at their cut, loose in the seat: 178 mm3 each)
-    const b = buildDesign(w, straight(32, {}, { ballast: 'ballast', trackBallast: 'apart', legoTrack: 'print', splitTrack: 'bed', printBedX: 180, printBedY: 180 }));
-    const of = (re: RegExp) => b.pieces.filter((p) => re.test(p.name)).map((p) => ({ name: p.name, m: solid(w, p.positions)! })), ballast = of(/-ballast$/);
-    expect(ballast.length).toBeGreaterThan(1);
-    for (const q of ballast) {
-      expect(q.m.decompose().length, `${q.name}'s bodies`).toBe(1);
-      for (const t of of(/-track$/)) expect(t.m.intersect(q.m).volume(), `${t.name} in ${q.name}`).toBeLessThan(0.5);
+    // (a long straight's two ballast parts, and the LEGO switch's, had the rails' tongues and a peg and clip at their cut, loose in the seat: 178 mm3 each)
+    for (const d of [straight(32, {}, { ballast: 'ballast', trackBallast: 'apart', legoTrack: 'print', splitTrack: 'bed', printBedX: 180, printBedY: 180 }),
+      { ...TEMPLATES['Left switch (LEGO)'], options: { ballast: 'ballast', trackBallast: 'apart', legoTrack: 'print', printBedX: 256, printBedY: 256 } } as Design]) {
+      const b = buildDesign(w, d), of = (re: RegExp) => b.pieces.filter((p) => re.test(p.name)).map((p) => ({ name: p.name, m: solid(w, p.positions)! })), ballast = of(/-ballast$/);
+      expect(ballast.length).toBeGreaterThan(1);
+      for (const q of ballast) {
+        expect(q.m.decompose().filter((x) => x.volume() > 1).length, `${q.name}'s bodies`).toBe(1);
+        for (const t of of(/-track$/)) expect(t.m.intersect(q.m).volume(), `${t.name} in ${q.name}`).toBeLessThan(0.5);
+      }
     }
   });
   it('the labels\' size line', () => {

@@ -2802,12 +2802,13 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   const basePieces = (): Man[] => {
     const cuts = plan.baseCuts, whole = base();
     if (!cuts.length) return [whole];
-    const cutBase = s.difference(whole, cuts.map(cutRemovals));
+    // (the ballast alone, printed apart: cut straight. It has no rails to end in tongues, and pegs would stand in its seat)
+    const plain = p.ballastOnly !== undefined, cutBase = plain ? whole : s.difference(whole, cuts.map(cutRemovals));
     const b = [-1e4, ...cuts, 1e4];
     return b.slice(0, -1).map((y0, k) => s.union([
       s.intersection(cutBase, cube([2e4, b[k + 1] - y0, 200], [-1e4, y0, -100])),
-      k > 0 && cutJoint(cuts[k - 1], +1),
-      k < cuts.length && cutJoint(cuts[k], -1),
+      !plain && k > 0 && cutJoint(cuts[k - 1], +1),
+      !plain && k < cuts.length && cutJoint(cuts[k], -1),
     ]));
   };
 
