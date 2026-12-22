@@ -96,6 +96,8 @@ export const CHECK_UNHELD = 24;
 const TIE_GAP = 16;
 /** (mm3) With sleepers, a bit of check rail smaller than this, cut off by other routes' flangeways and over nothing, is taken out: it would be loose. */
 const CHECK_STUB = 80;
+/** (mm) How deep into an end connector the room for the next piece's rail ends goes (track.ts endpointRoom); the ends themselves reach 4 in, so solid from JOINT_IN on is clear of them. */
+const JOINT_ROOM = 4.4, JOINT_IN = 4.2;
 /** (mm) A check rail stops this far short of the points' blades where they swing. */
 const CHECK_CLEAR = 1;
 
@@ -106,7 +108,8 @@ export const ROW_CLEAR = 0.05;
 const THIN = 0.6;
 /** (mm) A tube or post in the hollow this far at least from a single row's channel (its pins in it). */
 const ROW_GAP = 0.4;
-const atPose = (m: Man, p: [number, number, number]) => T(R(m, [0, 0, p[2]]), [p[0], p[1], 0]);
+type P3 = [number, number, number];
+const atPose = (m: Man, p: P3) => T(R(m, [0, 0, p[2]]), [p[0], p[1], 0]);
 
 // Banked track (curves.scad's bank_piece): the track bed (the bed, rails,
 // check rails and the studs on it, and the ballast's top layer, which is the
@@ -657,7 +660,20 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     // (square rail ends: the connector's base alone, and solid under each rail's end where the tongues were, the rail
     // standing on it to the end: nothing over air)
     const end = (pg: boolean, sq: boolean, xfs: number[], posts: number[]) => (sq ? t.squareEndpoint(xfs, ex?.guardX, posts) : t.fullEndpoint(pg, xfs, ex?.guardX, posts));
-    return { peg, peg0, peg1, sq0, sq1, conn0: T(end(peg0, sq0, xfs0, posts0), [0, 4, 0]), conn1: T(R(end(peg1, sq1, xfs1, posts1), [0, 0, 180]), [0, -4, 0]) };
+    let conn0 = T(end(peg0, sq0, xfs0, posts0), [0, 4, 0]), conn1 = T(R(end(peg1, sq1, xfs1, posts1), [0, 0, 180]), [0, -4, 0]);
+    // (a piece so short that each end's connector reaches into the room the other keeps for the next piece's rail ends,
+    // peg and clip: that room taken out of it, and the bed made solid under each rail between the two rooms, which is
+    // all that joins the bed outside the rails to the rest. A 1.33-stud straight's connectors stood 1.3 mm in the way of
+    // the next pieces' tongues: they didn't close up. Not one too short for anything between the rooms, 1.2 studs)
+    const L = routeLength(routes[i]), g = gOf[i], { noConn0, noConn1 } = connPlan[i];
+    if (!scadParity() && !noConn0 && !noConn1 && !sq0 && !sq1 && !hasRoll(routes[i]) && L < BED_END + JOINT_ROOM && L - 2 * JOINT_IN > 1) {
+      const p0 = routePose(routes[i], 0), p1 = routePose(routes[i], L), rel = (a: P3, b: P3): P3 => [...worldToPose(a, [b[0], b[1]]), b[2] - a[2]];
+      const room0 = T(t.endpointRoom(xfs0), [0, 4, 0]), room1 = T(R(t.endpointRoom(xfs1), [0, 0, 180]), [0, -4, 0]);
+      const under = [-g, g].map((x2) => T(s.cube([8.6, L - 2 * JOINT_IN, PLATE_H + 0.3]), [x2 - 4.3, JOINT_IN, 0]));
+      conn0 = s.union([s.difference(conn0, [atPose(room1, rel(p0, p1))]), ...under]);
+      conn1 = s.difference(conn1, [atPose(room0, rel(p1, p0))]);
+    }
+    return { peg, peg0, peg1, sq0, sq1, conn0, conn1 };
   };
   // (fans: routes whose inner ends meet at one spot (a yard's ladder end and the routes out of it, a wide switched
   // section's three ends))
