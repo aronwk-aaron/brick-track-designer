@@ -1412,9 +1412,14 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       const j0 = Math.floor(Math.min(...cs.map((q) => q[1]))) - 2, j1 = Math.ceil(Math.max(...cs.map((q) => q[1]))) + 1;
       const hg = hollowGrid(s, t, cav, wd, i0, i1, j0, j1, o.grip, { foot: outline });
       grips?.push(...hg.grips);
-      const under = T(s.extrude(hg.cut, cavH + 0.01), [0, 0, bottomZ - 0.01]);
-      const tubes = hg.tubes ? T(s.extrude(hg.tubes, cavH), [0, 0, bottomZ]) : undefined;
-      out = s.union([s.difference(out, [under]), tubes]);
+      // (the tubes left standing as the hollow's cut out round them, as on track alone. Cut out whole and the tubes put back
+      // after, their tops lay flush on the hollow's roof, one face with a hole for every stud and thousands of long thin
+      // triangles, each met by nearly every other: a third of a big ballast layout's build. Only where the ballast is solid
+      // all through where they stand, as it always should be: else they're put in as they were)
+      const stand = !!hg.tubes && [0.1, cavH / 2, cavH - 0.1].every((z) => hg.tubes!.subtract(out.slice(bottomZ + z)).area() < 0.01);
+      const under = (cs: CS) => T(s.extrude(cs, cavH + 0.01), [0, 0, bottomZ - 0.01]);
+      if (stand || !hg.tubes) return s.difference(out, [under(hg.tubes ? hg.cut.subtract(hg.tubes).simplify(1e-6) : hg.cut), ...(x.cuts ?? [])]);
+      out = s.union([s.difference(out, [under(hg.cut)]), T(s.extrude(hg.tubes, cavH), [0, 0, bottomZ])]);
     }
     return s.difference(out, x.cuts ?? []);
   }

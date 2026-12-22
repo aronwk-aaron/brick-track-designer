@@ -1489,6 +1489,8 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
   // aren't bodies of it: each goes with the body nearest it (kernel.ts Supports))
   const bodies = (m: Man, big = 1000): Man[] => {
     if (one.has(m) && big === 1000) return [m];
+    // (all one body, as nearly every part is: seen from its mesh, with no flat copy made of it and taken apart)
+    if (bodyCount(m) < 2) { one.add(m); return [m]; }
     const all2 = flat(w, m).decompose(), big2 = all2.filter((b2) => b2.volume() > big), small = all2.filter((b2) => b2.volume() <= big);
     if (big2.length <= 1) { one.add(m); return [m]; }
     // (each small bit with the piece nearest it: the one it supports)
