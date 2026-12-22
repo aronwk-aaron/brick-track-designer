@@ -124,11 +124,12 @@ describe('the OpenSCAD extras', { timeout: 120000 }, () => {
   it('a switch\'s ballast printed apart: its seat takes the track\'s long ties whole, and none of the step\'s studs stands in them', async () => {
     const w = await kernel();
     // (the ties' corners past the branch's sleepers stood on the step's studs beside it: 9 bits of up to 16 mm3, 1.8 mm high)
-    for (const ballast of ['ballast', 'buddy'] as const) {
-      const b = buildDesign(w, { ...TEMPLATES['Left switch (LEGO)'], options: { ...BED, legoTrack: 'print', ballast, trackBallast: 'apart' } });
+    // (sprung blades: the track's own arm is a stud wider than on ballast, and stood on a stud too)
+    for (const [ballast, bladeStyle] of [['ballast', 'simple'], ['ballast', 'sprung'], ['buddy', 'sprung']] as const) {
+      const b = buildDesign(w, { ...TEMPLATES['Left switch (LEGO)'], options: { ...BED, legoTrack: 'print', ballast, bladeStyle, trackBallast: 'apart' } });
       const one = (re: RegExp) => { const ps = b.pieces.filter((p) => re.test(p.name)); expect(ps.length).toBe(1); return solid(w, ps[0].positions)!; };
       const track = one(/-track$/), under = one(/-ballast$/);
-      for (const dz of [0, 1, 3]) expect(track.translate([0, 0, dz]).intersect(under).volume(), `${ballast}, ${dz} mm up`).toBeLessThan(0.5);
+      for (const dz of [0, 1, 3]) expect(track.translate([0, 0, dz]).intersect(under).volume(), `${ballast}, ${bladeStyle} blades, ${dz} mm up`).toBeLessThan(0.5);
       expect(under.decompose().filter((q) => q.volume() > 1).length).toBe(1);
     }
   });

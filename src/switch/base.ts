@@ -2720,7 +2720,10 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
     // (the ballast alone, printed apart from the track: everything over the track's outline (its connectors with the peg
     // and clip, its throw arms) from the bed up taken out, the seat a little bigger all round; no supports)
     const alone = p.ballastOnly !== undefined;
-    const seat = alone ? trackSeat(s, s.union([...Object.values(named), connectors(true), ...sets.map(throwArm)]), p.ballastOnly ?? 0) : undefined;
+    // (sprung blades: the track on its own has its arm a stud wider and up to half a stud along, its slider between the
+    // baseplate's stud rows (sprungLow): room for that arm too, a stud either way)
+    const armRoom = alone && fdbSprung(p) ? sets.flatMap((v) => [-STUD, STUD].map((dy) => T(throwArm(v), [0, dy, 0]))) : [];
+    const seat = alone ? trackSeat(s, s.union([...Object.values(named), connectors(true), ...sets.map(throwArm), ...armRoom]), p.ballastOnly ?? 0) : undefined;
     seatCS = seat?.project();
     // on ballast: the ballast (less the points' pockets) under the track, the anti-stud bottom or a flat one
     const bal = s.difference(s.union([switchBallast(), ...sets.flatMap((_, k) => throwSteps(k))]), sets.map(pointsPockets));
