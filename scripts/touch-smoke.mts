@@ -68,6 +68,8 @@ async function tablet(width: number, height: number, tag: string) {
     }
     return found.length ? found[Math.floor(found.length / 2)] : undefined;
   }, k);
+  /** Zoomed in on a place of the plan (px a stud): the browser takes no notice of a finger's first 15 px, so a drag of a stud or two needs them to be more than that. */
+  const zoomOn = (wx: number, wy: number, scale = 18) => page.evaluate(([x, y, s]) => { const c = (window as unknown as { btdCanvas: { scale: number; ox: number; oy: number; draw(): void } }).btdCanvas, r = document.getElementById('track')!.getBoundingClientRect(); c.scale = s; c.ox = r.width / 2 - x * s; c.oy = r.height / 2 + y * s; c.draw(); }, [wx, wy, scale]);
   const pageStill = async (what: string) => {
     const s = await page.evaluate(() => ({ x: scrollX, y: scrollY, z: visualViewport?.scale ?? 1, w: document.documentElement.scrollWidth - innerWidth, b: document.body.scrollTop }));
     check(!s.x && !s.y && s.z === 1 && s.w <= 0 && !s.b, `[${tag}] the page didn't scroll or zoom (${what}: ${JSON.stringify(s)})`);
@@ -143,7 +145,8 @@ async function tablet(width: number, height: number, tag: string) {
 
   at = `${tag}: a part from the palette`;
   if (empty) await f.tap(empty);
-  await page.locator('#palette > summary').scrollIntoViewIfNeeded(); await tapOn('#palette > summary');
+  const pieces = async () => { if (await page.locator('#palette').isHidden()) { await page.locator('#tool-pieces').scrollIntoViewIfNeeded(); await tapOn('#tool-pieces'); await sleep(200); } };
+  await pieces();
   const straight = page.locator('#palette-body button', { hasText: /^Straight$/ }).first();
   await straight.scrollIntoViewIfNeeded(); await f.tap(await centre('#palette-body button >> text=/^Straight$/'));
   const placing = () => page.evaluate(() => (window as unknown as { btdCanvas: C }).btdCanvas.isPlacing);
@@ -157,7 +160,7 @@ async function tablet(width: number, height: number, tag: string) {
   check(await placing(), `[${tag}] a finger drags the part about without putting it down`);
   await tapOn('#touchbar button[data-act="Escape"]');
   check(!(await placing()) && await routes() === 2, `[${tag}] Cancel stops placing, nothing added`);
-  await f.tap(await centre('#palette-body button >> text=/^Straight$/'));
+  await pieces(); await straight.scrollIntoViewIfNeeded(); await f.tap(await centre('#palette-body button >> text=/^Straight$/'));
   await tapOn('#touchbar button[data-act="Enter"]');
   check(!(await placing()) && await routes() === 3, `[${tag}] Put down adds it (${await routes()} routes)`);
   check(await page.locator('#touchbar').isHidden() || !(await bar()).includes('Put down'), `[${tag}] and the placing bar goes`);
@@ -178,8 +181,8 @@ async function tablet(width: number, height: number, tag: string) {
   await tapOn('#mode-select');
 
   at = `${tag}: menus`;
-  for (const m of ['file', 'parts', 'help']) {
-    await tapOn(`#${m}-menu-btn`);
+  for (const m of ['file', 'print', 'help']) {
+    await page.locator(`#${m}-menu-btn`).scrollIntoViewIfNeeded(); await tapOn(`#${m}-menu-btn`);
     const open = () => page.evaluate((id) => document.getElementById(id)!.matches(':popover-open'), `${m}-menu`);
     check(await open(), `[${tag}] the ${m} menu opens on a tap`);
     if (m === 'file') await shot('filemenu');
@@ -197,12 +200,14 @@ async function tablet(width: number, height: number, tag: string) {
   check(await page.locator('#touchtip').isHidden(), `[${tag}] and the next tap hides it`);
 
   at = `${tag}: settings`;
-  await tapOn('#settings-open'); await sleep(300);
+  // (a phone has Settings among its tools; a wider screen has the tabs)
+  const openSet = async (tab: string) => { if (await page.locator('#settings-open').isVisible()) { await tapOn('#settings-open'); await sleep(200); } if (!(await page.locator(`#tab-${tab}`).evaluate((e) => e.classList.contains('on')))) { await page.locator(`#tab-${tab}`).scrollIntoViewIfNeeded(); await tapOn(`#tab-${tab}`); } await sleep(300); };
+  await openSet('track');
   check(await page.locator('#settings').isVisible(), `[${tag}] Settings opens on a tap`);
-  const sec = page.locator('#options details.osec > summary').nth(1);
+  const sec = page.locator('#options details.fine > summary').first();
   const wasOpen = await sec.evaluate((s) => (s.parentElement as HTMLDetailsElement).open);
   await sec.scrollIntoViewIfNeeded(); await f.tap(await (async () => { const b = (await sec.boundingBox())!; return [b.x + 20, b.y + b.height / 2] as [number, number]; })());
-  check(await sec.evaluate((s) => (s.parentElement as HTMLDetailsElement).open) !== wasOpen, `[${tag}] a tap opens or folds a settings group`);
+  check(await sec.evaluate((s) => (s.parentElement as HTMLDetailsElement).open) !== wasOpen, `[${tag}] a tap opens or folds a group's Fine-tune`);
   await shot('settings');
   await tapOn('#settings-close');
 
@@ -273,12 +278,14 @@ async function tablet(width: number, height: number, tag: string) {
     await page.reload(); await page.waitForSelector('#track'); await tapOn('#mode-select'); await tapOn('#fit'); await sleep(400);
     const scr = (wx: number, wy: number) => page.evaluate(([x, y]) => { const c = (window as unknown as { btdCanvas: { view(): { scale: number; ox: number; oy: number } } }).btdCanvas, v = c.view(), r = document.getElementById('track')!.getBoundingClientRect(); return [r.left + v.ox + x * v.scale, r.top + v.oy - y * v.scale] as [number, number]; }, [wx, wy]);
     const gaps = () => page.evaluate(() => JSON.stringify((window as unknown as { btdCanvas: { host: { design(): { routes: { railEdits?: { gaps?: unknown[] } }[] } } } }).btdCanvas.host.design().routes[0].railEdits?.gaps ?? []));
+    await tapOn('#legend-fold'); await sleep(150);
     const dim = (await page.locator('#dim-plain').boundingBox())!;
     check(dim.height >= 36 && dim.width >= 36, `[${tag}] the legend's By hand only button is finger-sized (${Math.round(dim.width)}x${Math.round(dim.height)})`);
     await tapOn('#dim-plain'); await sleep(200);
     check(await page.locator('#track').getAttribute('data-dimmed') === '1', `[${tag}] a tap presses it: the track with nothing by hand is faint (${await page.locator('#track').getAttribute('data-dimmed')})`);
     await tapOn('#dim-plain'); await sleep(200);
     check(await page.locator('#track').getAttribute('data-dimmed') === null, `[${tag}] and a tap lets it go`);
+    await tapOn('#legend-fold'); await sleep(150);
     const g = await scr(16, 0.3);
     await f.tap(g); await sleep(250);
     check(/^Gap in both rails, 16 studs/.test(await page.locator('#sel-count').innerText()), `[${tag}] a tap on a rail gap selects it (${await page.locator('#sel-count').innerText()})`);
@@ -315,12 +322,11 @@ async function tablet(width: number, height: number, tag: string) {
     await tapOn('#sel-item-del'); await sleep(250);
     check(await cuts() === '[[40],[12]]', `[${tag}] and Delete on the bar takes them all out (${await cuts()})`);
     // (Cut into print parts: No, set by touch in Settings: the cuts stay in the design, and are drawn grey with a note by the first)
-    await tapOn('#settings-open'); await sleep(300);
-    const cpField = page.locator('#options label.field', { has: page.locator('span', { hasText: /^Cut into print parts/ }) });
-    await cpField.evaluate((e) => { for (let d = e.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true; e.scrollIntoView({ block: 'center' }); }); await sleep(200);
-    const cpSel = cpField.locator('select'), cpBox = (await cpSel.boundingBox())!;
+    await openSet('cutting');
+    const no = page.locator('#options .cards[data-key="cutParts"] label', { has: page.locator('input[value="no"]') }); await no.scrollIntoViewIfNeeded(); await sleep(200);
+    const cpBox = (await no.boundingBox())!;
     check(cpBox.height >= 36, `[${tag}] Cut into print parts is finger-sized (${Math.round(cpBox.height)})`);
-    await cpSel.selectOption('no'); await sleep(300);
+    await f.tap([cpBox.x + cpBox.width / 2, cpBox.y + cpBox.height / 2]); await sleep(300);
     await tapOn('#settings-close');
     await page.waitForFunction(() => document.getElementById('track')!.dataset.uncut === '1', null, { timeout: 20_000 }).catch(() => {});
     check(await page.evaluate(() => document.getElementById('track')!.dataset.uncut) === '1' && await cuts() === '[[40],[12]]', `[${tag}] Cut into print parts: No greys the cuts on the plan and keeps them in the design (${await cuts()})`);
@@ -485,7 +491,9 @@ async function tablet(width: number, height: number, tag: string) {
     await f.drag(await scr(4, -6), await scr(16, -6), { steps: 10 }); await sleep(300);
     check(await free() === '[{"id":"f1","kind":"rail","a":[4,-6],"b":[16,-6]}]', `[${tag}] + Rail, a finger drawn from end to end, lays a rail (${await free()})`);
     check(/^Rail laid by hand/.test(await page.locator('#itemcard > b').innerText().catch(() => '')) && /Made by hand/.test(await page.locator('#itemcard .istatus').innerText()), `[${tag}] and its card opens`);
+    await zoomOn(10, -6); await sleep(150);
     await f.drag(await scr(10, -6), await scr(10, -8.1), { steps: 8 }); await sleep(300);
+    await tapOn('#fit'); await sleep(200);
     check(await free() === '[{"id":"f1","kind":"rail","a":[4,-8],"b":[16,-8]}]', `[${tag}] dragged, it moves by whole studs (${await free()})`);
     // (a rail where the selection bar sits once it's selected: pressed through the bar beside its buttons, and dragged)
     type CW = { btdCanvas: { toWorld(x: number, y: number): [number, number]; toScreen(x: number, y: number): [number, number]; draw(): void; host: { design(): { expert?: { free?: unknown[] } }; changed(r: boolean): void } } };
@@ -493,17 +501,17 @@ async function tablet(width: number, height: number, tag: string) {
     await page.evaluate((y) => { const c = (window as unknown as CW).btdCanvas, d = c.host.design(); (d.expert ??= {}).free = [...(d.expert.free ?? []), { id: 'f9', kind: 'rail', a: [-8, y], b: [30, y] }]; c.host.changed(true); c.draw(); }, yu);
     await sleep(300);
     // (a point of it on the plan that the bar's box is over, but not one of its buttons)
-    const through = () => page.evaluate((yy) => {
+    const through = (inBar = true) => page.evaluate(([yy, inBar]) => {
       const c = (window as unknown as CW).btdCanvas, el = document.getElementById('track')!, r = el.getBoundingClientRect(), bar = document.getElementById('selbar')!, bb = bar.getBoundingClientRect();
-      for (let k = 0; k <= 76; k++) { const x = 11 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.25, [sx, sy] = c.toScreen(x, yy), px = r.left + sx, py = r.top + sy; if (px > bb.left && px < bb.right && py > bb.top && py < bb.bottom && document.elementFromPoint(px, py) === el) return [px, py] as [number, number]; }
+      for (let k = 0; k <= 150; k++) { const x = 11 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.25, [sx, sy] = c.toScreen(x, yy), px = r.left + sx, py = r.top + sy; if ((!inBar || (px > bb.left && px < bb.right && py > bb.top && py < bb.bottom)) && document.elementFromPoint(px, py) === el) return [px, py] as [number, number]; }
       return undefined;
-    }, yu);
+    }, [yu, inBar] as const);
     let pt = await through();
     check(!!pt, `[${tag}] a rail lies where the selection bar sits (y ${yu} studs)`);
     if (pt) {
       await f.tap(pt); await sleep(300);
       check(/^Rail laid by hand/.test(await page.locator('#sel-count').innerText()), `[${tag}] a tap on it through the bar, beside its buttons, selects it (${await page.locator('#sel-count').innerText()})`);
-      pt = (await through()) ?? pt;
+      pt = (await through()) ?? (await through(false)) ?? pt; // (the bar moves as what's on it changes: beside its buttons, or beside it)
       const rail9 = () => page.evaluate(() => JSON.stringify(((window as unknown as CW).btdCanvas.host.design().expert?.free ?? []).find((q) => (q as { id: string }).id === 'f9')));
       const before = await rail9();
       await f.drag(pt, [pt[0], pt[1] + 50], { steps: 8 }); await sleep(300);
@@ -576,6 +584,7 @@ async function tablet(width: number, height: number, tag: string) {
       check(/^\[\[null,null,null,"nopeg"\],\[null,null,"nopeg",null\]\]$/.test(await routesNow()), `[${tag}] rail tongues only: set on both tracks' ends there (${await routesNow()})`);
       await shot('connector-end');
     }
+    await zoomOn(0, 16, 14); await sleep(200);
     const app = await spot('data-conns', '0@16a');
     check(!!app, `[${tag}] the app's joint is on the plan, dashed`);
     if (app) {
@@ -620,6 +629,7 @@ async function tablet(width: number, height: number, tag: string) {
     at = `${tag}: ballast edges and stud-off areas by touch`;
     await page.evaluate(() => { localStorage.setItem('btd-design', JSON.stringify({ version: 1, gaugeStuds: 4, options: { legoTrack: 'print', pieceLengthStuds: 16, ballast: 'ballast' }, routes: [{ name: 'A', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 32 }] }] })); });
     await page.reload(); await page.waitForSelector('#track'); await tapOn('#mode-select'); await tapOn('#fit'); await sleep(300);
+    await zoomOn(6, 16); await sleep(150);
     await tapOn('#layers button[data-pick="ballast"]'); await sleep(200);
     type S7 = { btdCanvas: { view(): { scale: number }; toScreen(x: number, y: number): [number, number]; host: { design(): { routes: { own?: Record<string, unknown>; stretches?: { from: number; to: number; own: Record<string, unknown> }[] }[]; expert?: { studsOff?: { id: string; x0: number; y0: number; x1: number; y1: number }[] } } } } };
     const edgesNow = () => page.evaluate(() => { const r = (window as unknown as S7).btdCanvas.host.design().routes[0]; return JSON.stringify([r.own ?? null, r.stretches ?? null]); });

@@ -433,6 +433,8 @@ function renderPalette() {
   const lay = (id: string, turn = 1) => {
     // (nothing selected: the part follows the pointer, its ends snapping onto open ends of the design, a click puts it down;
     // the track it is then stays selected, so the next part goes on its end: as the layout designer chains parts)
+    // (a phone: the plan's under the panel)
+    if (narrow()) setSide(undefined);
     if (at === undefined) { placingPart = true; setMode('select'); canvas.startPlacing(partDesign(design, id, turn)); return; }
     const { next } = placePart(design, id, at, turn, paletteFrom);
     canvas.setSelection([next]);
