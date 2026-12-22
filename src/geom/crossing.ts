@@ -920,7 +920,7 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     // be measured, every part was joined twice, here and again with the studs: the most a big piece's build spent on one thing)
     const boxes0 = parts.map((m) => m.boundingBox()).filter((b) => b.min[0] <= b.max[0]);
     const bb0 = boxes0.length ? { min: [0, 1, 2].map((k) => Math.min(...boxes0.map((b) => b.min[k]))), max: [0, 1, 2].map((k) => Math.max(...boxes0.map((b) => b.max[k]))) } : { min: [0, 0, 0], max: [0, 0, 0] };
-    const reachS = Math.ceil((Math.hypot(bb0.max[0] - bb0.min[0], bb0.max[1] - bb0.min[1]) + Math.hypot(bb0.min[0] - gp[0], bb0.min[1] - gp[1])) / STUD) + 2;
+    const [i0, i1, j0, j1] = gridOver(gp, bb0);
     const ends = routes.flatMap((rt, i) => [!x.innerEnds?.has(`${i}:start`) && { e: routePose(rt, 0), len: lenOf[i] }, !x.innerEnds?.has(`${i}:end`) && { e: routePose(rt, routeLength(rt)), len: lenOf[i] }]).filter((e): e is { e: Pose; len: number } => !!e);
     // (the spots to try: the stud grid's, or along each track at the straight track's places across it, a stud apart along it)
     const spots: [number, number][] = [];
@@ -931,7 +931,7 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       // rows lose a stud rather than every other one; rows a stud apart across, so never closer than that to the next row's)
       if (o.studsFullPitch) for (const lt of lats) for (const sAt of pitchRow(rt, lt, 4, L - 4)) spots.push(railPoint(rt, sAt, lt) as [number, number]);
       else for (let sAt = 4; sAt <= L - 4 + 1e-9; sAt += STUD) for (const lt of lats) spots.push(railPoint(rt, sAt, lt) as [number, number]);
-    } else for (let i = -reachS; i <= reachS; i++) for (let j = -reachS; j <= reachS; j++) {
+    } else for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
       spots.push(poseToWorld(gp, [4 + i * STUD, 4 + j * STUD]));
     }
     // (nor where the piece is cut (another set's pockets, a slip's grooves): a stud there was left in part)
@@ -1057,11 +1057,11 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
   // 4 + 8k across and along in that frame, as on a straight).
   const box = body.boundingBox();
   const p0 = x.gridPose ?? routePose(routes[0], 0);
-  const reach = Math.ceil((Math.hypot(box.max[0] - box.min[0], box.max[1] - box.min[1]) + Math.hypot(box.min[0] - p0[0], box.min[1] - p0[1])) / STUD) + 2;
+  const [gi0, gi1, gj0, gj1] = gridOver(p0, box);
   const world = (lx: number, ly: number) => poseToWorld(p0, [lx, ly]);
   const spots: { i: number; j: number; x: number; y: number }[] = [];
-  for (let i = -reach; i <= reach; i++)
-    for (let j = -reach; j <= reach; j++) {
+  for (let i = gi0; i <= gi1; i++)
+    for (let j = gj0; j <= gj1; j++) {
       const [x, y] = world(4 + i * STUD, 4 + j * STUD);
       if (x < box.min[0] - 4 || x > box.max[0] + 4 || y < box.min[1] - 4 || y > box.max[1] + 4) continue;
       spots.push({ i, j, x, y });
@@ -1425,6 +1425,16 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       !x.innerEnds?.has(`${i}:end`) && atPose(R(holes(i), [0, 0, 180]), routePose(rt, routeLength(rt))),
     ]));
   }
+}
+
+/**
+ * The stud grid's spots (4 + 8i, 4 + 8j in the grid pose's frame) that can lie over a box, a spot more all round: i from, to, j from, to.
+ * (Every spot as far off as the box's far corner, all the way round the grid's own middle, was tried: a piece at the far
+ * end of a big layout tried a hundred thousand)
+ */
+function gridOver(gp: Pose, bb: { min: ArrayLike<number>; max: ArrayLike<number> }): [number, number, number, number] {
+  const cs = [[bb.min[0], bb.min[1]], [bb.max[0], bb.min[1]], [bb.min[0], bb.max[1]], [bb.max[0], bb.max[1]]].map((q) => worldToPose(gp, q as Vec2)), at = (k: 0 | 1) => cs.map((q) => (q[k] - 4) / STUD);
+  return [Math.floor(Math.min(...at(0))) - 1, Math.ceil(Math.max(...at(0))) + 1, Math.floor(Math.min(...at(1))) - 1, Math.ceil(Math.max(...at(1))) + 1];
 }
 
 /** A pose turned round (the same place, heading the other way). */
