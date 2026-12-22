@@ -1098,7 +1098,8 @@ function solveTrackwork(w: Wasm, design: Design, o: PieceOptions, step: (what: s
   // (and the design the rest of the build reads (sections, joint cuts, buffer stops, ...), its tracks as moved: one for all)
   const metDesign = movedDesign(design, routes, met.moves);
   // (track only with sleepers: each route's own, so a stretch of it (cut into tiles, sections, a switch's cover) has its sleepers where the whole route has them)
-  if (o.sleepers === 'sleepers' && o.ballast === 'none') {
+  // (and the ballast printed apart: its seat is cut to the track's sleepers, so they're worked out as the track's are)
+  if (o.sleepers === 'sleepers' && (o.ballast === 'none' || o.trackBallast === 'apart')) {
     // (where a bought base "A" ends, the track on from it is a piece of its own, its sleepers laid from that end as any
     // piece's are, not on at the pitch of the printed points the base stands in for: as MackBricks' middle segments,
     // a sleeper in the double crossover's dead centre)
