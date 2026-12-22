@@ -202,7 +202,7 @@ function meshPositions(wm: { triVerts: Uint32Array; vertProperties: Float32Array
   for (let i = 0, o = 0; i < tv.length; i++, o += 3) { const b = tv[i] * np; out[o] = vp[b]; out[o + 1] = vp[b + 1]; out[o + 2] = vp[b + 2] + dz; }
   return out;
 }
-interface Baked { positions: Float32Array; stl: Uint8Array; volume: number; box: { min: number[]; max: number[] } }
+interface Baked { positions: Float32Array; supports?: Float32Array; stl: Uint8Array; volume: number; box: { min: number[]; max: number[] } }
 /** A part baked: its triangles in the design (raised dz), its STL turned by `turn` degrees to fit the bed. */
 function bake(m: Man, turn = 0, dz = 0): Baked {
   const wm = m.getMesh(), local = turn ? m.rotate([0, 0, -turn]) : m;
@@ -211,6 +211,8 @@ function bake(m: Man, turn = 0, dz = 0): Baked {
 
 /** Half a support's top and its clearance (its top 2 studs less 0.2 square): a pad's half-width, and half-length along the beam. */
 const PAD_HW = MONO.stud + 0.1;
+/** (mm) A ramp's breakaway ribs stop this far under what they hold. */
+const RIB_GAP = 0.25;
 /** The least beam left over a pad let up into it (mm, under the running surface). */
 const PAD_ROOF = 2;
 /**
@@ -235,7 +237,8 @@ interface Pad { P: Pose; y0: number; y1: number; H: number; n: 1 | 2; cy: number
  * supports). Printed tilted so the line between its ends lies level (the
  * least height off the bed), on thin breakaway ribs under the rest of its
  * curve, 0.25 mm below it (and below each pad: under its rim where it hangs
- * below the beam, and under the tube or pin between its studs).
+ * below the beam, and under the tube or pin between its studs). The ribs are
+ * its supports, carried with it as any part's (supports.ts).
  */
 function bakeRamp(scad: Scad, mono: Mono, flat: Man, sub: Route, z: (s: number) => number, turn0: number, X: number, Y: number, pads: Pad[] = []): Baked {
   const L = routeLength(sub);
@@ -275,26 +278,29 @@ function bakeRamp(scad: Scad, mono: Mono, flat: Man, sub: Route, z: (s: number) 
   for (let sv = 3; sv <= L - 3; sv += 6) {
     const q = routePose(sub, sv), gap = z(sv) - (chord([q[0], q[1]]) - drop);
     if (gap < 1) continue;
-    const w2 = MONO.beamHw - 1.5;
-    const rib = scad.cube([2 * w2, 0.6, gap - 0.25]);
-    ribs.push(T(R(T(rib, [-w2, -0.3, 0]), [0, 0, q[2]]), [q[0], q[1], chord([q[0], q[1]]) - drop]));
+    // (its top level, RIB_GAP under the lowest of the beam over it: measured at its middle, its downhill edge came within 0.13 of a steep ramp)
+    const w2 = MONO.beamHw - 1.5, bed = chord([q[0], q[1]]) - drop;
+    const low = Math.min(...[-w2, w2].flatMap((x) => [-0.3, 0.3].map((y) => zOf(...poseToWorld(q, [x, y])))));
+    if (low - bed - RIB_GAP < 0.3) continue;
+    const rib = scad.cube([2 * w2, 0.6, low - bed - RIB_GAP]);
+    ribs.push(T(R(T(rib, [-w2, -0.3, 0]), [0, 0, q[2]]), [q[0], q[1], bed]));
   }
   // (the pads' own ribs, up to each pad's level underside: the beam's ribs kept out of its column)
   const padRibs: Man[] = [];
   for (const p of pads) {
     const rim = [p.y0 + 0.8, p.y1 - 0.8], mid = p.n === 2 ? [p.cy - 2.4, p.cy, p.cy + 2.4] : [p.cy];
     for (const y of [...rim, ...mid]) {
-      const q = poseToWorld(p.P, [0, y]), bed = chord(q) - drop, h = p.H - 0.25 - bed;
+      const q = poseToWorld(p.P, [0, y]), bed = chord(q) - drop, h = p.H - RIB_GAP - bed;
       // (under the rim only where it hangs below the beam: in a pocket it's held by the pocket's sides)
       if (h < 0.3 || (rim.includes(y) && zOf(q[0], q[1]) < p.H - 0.5)) continue;
       padRibs.push(placeAt(T(scad.cube([2 * (PAD_HW - 0.3), 0.6, h]), [-PAD_HW + 0.3, y - 0.3, bed]), p.P));
     }
   }
   const beamRibs = ribs.length && pads.length ? [scad.difference(scad.union(ribs), pads.map((p) => box(p, 0.3, p.y0 - 0.3, p.y1 + 0.3, -1000, 2000)))] : ribs;
-  const withRibs = beamRibs.length || padRibs.length ? scad.union([world, ...beamRibs, ...padRibs]) : world;
+  const { file, supports } = beamRibs.length || padRibs.length ? printedWith(scad.w, scad.union([world, ...[...beamRibs, ...padRibs].map((m) => support(scad, m))])) : { file: world, supports: undefined };
   // (tilted about the horizontal line through the start square to the run, by the chord's angle)
   const c = Math.cos(-th), sn = Math.sin(-th);
-  const print = withRibs.warp((v) => {
+  const print = file.warp((v) => {
     const a2 = (v[0] - pA[0]) * dir[0] + (v[1] - pA[1]) * dir[1], zz = v[2] - zA;
     const a3 = a2 * c - zz * sn, z3 = a2 * sn + zz * c;
     v[0] += (a3 - a2) * dir[0]; v[1] += (a3 - a2) * dir[1]; v[2] = z3 + zA;
@@ -303,7 +309,7 @@ function bakeRamp(scad: Scad, mono: Mono, flat: Man, sub: Route, z: (s: number) 
   // its file lay along a 256 mm bed and over it))
   const turn = fitAngle(outline(print), X, Y) ?? turn0;
   const local = turn ? print.rotate([0, 0, -turn]) : print;
-  return { positions: meshPositions(world.getMesh(), 0), stl: stlBytes(local.getMesh(), true), volume: world.volume(), box: world.boundingBox() };
+  return { positions: meshPositions(world.getMesh(), 0), ...(supports && { supports: meshPositions(supports.getMesh(), 0) }), stl: stlBytes(local.getMesh(), true), volume: world.volume(), box: world.boundingBox() };
 }
 
 /** The steepest a banked beam's outer edge climbs along a transition, at its steepest: 1 mm in this many. */
@@ -662,7 +668,7 @@ export function buildMonorail(w: Wasm, routes: Route[], o: Partial<PieceOptions>
       });
       return bakeRamp(scad, mono, flat, sub, (sl) => zAt(p.c, p.a + sl), turn ?? 0, X, Y, pads);
     }, () => []));
-    res.pieces.push({ name, color: 0x9aa3ad, positions: b.positions.slice(), stl: b.stl.slice(), monoBeam: { chain: p.c, a: p.a, b: p.b } });
+    res.pieces.push({ name, color: 0x9aa3ad, positions: b.positions.slice(), ...(b.supports && { supports: b.supports.slice() }), stl: b.stl.slice(), monoBeam: { chain: p.c, a: p.a, b: p.b } });
     res.volume += b.volume;
     if (turn === undefined) {
       const bb = b.box;

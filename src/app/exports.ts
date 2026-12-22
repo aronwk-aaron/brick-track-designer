@@ -65,7 +65,7 @@ export function stlReadme(pieces: Part[], base: string, kit?: Coupon[]): string 
     '  Each file lies on the bed the way it prints: leave it as it is. No slicer supports, no brim.',
     '  0.4 mm nozzle, 0.2 mm layers, PLA or PETG.',
     '  More: docs/printing-and-assembly.md in the app\'s repository (Help has the link): how to print and put the parts together, step by step.');
-  if (printed.some((p) => p.supports)) out.push('  The parts marked above are printed with small loose supports of their own (under rail ends, in sprung blades): snap them out with a small screwdriver, and check that nothing is left in the slots.');
+  if (printed.some((p) => p.supports)) out.push('  The parts marked above are printed with small loose supports of their own (under rail ends, in sprung blades, under monorail ramps): snap them out with a small screwdriver, and check that nothing is left in the slots.');
   if (has(/throw|points|lever|spring/)) {
     out.push('', 'PUTTING THE POINTS TOGETHER (in this order)');
     const steps = ['Join the track parts and press them onto a baseplate.'];

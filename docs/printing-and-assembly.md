@@ -57,6 +57,7 @@ with a small screwdriver and check nothing is left in the slots.
 | Under every rail end of a cut part (Settings › Cutting and joints › Supports under rail ends, on by default) | A small block under each rail tongue. It snaps off whole, and the tongue's underside has to be flat enough to slide over the next piece's sleeper. In the October prints it came out clean. |
 | Under the peg and clip on ballast ends (Peg and clip on ballast ends, when it's on) | Small supports under the peg and the clip. |
 | In each sprung blade (`…-points-a`, `…-points-b`, with Blade shape: Sprung, the default) | Small loose pieces in the spring pocket under the plate, 0.2 under its roof, with a slit off the two beams. Break them out: the pocket must be empty end to end, so the plate's spring flexes when you press the blade sideways. *Not yet confirmed by a test print since the plates changed.* |
+| Under monorail ramp parts (`monorail…` files with a slope) | Thin upright ribs, 0.6 mm thick and 0.25 mm under the beam and its pads. Break them all out, the short ones in the pads' pockets too. *Not yet confirmed by a test print.* |
 | Under the monorail points' frame (`monorail-points-frame`, experimental) | Thin walls under its bars and racks. |
 
 Nothing else has supports: rigid blades, sliders, levers, brackets, stands and lids print with none. A snap
