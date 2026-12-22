@@ -399,7 +399,8 @@ route-owned storage, the follow rules and the card section they bring are the pa
   click selects a path or an across-cut, drag a corner, a whole path, or an across-cut along its track; Delete;
   one undo step each), `followCutPaths` in main.ts `changed()`. Templates: 'Crossover, three tracks, R104' (cut
   by hand to fit the bed: its pin is out of `KNOWN`), 'Switch R104 left|right, base and detachable modules' (the
-  kit's base, detach 1, detach 2, track terminator). 'Modular triple crossover R40' is still pinned: see the traps. Tests:
+  kit's base, detach 1, detach 2, track terminator). 'Modular triple crossover R40'
+  (across at 17 and 31 studs, its pin out of `KNOWN` too). Tests:
   test/cutpaths.test.ts (pure), test/templates-cutpaths.test.ts (the modules against the library's ends, studs,
   identical without paths, a moved path, what's refused), test/cutpaths.shared.ts (no stud cut: run by
   `goesTogether` on every design with cut paths).
