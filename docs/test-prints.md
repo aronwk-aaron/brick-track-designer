@@ -4,6 +4,9 @@ Nothing in the switch has been printed since it was last changed, and the fit nu
 in October. This kit is twelve templates (Templates › Test prints): five that check the whole, five fit ladders, and the two quick fit tests, the fit coupons (11: studs and anti-studs) and the axle-fit bar (12: LEGO axles): print those two first. Print them, try them with real track and wheels,
 fill in the form at the bottom and send it back: each answer changes one setting's default.
 
+**In a hurry? Print › Calibrate the fits…** prints 11 and 12 together and asks which pieces fit best, then sets Stud fit,
+Anti-stud fit and Axle hole fit for you, in the open design and in new ones. The rest of this page is for the whole kit.
+
 ## What to print
 
 | Template | Parts | Plastic | Time (rough) | Answers |

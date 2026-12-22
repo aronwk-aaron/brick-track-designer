@@ -25,6 +25,8 @@ import { isZip } from '../geom/unzip';
 import { COMMON_RADII } from './guides';
 import { lockedWhy, setLocked } from './lock';
 import { addTemplate, openEnds } from './addtemplate';
+import { withFits } from './calibrate';
+import { calibrateDialog, myFits } from './calibrateui';
 import { cardSections, moreGroups, type SectionId } from './cardsections';
 import { designOptions, hasPartOwn, ignoredOwn, inForce, liveOwn, partGroups, TOE_STUB } from './overrides';
 import { BED_KEYS, isRouteKey, MORE_KEYS, OWN_CHECKS, OWN_LABELS, OWN_RANGES, OWN_SCALE, OWN_TEXT_MAX, OWN_TEXTS, OWN_UNSET, PART_KEYS, type RouteKey } from './routeown';
@@ -57,7 +59,8 @@ const routesEl = $('routes'), infoEl = $('info'), errEl = $('error');
 const STORE = 'btd-design';
 
 // ---------- the document ----------
-let design: Design = load() ?? { version: 1, gaugeStuds: 4, routes: [] };
+// (a new design starts with this printer's fits, if they've been found: calibrate.ts)
+let design: Design = load() ?? withFits(myFits(), { version: 1, gaugeStuds: 4, routes: [] });
 // Undo history: designs as JSON, the current one last (history.ts).
 // (kept in the browser beside the design, so a reload doesn't lose it: only if it's the history of the design stored)
 const history = (() => { try { return loadHistory(localStorage, localStorage.getItem(STORE)); } catch { return undefined; } })() ?? new History(JSON.stringify(design));
@@ -2339,7 +2342,7 @@ function saveAsTemplate(d: Design, def: string): string | undefined {
 }
 initTemplateBrowser(async (name) => {
   if (!templateByName(name) || !(await mayReplace())) return false;
-  design = structuredClone(templateByName(name)!); replaced(); framed = false; changed(true); markClean(); canvas.fit();
+  design = withFits(myFits(), structuredClone(templateByName(name)!)); replaced(); framed = false; changed(true); markClean(); canvas.fit();
   return true;
 }, (name) => {
   // (Add to design: the template follows the pointer, a click puts it down; with a route selected, it starts on that route's open end)
@@ -2894,6 +2897,14 @@ function rememberBuilt() {
     localStorage.setItem(BUILT, JSON.stringify(list));
   } catch { /* storage full or off: fine */ }
 }
+// The printer's fits, found from a print (calibrateui.ts): set in this design, and kept for new ones.
+const calibrate = calibrateDialog($<HTMLDialogElement>('calib-dlg'), {
+  options: () => design.options ?? {},
+  apply: (f) => { design.options = { ...design.options, ...f }; changed(true); renderOptions(); },
+  save: (d) => download(new Blob([d.data as BlobPart], { type: d.type }), d.name),
+  spawn: () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }) as unknown as WorkerPort,
+});
+$('calib-open').addEventListener('click', () => calibrate.open());
 const recentDlg = $<HTMLDialogElement>('recent-dlg');
 function showRecent() {
   const body = $('recent-body'); body.replaceChildren();
@@ -2986,7 +2997,7 @@ splitter.addEventListener('pointerdown', (e) => {
 });
 splitter.addEventListener('dblclick', () => { mainEl.style.removeProperty('--plan'); mainEl.style.removeProperty('--view'); try { localStorage.removeItem('btd-split'); } catch { /* fine */ } });
 // (an empty plan: straight on to drawing)
-$('clear').addEventListener('click', () => { if (!design.routes.length) return; design.routes = []; canvas.setSelection([]); changed(true); setMode('draw'); });
+$('clear').addEventListener('click', () => { if (!design.routes.length) return; design.routes = []; design = withFits(myFits(), design); canvas.setSelection([]); changed(true); renderOptions(); setMode('draw'); });
 if (!design.routes.length) setMode('draw');
 
 render();
@@ -3305,6 +3316,11 @@ function drawOptions() {
     det.addEventListener('toggle', () => { if (words.length) return; if (det.open) openSecs.add(sec.id); else openSecs.delete(sec.id); keepSecs(); });
     const box = document.createElement('div'); box.className = 'sec';
     if (gv.unused) { const nt = document.createElement('div'); nt.className = 'note'; nt.textContent = `${gv.unused[0].toUpperCase()}${gv.unused.slice(1)}: these are the design's defaults for when it has some.`; box.append(nt); }
+    if (sec.id === 'fits' && !words.length) {
+      const cb = document.createElement('button'); cb.type = 'button'; cb.textContent = 'Calibrate…'; cb.title = 'Print a few small test pieces, pick the ones that fit LEGO best, and these are set for your printer';
+      cb.addEventListener('click', () => calibrate.open());
+      const nt = document.createElement('div'); nt.className = 'note'; nt.textContent = 'Find the fits for your printer from one small print.'; box.append(nt, cb);
+    }
     for (const row of gv.rows) {
       const f = row.f;
       shown++;
@@ -3377,7 +3393,7 @@ function drawOptions() {
     det.append(box); body.append(det);
   }
   if (words.length && !shown) { const nm = document.createElement('div'); nm.className = 'nomatch'; nm.textContent = `No setting matches “${optQuery}”.`; body.append(nm); }
-  const reset = btn('Reset to defaults', () => { design.options = {}; renderOptions(); }, 'Every piece setting back to its default (Undo brings them back; the gauge stays)');
+  const reset = btn('Reset to defaults', () => { design.options = { ...myFits() }; renderOptions(); }, 'Every piece setting back to its default, and the fits to your printer\'s if you\'ve calibrated them (Undo brings them back; the gauge stays)');
   reset.classList.add('reset'); body.append(reset);
   $('options').scrollTop = scroll;
   $('settings-fold').textContent = GROUPS.some((g) => openSecs.has(g.id)) ? 'Fold all' : 'Open all';
