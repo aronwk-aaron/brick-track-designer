@@ -210,10 +210,11 @@ type SetLike = PointsSetValues & { three?: ThreeWay };
 /**
  * (throwBt) Where BrickTracks' stand's eyes are, the slider at rest: each side's, in the sleeper end's middle row by the
  * stock rail, on the first stud column clear of the rail's foot (as their R104 base "A": the stand's first column of
- * studs over it, its two outer rows on the sleeper end's studs).
+ * studs over it, its two outer rows on the sleeper end's studs). A three-way's blade's, on a slider of its own: on its
+ * blade's side only (the other side is the other blade's: a stand each side).
  */
 function btEyes(v: SetLike, G: number): Pt[] {
-  return ([-1, 1] as const).map((d) => {
+  return ([-1, 1] as const).filter((d) => !v.three?.own || d === (v.fixed === 0 ? 1 : -1)).map((d) => {
     const rt = d > 0 ? v.ra : v.rb, x = railPoint(rt, routeSOf(rt, [0, v.throwY]), d * G)[0];
     return [d * (Math.ceil((d * x + 3.9 + 0.5 - 4) / STUD - 1e-6) * STUD + 4), v.throwY];
   });
@@ -1036,7 +1037,7 @@ export function switchPlan(routes: Route[], specs: SetSpec[], p: BaseParams = BA
   if (clampAsked) for (const v of sets as SetLike[]) if (!v.three) v.snap = snapPlace(v, p);
   for (const v of sets as SetLike[]) {
     // (BrickTracks' stand: a nail switch's slider, no spring, run out both sides to the stand's eyes)
-    if (p.throwBt && p.mechStyle === 'plates' && !v.three) { v.nail = true; v.bt = true; v.stand = false; continue; }
+    if (p.throwBt && p.mechStyle === 'plates' && (!v.three || v.three.own)) { v.nail = true; v.bt = true; v.stand = false; continue; }
     if (p.throwNail && p.mechStyle === 'plates' && (!v.three || v.three.own)) { v.nail = true; v.stand = false; continue; }
     const xIn = v.throwStockX + v.throwDir * 2 * 3.9, xOut = v.leverX + v.throwDir * 10;
     v.under = fRails.length > 0 && railIn(fRails, Math.min(xIn, xOut), Math.max(xIn, xOut), v.throwY - 3, v.throwY + 3);
@@ -1938,7 +1939,9 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   /** (throwBt) Room for an eye and the bar to it: from the slider's posts' side out past the eye's travel either way (a little off the far end's). */
   // (the slider slides in along it from one end, its far eye first: as wide as an eye all along)
   const btEyeRoom = (v: SetV, e: Pt, m: number) => {
-    const r = BT_TAB.eyeD / 2 + c + m, T2 = v.leverTravel + 1, x0 = Math.min(0, e[0] - BT_TAB.eyeX - c - m - T2), x1 = Math.max(0, e[0] + BT_TAB.eyeX + c + m + T2);
+    // (a three-way's, one side only: from its own post's far side, not the middle, where the other blade's slider may be)
+    const d = Math.sign(e[0]), xn = nailXs(v), from = !v.three ? 0 : d > 0 ? Math.min(...xn) - v.leverTravel - 4 : Math.max(...xn) + v.leverTravel + 4;
+    const r = BT_TAB.eyeD / 2 + c + m, T2 = v.leverTravel + 1, x0 = Math.min(from, e[0] - BT_TAB.eyeX - c - m - T2), x1 = Math.max(from, e[0] + BT_TAB.eyeX + c + m + T2);
     return sq([x1 - x0, 2 * r], [x0, v.throwY - r]);
   };
   /** (throwBt) The stand's way down to each eye: open from above over its travel, out through the bed's side. */
@@ -1953,7 +1956,9 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
     // (and the snap clamp's post)
     const qs = [...fdbPostAt(v), ...snapXs(v).map((x): Pt => [x, v.throwY])], T2 = v.leverTravel + 1, [m0, m1] = v.nail ? [0, 0] : fdbMouth(v);
     // (a nail switch: from post to post, each's travel either way)
-    const mouth = v.nail ? qs.reduce((a, q) => (v.throwDir * q[0] > v.throwDir * a[0] ? q : a))[0] + v.throwDir * T2 : (m0 + m1) / 2;
+    // (BrickTracks' stand's: on out to an eye, whose notch is open on out: the slider goes in along it, posts and all)
+    const eye = v.bt ? btEyes(v, G).find((e) => e[0] * v.throwDir > 0) ?? btEyes(v, G)[0] : undefined;
+    const mouth = eye ? eye[0] : v.nail ? qs.reduce((a, q) => (v.throwDir * q[0] > v.throwDir * a[0] ? q : a))[0] + v.throwDir * T2 : (m0 + m1) / 2;
     // (wide enough for the posts wherever they are as the blades swing: their y moves a little)
     const dy = Math.max(0, ...fdbBlades(v).filter((_, b) => b !== v.fixed).flatMap((f) => [f.open, f.open === 0 ? f.ang : 0].map((a) => Math.abs(rotAbout(f.post, f.pivot, a)[1] - v.throwY)))) + 0.2;
     const far = qs.reduce((a, q) => (v.throwDir * q[0] < v.throwDir * a[0] ? q : a));
@@ -1978,10 +1983,12 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
       // wider than the bar left the bar hanging between them), each eye's hole upright for the stand's peg, a square
       // on its corner round the peg (printed on its side, a round hole's top hangs; a diamond's faces are at 45))
       if (v.bt) {
-        const [e0, e1] = btEyes(v, G), hole = (p.btEyeHole ?? BT_TAB.hole) / 2 * Math.SQRT2, hw = BT_TAB.eyeD / 2;
+        const eyes = btEyes(v, G), hole = (p.btEyeHole ?? BT_TAB.hole) / 2 * Math.SQRT2, hw = BT_TAB.eyeD / 2;
         const wide = sq([1000, 2 * hw], [-500, v.throwY - hw]), postsW = fdbPostAt(v).map((q) => T(s.extrude(fdbPost2d(q, 0).intersect(wide), postTop - z1 + 0.01), [0, 0, z1 - 0.01]));
-        const bar = s.union([cube([e1[0] - e0[0] + 2 * BT_TAB.eyeX, 2 * hw, z1 - z0], [e0[0] - BT_TAB.eyeX, v.throwY - hw, z0]), ...postsW]);
-        return s.difference(bar, [e0, e1].map((e) => T(s.extrude(new W.CrossSection([[[e[0] - hole, e[1]], [e[0], e[1] - hole], [e[0] + hole, e[1]], [e[0], e[1] + hole]]]), z1 - z0 + 2), [0, 0, z0 - 1])));
+        // (from eye to eye; a three-way's, from its eye to past its post)
+        const ends = [...eyes.flatMap((e) => [e[0] - BT_TAB.eyeX, e[0] + BT_TAB.eyeX]), ...xn.flatMap((x) => [x - 3, x + 3])], b0 = Math.min(...ends), b1 = Math.max(...ends);
+        const bar = s.union([cube([b1 - b0, 2 * hw, z1 - z0], [b0, v.throwY - hw, z0]), ...postsW]);
+        return s.difference(bar, eyes.map((e) => T(s.extrude(new W.CrossSection([[[e[0] - hole, e[1]], [e[0], e[1] - hole], [e[0] + hole, e[1]], [e[0], e[1] + hole]]]), z1 - z0 + 2), [0, 0, z0 - 1])));
       }
       return s.union([cube([Math.max(...xn) - Math.min(...xn) + 6, rodW, z1 - z0], [Math.min(...xn) - 3, v.throwY - rodW / 2, z0]), ...posts, ...fdbSliderExtra(v)]);
     }
@@ -2138,7 +2145,11 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
       for (let j = Math.floor(Math.min(...box.map((q) => q[1])) / 8) - 1; j <= Math.ceil(Math.max(...box.map((q) => q[1])) / 8); j++) studs.push(circle(studR, 24, poseToWorld(GR, [4 + 8 * i, 4 + 8 * j])));
     out.push(foot.offset(1, 'Round', 2, 24));
     // (all of it clear of the underside grid's studs: on a frame off that grid the rests too)
-    return s.difference(s.extrude(W.CrossSection.union(out).subtract(W.CrossSection.union(studs)), bedTop), [pointsPockets(v), ch]);
+    // (BrickTracks' stand's: the groove runs on out of the sleepers' ends, open; its rests stop there, not out past them)
+    const xe = v.bt ? Math.max(sleeperLen / 2, ...btEyes(v, G).map((e) => Math.abs(e[0]) + STUD / 2)) : 0;
+    let rests = W.CrossSection.union(out).subtract(W.CrossSection.union(studs));
+    if (v.bt) rests = rests.intersect(sq([2 * xe, 80], [-xe, v.throwY - 40]));
+    return s.difference(s.extrude(rests, bedTop), [pointsPockets(v), ch]);
   };
   /** (blades with a lip over the front) A blade's plate front, closed: where it is (y) and its two ends (x), from the plate's outline. */
   const lipFront = (v: SetV, b: number, plate2d = fdbPlate2d(v, b)) => {
@@ -2544,14 +2555,18 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
     });
     return out;
   };
+  /** (throwBt) In the way of the stand's slider: it goes in from beside the ballast, over its step (r: the stud's reach). */
+  const inBtWay = (q: Pt, r: number) => sets.some((v) => v.bt && Math.abs(q[1] - v.throwY) < BT_TAB.eyeD / 2 + c + r
+    && btEyes(v, G).some((e) => Math.sign(e[0]) * (q[0] - e[0]) > -r && Math.abs(q[0] - e[0]) < 40));
   const stepStuds = (o: number, z: number, hwUp: number) => {
     const last = nRoutes - 1;
     const pts = dedupe([...routeRowPts(0, +o, hwUp), ...routeRowPts(last, -o, hwUp),
       ...routes.flatMap((_, i) => (i === 0 ? [-1] : i === last ? [+1] : [-1, +1]).flatMap((sd) => routeRowPts(i, sd * o, hwUp)))], [], gap);
-    return s.union(pts.map((q) => T(t.stud(), [q[0], q[1], z - 0.01])));
+    return s.union(pts.filter((q) => !inBtWay(q, studD / 2)).map((q) => T(t.stud(), [q[0], q[1], z - 0.01])));
   };
   const nearLever = (q: Pt, r: number) => {
     const earHw = leverT() / 2 + c + g.leverEarT, wf = leverT() / 2 + c;
+    if (inBtWay(q, r)) return true;
     return plan.setData.some((d) => (p.throwModule && Math.abs(q[0] - d.leverX) < 1.5 * STUD + r && Math.abs(q[1] - d.leverY) < 1.5 * STUD + r) // (under the bracket)
       || (Math.abs(q[0] - d.leverX) < 4 + r && Math.abs(q[1] - d.leverY) < earHw + r)
       || (Math.abs(q[0] - d.leverX) < d.leverTravel / 2 + forkHw + 1.5 + r && Math.abs(q[1] - d.leverY) < wf + r));
