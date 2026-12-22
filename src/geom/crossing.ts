@@ -916,8 +916,15 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
   const studPts: [number, number][] = [];
   {
     const gp = x.gridPose ?? routePose(routes[0], 0), clearR = c.postD / 2 + HEAD_HW + 0.6;
-    const partsNow = parts.length ? s.union(parts) : undefined, bb0 = partsNow ? partsNow.boundingBox() : { min: [0, 0, 0], max: [0, 0, 0] };
-    const reachS = Math.ceil((Math.hypot(bb0.max[0] - bb0.min[0], bb0.max[1] - bb0.min[1]) + Math.hypot(bb0.min[0] - gp[0], bb0.min[1] - gp[1])) / STUD) + 2;
+    // (the piece so far joined only if a stud by the points asks whether it stands free (below): joined just to be measured,
+    // it was joined twice, here and again with the studs, a big piece's longest step. Nor are its parts measured, each
+    // worked out on its own: the kernel then joins them in another order, and the same piece comes out in other triangles)
+    let joinedNow: Man | undefined;
+    const partsNow = () => (joinedNow ??= parts.length ? s.union(parts) : undefined);
+    // (every spot a stud can stand is on some route's bed or on a tie)
+    const [ba, bb, bc, bd] = routesBox(routes, Math.max(...lenOf) / 2 + STUD), bb0 = { min: [ba, bb], max: [bc, bd] };
+    for (const q of tieStuds) for (const k of [0, 1]) { bb0.min[k] = Math.min(bb0.min[k], q[k]); bb0.max[k] = Math.max(bb0.max[k], q[k]); }
+    const [i0, i1, j0, j1] = gridOver(gp, bb0);
     const ends = routes.flatMap((rt, i) => [!x.innerEnds?.has(`${i}:start`) && { e: routePose(rt, 0), len: lenOf[i] }, !x.innerEnds?.has(`${i}:end`) && { e: routePose(rt, routeLength(rt)), len: lenOf[i] }]).filter((e): e is { e: Pose; len: number } => !!e);
     // (the spots to try: the stud grid's, or along each track at the straight track's places across it, a stud apart along it)
     const spots: [number, number][] = [];
@@ -928,7 +935,7 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       // rows lose a stud rather than every other one; rows a stud apart across, so never closer than that to the next row's)
       if (o.studsFullPitch) for (const lt of lats) for (const sAt of pitchRow(rt, lt, 4, L - 4)) spots.push(railPoint(rt, sAt, lt) as [number, number]);
       else for (let sAt = 4; sAt <= L - 4 + 1e-9; sAt += STUD) for (const lt of lats) spots.push(railPoint(rt, sAt, lt) as [number, number]);
-    } else for (let i = -reachS; i <= reachS; i++) for (let j = -reachS; j <= reachS; j++) {
+    } else for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
       spots.push(poseToWorld(gp, [4 + i * STUD, 4 + j * STUD]));
     }
     // (nor where the piece is cut (another set's pockets, a slip's grooves): a stud there was left in part)
@@ -953,7 +960,7 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     const free = (q: [number, number], by: number) => {
       let rings = standing.get(by);
       if (!rings) {
-        const secs = [...(partsNow ? [partsNow] : []), ...(x.adds ?? [])].flatMap((m) => [0.05, 0.3, 0.7, 1.2, c.postH - 0.25].map((dz) => m.slice(PLATE_H + dz))), u = s.w.CrossSection.union(secs), g = u.offset(c.postD / 2 + by, 'Round', 2, 24);
+        const secs = [...(partsNow() ? [partsNow()!] : []), ...(x.adds ?? [])].flatMap((m) => [0.05, 0.3, 0.7, 1.2, c.postH - 0.25].map((dz) => m.slice(PLATE_H + dz))), u = s.w.CrossSection.union(secs), g = u.offset(c.postD / 2 + by, 'Round', 2, 24);
         rings = g.toPolygons() as [number, number][][];
         standing.set(by, rings);
         for (const k of [...secs, u, g]) k.delete();
@@ -1054,11 +1061,11 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
   // 4 + 8k across and along in that frame, as on a straight).
   const box = body.boundingBox();
   const p0 = x.gridPose ?? routePose(routes[0], 0);
-  const reach = Math.ceil((Math.hypot(box.max[0] - box.min[0], box.max[1] - box.min[1]) + Math.hypot(box.min[0] - p0[0], box.min[1] - p0[1])) / STUD) + 2;
+  const [gi0, gi1, gj0, gj1] = gridOver(p0, box);
   const world = (lx: number, ly: number) => poseToWorld(p0, [lx, ly]);
   const spots: { i: number; j: number; x: number; y: number }[] = [];
-  for (let i = -reach; i <= reach; i++)
-    for (let j = -reach; j <= reach; j++) {
+  for (let i = gi0; i <= gi1; i++)
+    for (let j = gj0; j <= gj1; j++) {
       const [x, y] = world(4 + i * STUD, 4 + j * STUD);
       if (x < box.min[0] - 4 || x > box.max[0] + 4 || y < box.min[1] - 4 || y > box.max[1] + 4) continue;
       spots.push({ i, j, x, y });
@@ -1422,6 +1429,16 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       !x.innerEnds?.has(`${i}:end`) && atPose(R(holes(i), [0, 0, 180]), routePose(rt, routeLength(rt))),
     ]));
   }
+}
+
+/**
+ * The stud grid's spots (4 + 8i, 4 + 8j in the grid pose's frame) that can lie over a box, a spot more all round: i from, to, j from, to.
+ * (Every spot as far off as the box's far corner, all the way round the grid's own middle, was tried: a piece at the far
+ * end of a big layout tried many thousands)
+ */
+function gridOver(gp: Pose, bb: { min: ArrayLike<number>; max: ArrayLike<number> }): [number, number, number, number] {
+  const cs = [[bb.min[0], bb.min[1]], [bb.max[0], bb.min[1]], [bb.min[0], bb.max[1]], [bb.max[0], bb.max[1]]].map((q) => worldToPose(gp, q as Vec2)), at = (k: 0 | 1) => cs.map((q) => (q[k] - 4) / STUD);
+  return [Math.floor(Math.min(...at(0))) - 1, Math.ceil(Math.max(...at(0))) + 1, Math.floor(Math.min(...at(1))) - 1, Math.ceil(Math.max(...at(1))) + 1];
 }
 
 /** A pose turned round (the same place, heading the other way). */
