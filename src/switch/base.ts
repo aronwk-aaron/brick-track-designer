@@ -2777,9 +2777,12 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   };
   const cz0 = pieceBottomZ, ch = PLATE_H - cz0;
   const atCut = (m: Man, x: number, yc: number, side: number, heading = 0) => T(R(m, [0, 0, heading + (side < 0 ? 180 : 0)]), [x, yc, 0]);
-  const couplerSocket = () => T(s.cylinder(ch + 1, 2.1, 1.9, 32), [0, 0, cz0 - 0.5]);
+  // (the peg grips its clip over the top plate only, as cutter.ts's: on a ballast buddy it was tight over 4.8 mm of its
+  // height, not 1.6, three times as stiff to push in; under the plate the peg's its narrow end's size, the clip its wide)
+  const deep = cz0 < 0 && !scadParity(), gz0 = deep ? 0 : cz0, gh = PLATE_H - gz0;
+  const couplerSocket = () => { const top = T(s.cylinder(gh + 1, 2.1, 1.9, 32), [0, 0, gz0 - 0.5]); return deep ? s.union([top, T(s.cylinder(ch - gh + 0.5, 2.1, 2.1, 32), [0, 0, cz0 - 0.5])]) : top; };
   const couplerNotch = () => T(t.attachPoly(ch + 1), [-4, -0.11, cz0 - 0.5]);
-  const couplerPeg = () => s.difference(s.union([T(s.cylinder(ch, 1, 1, 32), [0, 1.8, cz0]), T(s.cylinder(ch, 1.9, 2.1, 32), [0, 0, cz0])]), [T(s.cylinder(ch + 1, 0.8, 0.8, 32), [0, 0, cz0 - 0.5])]);
+  const couplerPeg = () => s.difference(s.union([T(s.cylinder(ch, 1, 1, 32), [0, 1.8, cz0]), T(s.cylinder(gh, 1.9, 2.1, 32), [0, 0, gz0]), deep && T(s.cylinder(ch - gh + 0.01, 1.9, 1.9, 32), [0, 0, cz0])]), [T(s.cylinder(ch + 1, 0.8, 0.8, 32), [0, 0, cz0 - 0.5])]);
   const couplerTab = () => s.difference(T(M(s.extrude(s.polygon([[-0.3, 0], [1.7, 1.9], [6.3, 1.9], [8.3, 0]]), ch), [0, 1, 0]), [-4, 0.3, cz0]), [couplerSocket()]);
   /** lean: the other way round, for a rail at a slant the way that binds (track.ts tongueLeans) */
   const cutTongue = (type: number, z0: number, lean = false) => { const m = s.union([

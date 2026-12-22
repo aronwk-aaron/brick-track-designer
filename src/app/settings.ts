@@ -210,10 +210,10 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
     ] },
     { title: 'Buffer stops', kind: 'train', fields: [
       { key: 'bufferStyle', label: 'Style', choices: [
-        { v: 'frame', t: 'Rail-built frame with buffers', tip: 'A braced frame over each rail, a beam across with two sprung buffers, like a real buffer stop.' },
+        { v: 'frame', t: 'Rail-built frame with buffers', tip: 'A braced frame over each rail, a beam across, and two sprung buffers at the height and spacing of LEGO trains\', like a real buffer stop.' },
         { v: 'blocks', t: 'Brick posts', tip: 'Two 2 x 2 posts with studs on top to build on, joined by a beam.' }] },
       { key: 'bufferPostPlates', label: 'Post height, plates', step: 1, min: 4, max: 15, off: (c) => (c.o.bufferStyle === 'blocks' ? undefined : 'only with Style: Brick posts'), help: 'Height of the posts above the ballast top, with studs on top.' },
-      { key: 'bufferBeamBottom', label: 'Beam bottom above the rails, mm', step: 0.5, min: 0, max: 10, help: 'Set it to meet your trains\' buffers or magnets.' },
+      { key: 'bufferBeamBottom', label: 'Beam bottom above the rails, mm', step: 0.5, min: 0, max: 10, help: 'Set it to meet your trains\' magnets or, with Style: Brick posts, their buffers (LEGO\'s are 15.6 mm above the rails). The rail-built frame has buffers of its own at that height.' },
       { key: 'bufferBeamTop', label: 'Beam top above the rails, mm', step: 0.5, min: 4, max: 20, help: 'The beam\'s top: with its bottom, how tall the beam the trains stop against is.' },
       { key: 'bufferPinHoles', label: 'Pin holes in the posts', check: true, off: (c) => (c.o.bufferStyle === 'blocks' ? undefined : 'only with Style: Brick posts'), help: 'Holes for LEGO Technic pins at beam height: for a bumper, lights or a sign.' },
     ] },
