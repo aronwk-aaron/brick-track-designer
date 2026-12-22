@@ -5,7 +5,7 @@
 // it at ordinary track ends. On ballast, its ballast is printed alone, with a
 // seat it drops into.
 import type { Pose, Route, Segment } from '../route/route';
-import { poseToWorld, routeLength, routePose } from '../route/route';
+import { GRADE_APART, heightAt, poseToWorld, routeLength, routePose, sleeperLenOf, worldToPose } from '../route/route';
 import type { Split } from '../route/solver';
 import { reversedRoute } from '../switch/reverse';
 import { subRoute } from '../switch/pieces';
@@ -196,9 +196,9 @@ export function findBoughtSwitches(routes: Route[], splits: Split[], kinds: Swit
     }
     return false;
   });
-  // (each split's first kind with nothing else on it)
+  // (each split's first kind with nothing else on it, its lever's housing or stand on no other track)
   const found: BoughtSwitch[] = [];
-  for (const hits of candidates) { const ok = hits.find((h) => !clash(h)); if (ok) found.push(ok); }
+  for (const hits of candidates) { const ok = hits.find((h) => !clash(h) && !reachesTrack(h, routes, half)); if (ok) found.push(ok); }
   // (its ends on the routes where their pieces join, if that's within a hair: forced points' legs meet a route a hair off,
   // and a sliver of track left over there is no piece of anything)
   // (and each leg moved with them, to lie between those joints: the track on from each of its ends meets it there, not
@@ -218,6 +218,41 @@ export function findBoughtSwitches(routes: Route[], splits: Split[], kinds: Swit
   const kept: BoughtSwitch[] = [];
   for (const b of found.filter((b) => !found.some((c) => c !== b && overlaps(b, c)))) if (!kept.some((k) => footprintsOverlap(k, b))) kept.push(b);
   return kept;
+}
+
+/**
+ * Does what of the switch reaches out past its base stand on other track's: its lever's housing (LEGO's, 10 studs out,
+ * where that track's centre line is further off than two bases), or its stand's spots, both of them (it clips to either
+ * side)? half: how far a base reaches each side of its centre line. Track passing over or under it is clear.
+ */
+function reachesTrack(b: BoughtSwitch, routes: Route[], half: number): boolean {
+  const fp = footprint(b);
+  if (!fp.pads.length && !fp.extras.length) return false;
+  const SLEEPER = 64, z = heightAt(routes[b.covers[0][0]], b.covers[0][b.merge ? 2 : 1]);
+  // (other track's centre line near it, a step apart, each with its base's half width; not its own legs)
+  const near: { at: Pose; hw: number }[] = [];
+  routes.forEach((rt, r) => {
+    const L = routeLength(rt), hw = half + (sleeperLenOf(rt, SLEEPER) - SLEEPER) / 2, mine = b.covers.filter((c) => c[0] === r);
+    for (let s = 0; s <= L; s += 4) {
+      if (mine.some(([, a, c]) => s >= a - 1e-6 && s <= c + 1e-6)) continue;
+      const at = routePose(rt, s);
+      if (Math.hypot(at[0] - b.toe[0], at[1] - b.toe[1]) < 100 + hw && Math.abs(heightAt(rt, s) - z) < GRADE_APART) near.push({ at, hw });
+    }
+  });
+  if (!near.length) return false;
+  // (sampled every 4 mm over the rectangle, 1 mm in from its edges, so one just beside other track is clear; only what's out past
+  // the switch's own base: the rest is clash's)
+  const on = ([p0, p1, , p3]: [number, number][]) => {
+    const u = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), v = Math.hypot(p3[0] - p0[0], p3[1] - p0[1]), nu = Math.ceil((u - 2) / 4), nv = Math.ceil((v - 2) / 4);
+    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
+      const fu = (1 + ((u - 2) * i) / nu) / u, fv = (1 + ((v - 2) * j) / nv) / v;
+      const q: [number, number] = [p0[0] + fu * (p1[0] - p0[0]) + fv * (p3[0] - p0[0]), p0[1] + fu * (p1[1] - p0[1]) + fv * (p3[1] - p0[1])];
+      if (Math.abs(worldToPose(b.toe, q)[0]) < SLEEPER / 2) continue;
+      if (near.some(({ at, hw }) => { const l = worldToPose(at, q); return Math.abs(l[1]) <= 2 && Math.abs(l[0]) < hw; })) return true;
+    }
+    return false;
+  };
+  return fp.pads.some(on) || (fp.extras.length > 0 && fp.extras.every(on));
 }
 
 /** Is this base "A" drawn as a piece of its own: each leg its whole route (to that route's end), a route on from each end. */

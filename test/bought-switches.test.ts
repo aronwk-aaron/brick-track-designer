@@ -100,6 +100,27 @@ describe('switches bought as track pieces, as plain track is', { timeout: 600000
     expect(pair(-20)).toBe(1);
     expect(pair(-24)).toBe(2);
   });
+  it('LEGO\'s switch with its lever\'s housing on track beside it: printed; that track clear of it, or on its other side, bought', () => {
+    // (the housing reaches 10 studs out on the branch's side, 2 to 5 studs on from the toe: a short track there, ending before
+    // the branch comes over, its sleepers 4 studs either side of its centre line)
+    const n = (x: number, y = -16, half = 32, kinds = [LEGO_SWITCH, BRICKTRACKS_SWITCH]) => {
+      const routes = toRoutes({ version: 1, gaugeStuds: 4, routes: [
+        { name: 'S', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 32 }] },
+        { name: 'B', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 36.8699 }, { kind: 'curve', radius: 40, angle: -14.3699 }] },
+        { name: 'Beside', x, y, heading: 0, segs: [{ kind: 'straight', studs: 20 }] },
+      ] });
+      return findBoughtSwitches(routes, solve(routes, { gauge: 40, step: 0.5 }).splits, kinds, half).length;
+    };
+    expect(n(-10)).toBe(0);
+    expect(n(-13)).toBe(0);
+    expect(n(-14.1)).toBe(1);
+    expect(n(10)).toBe(1);
+    // (ending short of the housing; and on ballast, a wider base)
+    expect(n(-10, -20)).toBe(1);
+    expect(n(-14.1, -16, 40)).toBe(0);
+    expect(n(-15.1, -16, 40)).toBe(1);
+    expect(n(-16, -16, 48)).toBe(1);
+  });
   it('on ballast: its ballast printed alone, seated for its underside, clear of the switch as bought', async () => {
     const saved = { ...OPTION_DEFAULTS };
     Object.assign(OPTION_DEFAULTS, APP);
