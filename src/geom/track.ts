@@ -38,6 +38,8 @@ export interface TrackOptions {
   tongueMaxAngle?: number;
   /** (mm) how deep the flangeways are cut below the rail tops (3): for the cutter, which takes a nub of rail at a cut down to their floor */
   flangewayDepth?: number;
+  /** (cuts) false: no breakaway supports under the rail-end tongues at cuts between parts (Supports under rail ends off: the slicer's job) */
+  cutSupports?: boolean;
 }
 
 export const DEFAULTS: TrackOptions = {
