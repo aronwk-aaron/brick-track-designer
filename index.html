@@ -322,7 +322,17 @@
     @media (max-width: 760px) { #choices-body { grid-template-columns: minmax(0, 1fr) !important; } }
     #choices .choice { border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; background: var(--raise); }
     #choices .choice.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-    #choices .choice img { width: 100%; aspect-ratio: 640 / 420; object-fit: contain; border-radius: 8px; background: var(--view-bg); }
+    #choices .pics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; } #choices .pics:empty { display: none; }
+    #choices .pic { display: block; height: auto; min-height: 0; margin: 0; padding: 0; border: 0; background: none; text-align: left; font-weight: 400; cursor: zoom-in; align-self: start; min-width: 0; } #choices .pic:first-child { grid-column: 1 / -1; }
+    #choices .pic img { display: block; width: 100%; aspect-ratio: 640 / 420; object-fit: contain; border-radius: 8px; background: var(--view-bg); } #choices .pic span { display: block; padding: 3px 2px 0; font-size: 12px; line-height: 1.3; color: var(--muted); white-space: normal; }
+    #picture { position: fixed; inset: 0; margin: auto; box-sizing: border-box; height: fit-content; max-height: calc(100dvh - 16px); overflow-y: auto; width: min(1240px, calc(100vw - 16px)); padding: 14px 18px; background: var(--panel); color: var(--ink); z-index: 63; display: none; border-radius: 14px; font-size: 14px; }
+    #picture.open { display: block; } #picture::backdrop { background: rgba(10, 12, 16, 0.6); } #picture .chead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; } #picture h3 { margin: 0; font-size: 18px; }
+    #picture-frame { overflow: auto; border-radius: 10px; background: var(--view-bg); aspect-ratio: 640 / 420; max-height: calc(100dvh - 230px); margin: 0 auto; max-width: 100%; }
+    #picture-img { display: block; width: 100%; height: 100%; object-fit: contain; cursor: zoom-in; } #picture-frame.close #picture-img { width: 220%; height: 220%; cursor: zoom-out; }
+    #picture-3d { height: min(64vw, calc(100dvh - 300px)); min-height: 220px; border-radius: 10px; background: var(--view-bg); overflow: hidden; touch-action: none; } #picture-3d canvas { display: block; width: 100%; height: 100%; }
+    #picture-names { display: flex; } #picture-names span { flex: 1; text-align: center; font-weight: 600; padding: 2px 6px; } #picture-solid label { display: flex; align-items: center; gap: 8px; } #picture-solid label[hidden], #picture-solid[hidden], #picture-frame[hidden] { display: none; }
+    .ptabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; } .ptabs[hidden] { display: none; } .ptabs button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); }
+    #picture-cap { margin: 4px 0 0; color: var(--muted); }
     #choices .choice b { font-size: 15px; } #choices .choice p { margin: 0; color: var(--muted); line-height: 1.45; } #choices .choice p.con { color: var(--ink); opacity: 0.8; } #choices .choice p.why { color: var(--warn); font-weight: 600; }
     #choices .choice button { margin-top: auto; align-self: flex-start; }
     #options .field span button.pics { width: 18px; height: 18px; padding: 0; margin-left: 6px; border-radius: 50%; font: italic 600 11px/1 Georgia, serif; color: var(--accent); border-color: var(--accent); background: transparent; vertical-align: 1px; }
@@ -612,6 +622,9 @@
     #options .cards label { position: relative; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 11px; overflow: hidden; cursor: pointer; background: var(--raise); font-size: 12.5px; line-height: 1.3; }
     #options .cards label:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); } #options .cards label:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft); } #options .cards label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; } #options .cards label:has(input:disabled) { cursor: default; } #options .cards label.no { opacity: 0.45; }
     #options .cards input { position: absolute; opacity: 0; inset: 0; width: auto; height: auto; margin: 0; } #options .cards img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: var(--view-bg); display: block; } #options .cards span { padding: 7px 9px; }
+    #settings .shead h2 { flex: 1 1 70%; } #settings .shead input[type=search] { flex: 1 1 50%; } #settings-changed { order: 10; white-space: nowrap; height: 34px; border-radius: 9px; } #settings-changed[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); }
+    #options .was { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; } #options .was .desc { padding: 0; }
+    #options .cards .enlarge { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; min-height: 0; padding: 0; border-radius: 8px; font-size: 15px; line-height: 1; background: color-mix(in srgb, var(--panel) 80%, transparent); z-index: 1; } @media (pointer: coarse) { #options .cards .enlarge { width: 40px; height: 40px; } }
     details.fine > summary { cursor: pointer; list-style: none; color: var(--accent); padding: 9px 0; font-size: 12.5px; } details.fine > summary::-webkit-details-marker { display: none; } details.fine > summary::before { content: '▸ '; } details.fine[open] > summary::before { content: '▾ '; }
     #options .calib { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 4px 0 8px; border-radius: 11px; background: var(--accent-soft); } #options .calib span { flex: 1; font-size: 12.5px; }
     /* the tracks */
@@ -792,6 +805,7 @@
       <h2 id="settings-title">Settings</h2>
       <button id="settings-close" class="side-close quiet icon" type="button" title="Close the panel (,)">✕</button>
       <input id="settings-search" type="search" placeholder="Find a setting…" title="Find a setting in any tab, by its name or description">
+      <button id="settings-changed" type="button" aria-pressed="false">Changed (0)</button>
     </div>
     <div id="options"><div id="options-body"></div></div>
   </section>
@@ -915,7 +929,7 @@
         <ul>
           <li>Calibrate the fits (Print, or the Fits tab): prints a few small test pieces, each marked with its value. Try them on real LEGO, come back, pick the best on each row, and the stud, underside and axle fits are set in this design and in new ones you start in this browser.</li>
           <li>The settings (the tabs down the right, or <kbd>,</kbd>) have everything about how the pieces are made: track, ballast, underside, the switches' points and throws, the print bed and cutting, bought track, joints, labels, fit, monorail. Find a setting… searches every tab. The ones few designs change are under Fine-tune, and a dot on a tab says something in it isn't at its default.</li>
-          <li>The ? by a setting says what it does, its range and its default, and compares its choices side by side. One that can't be changed now is greyed out and says why. Reset every setting is at the bottom.</li>
+          <li>The ? by a setting says what it does, its range and its default, and compares its choices side by side. Tap any picture there (or its ⤢) to enlarge it, or turn its 3D model round, two choices side by side. A setting or a choice that can't be used now is greyed out, with why written under it. Changed, beside the search, lists only the settings that differ from their defaults, from every tab, each with its Reset. Reset every setting is at the bottom.</li>
         </ul>
         <h3>The 3D view, and building</h3>
         <ul>
@@ -956,6 +970,18 @@
         <div class="chead"><h3 id="choices-title"></h3><button id="choices-close" type="button" title="Close (Esc)">✕</button></div>
         <p id="choices-why" hidden></p>
         <div id="choices-body"></div>
+      </dialog>
+      <dialog id="picture" class="chip" aria-labelledby="picture-title">
+        <div class="chead"><h3 id="picture-title"></h3><button id="picture-close" type="button" title="Close (Esc)" aria-label="Close">✕</button></div>
+        <div id="picture-choices" class="ptabs" role="group" aria-label="Choice"></div>
+        <div id="picture-mode" class="ptabs" role="group" aria-label="Pictures or 3D"></div>
+        <div id="picture-solid" hidden>
+          <div id="picture-names"></div><div id="picture-3d"></div>
+          <div class="ptabs"><label>Compare with <select id="picture-with"></select></label><label>Pull apart <input id="picture-pull" type="range" min="0" max="1" step="0.02"></label></div>
+        </div>
+        <div id="picture-frame"><img id="picture-img" alt="" title="Tap to look closer"></div>
+        <div id="picture-views" class="ptabs" role="group" aria-label="View"></div>
+        <p id="picture-cap"></p>
       </dialog>
       
       <div id="layers" class="chip" role="toolbar" aria-label="What a tap on the plan takes" hidden></div>

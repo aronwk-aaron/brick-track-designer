@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { kernel } from '../src/geom/kernel';
 import { buildDesign, clearBuildCache } from '../src/app/build';
 import { type Design, OPTION_DEFAULTS, type PieceOptions, TEMPLATES } from '../src/app/design';
+import { cpuMs } from './speed.shared';
 import { templatesBuild } from './templates.shared';
 
 describe('templates: the three-track crossover', { timeout: 900000 }, () => templatesBuild(['TrixBrix trackwork'], ['Crossover, three tracks, R104']));
@@ -19,8 +20,8 @@ describe('cut paths: what they add to a build\'s time', { timeout: 1800000 }, ()
       d.options = { ...d.options, ...options };
       if (plain) delete d.expert;
       clearBuildCache();
-      const t0 = performance.now(), b = buildDesign(await kernel(), d);
-      return { s: (performance.now() - t0) / 1000, b };
+      const t0 = cpuMs(), b = buildDesign(await kernel(), d);
+      return { s: (cpuMs() - t0) / 1000, b };
     } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
   };
   // (its nine paths cut one piece of 390,000 triangles into ten parts: the cuts themselves, their joints, each part

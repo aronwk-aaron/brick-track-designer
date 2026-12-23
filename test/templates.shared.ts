@@ -9,6 +9,7 @@ import { expect, it } from 'vitest';
 import { kernel } from '../src/geom/kernel';
 import { buildDesign, clearBuildCache } from '../src/app/build';
 import { OPTION_DEFAULTS, type PieceOptions, TEMPLATE_GROUPS, TEMPLATES } from '../src/app/design';
+import { cpuMs, slower, workMs } from './speed.shared';
 import { studFaults } from './studs-apart.shared';
 
 const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
@@ -109,18 +110,19 @@ export function templatesBuild(groups: string[], only?: string[]) {
       const w = await kernel();
       // (from nothing, as it's first built: what's waited for)
       clearBuildCache();
-      const t0 = performance.now();
+      // (the processor's time, and the limit longer by as much as the machine is slower than usual: speed.shared.ts)
+      const work0 = workMs(w), t0 = cpuMs();
       const b = buildDesign(w, structuredClone(TEMPLATES[name]));
-      const ms = performance.now() - t0;
-      expect(ms / 1000, `${name}: built in ${(ms / 1000).toFixed(1)} s`).toBeLessThan(BUDGET[name] ?? BUDGET_SMALL);
+      const ms = cpuMs() - t0, work1 = workMs(w), by = slower(work0, work1), budget = BUDGET[name] ?? BUDGET_SMALL;
       // (and again, nothing changed: every piece found built (a rebuild, or an edit elsewhere), not built again)
       // (the better of two where the first is over: a busy runner held one up (the helix, 2.35 s against 2.18, once); a
       // build that's lost its cache is over both times)
-      const limit = Math.max(1500, ms / 10), warm = () => { const t1 = performance.now(), r = buildDesign(w, structuredClone(TEMPLATES[name])); return [r, performance.now() - t1] as const; };
+      const limit = Math.max(1500 * by, ms / 10), warm = () => { const t1 = cpuMs(), r = buildDesign(w, structuredClone(TEMPLATES[name])); return [r, cpuMs() - t1] as const; };
       let [again, ms2] = warm();
       if (ms2 >= limit) { const [r, t] = warm(); if (t < ms2) [again, ms2] = [r, t]; }
       // (one line for each template, in a fixed format, so the times can be tracked from CI's logs: grep TEMPLATE-TIME)
-      process.stdout.write(`TEMPLATE-TIME\t${name}\tcold_ms=${Math.round(ms)}\twarm_ms=${Math.round(ms2)}\tbudget_s=${BUDGET[name] ?? BUDGET_SMALL}\n`);
+      process.stdout.write(`TEMPLATE-TIME\t${name}\tcold_ms=${Math.round(ms)}\twarm_ms=${Math.round(ms2)}\tbudget_s=${budget}\twork_ms=${Math.round((work0 + work1) / 2)}\n`);
+      expect(ms / 1000 / by, `${name}: built in ${(ms / 1000).toFixed(1)} s of processor time, on a machine ${by.toFixed(2)} times slower than usual`).toBeLessThan(budget);
       expect(ms2, `${name}: built again unchanged in ${(ms2 / 1000).toFixed(2)} s`).toBeLessThan(limit);
       expect(again.pieces.length).toBe(b.pieces.length);
       expect(b.pieces.length).toBeGreaterThan(0);

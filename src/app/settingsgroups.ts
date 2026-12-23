@@ -126,8 +126,8 @@ export function isChanged(f: OptField, o: PieceOptions): boolean {
 }
 /** The text a search looks in. */
 export const searchText = (f: OptField) => [f.label, f.help, ...(f.choices ?? []).flatMap((ch) => [ch.t, ch.tip])].join(' ').toLowerCase();
-/** The groups as the panel shows them, for this design's options and facts, and a search (words that must all be in a setting's text). */
-export function groupView(form: OptSection[], c: OptCtx, facts: Facts, query = ''): GroupView[] {
+/** The groups as the panel shows them, for this design's options and facts, and a search (words that must all be in a setting's text); or, onlyChanged, just the settings away from their defaults, one the panel hides now with them. */
+export function groupView(form: OptSection[], c: OptCtx, facts: Facts, query = '', onlyChanged = false): GroupView[] {
   const fields = new Map(form.flatMap((s) => s.fields).map((f) => [f.key, f]));
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const out: GroupView[] = [];
@@ -144,11 +144,12 @@ export function groupView(form: OptSection[], c: OptCtx, facts: Facts, query = '
       // (the fit coupons' ladder: only a design with coupons lists it, an empty one neither)
       const hidden = (HIDDEN_WHEN[key]?.(c) ?? false) || (sub?.needs === 'coupons' && !facts.coupons), ch = isChanged(f, c.o);
       if (ch) changed++;
-      if (words.length ? !words.every((w) => searchText(f).includes(w)) : hidden) { if (hidden && sub?.needs !== 'coupons') hiddenCount++; continue; }
+      if (onlyChanged && !ch) continue;
+      if (words.length ? !words.every((w) => searchText(f).includes(w)) : hidden && !onlyChanged) { if (hidden && sub?.needs !== 'coupons') hiddenCount++; continue; }
       rows.push({ f, basic: BASIC.has(key) || ch, ...(sub && { under: { title: sub.title, unused: unusedWhy(sub, facts) } }), ...(due && sub && { sub: sub.title, subUnused: unusedWhy(sub, facts) }), off: f.off?.(c), hidden, changed: ch });
       due = false;
     }
-    if (words.length && !rows.length) continue;
+    if ((words.length || onlyChanged) && !rows.length) continue;
     const unused = unusedWhy(g, facts);
     out.push({ group: g, rows, changed, total, hiddenCount, unused, summary: changed ? `${changed} changed` : '' });
   }

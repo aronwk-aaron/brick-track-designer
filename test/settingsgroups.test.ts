@@ -23,6 +23,14 @@ describe('settings groups', () => {
     expect(new Set(GROUPS.map((g) => g.id)).size).toBe(GROUPS.length);
     expect(new Set(GROUPS.map((g) => g.title)).size).toBe(GROUPS.length);
   });
+  it('only the changed ones: every tab\'s, one its group hides now with them, and none at its default', () => {
+    const only = (d: Design) => { cur = d; return groupView(form, ctxOf(d), designFacts(d, undefined), '', true).flatMap((g) => g.rows.map((r) => r.f.key)); };
+    expect(only(base())).toEqual([]);
+    expect(only({ ...base(), options: { ballast: 'ballast', studFit: 0.3, bladeLip: 'front', joint: OPTION_DEFAULTS.joint } }).sort()).toEqual(['ballast', 'bladeLip', 'studFit']);
+    // (put back, it's gone from the list)
+    const d: Design = { ...base(), options: { studFit: 0.3 } }; cur = d; resetFields(d, form.flatMap((s) => s.fields).filter((f) => f.key === 'studFit'));
+    expect(only(d)).toEqual([]);
+  });
   it('every locked state has a reason, in words', () => {
     // (each setting's lock asked in every combination of the choices that other settings lock on)
     const axes: [keyof PieceOptions, unknown[]][] = [['ballast', ['none', 'ballast', 'buddy']], ['sleepers', ['bed', 'sleepers']], ['trackBallast', ['together', 'apart']], ['bottomStyle', ['antistud', 'float']], ['undersideGrid', ['baseplate', 'track']],

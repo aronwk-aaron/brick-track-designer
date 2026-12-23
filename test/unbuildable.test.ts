@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { kernel } from '../src/geom/kernel';
 import { buildDesign, MAX_TRACK_STUDS, unbuildable } from '../src/app/build';
 import { TEMPLATES } from '../src/app/design';
+import { cpuMs } from './speed.shared';
 import { C, D, MONO, R, S } from './warnings.shared';
 
 describe('designs that can\'t be built', { timeout: 120000 }, () => {
@@ -51,10 +52,10 @@ describe('designs that can\'t be built', { timeout: 120000 }, () => {
   it('the build says so, at once (and the plan alone too)', async () => {
     const w = await kernel();
     for (const d of [D([R('A', 0, 0, 0, [S(16)]), R('B', 0, 0, 0, [S(16)])]), D([R('A', 0, 0, 0, [C(40, 720)])]), D([R('A', 0, 0, 0, [S(100000)])])]) {
-      const t0 = performance.now();
+      const t0 = cpuMs();
       expect(() => buildDesign(w, d)).toThrow(/lies on top of|runs along itself|more than can be built/);
       expect(() => buildDesign(w, d, undefined, undefined, { planOnly: true })).toThrow(/lies on top of|runs along itself|more than can be built/);
-      expect(performance.now() - t0).toBeLessThan(2000);
+      expect(cpuMs() - t0).toBeLessThan(2000);
     }
   });
 });
