@@ -10,6 +10,7 @@ import { Scad } from '../src/geom/scad';
 import { CROSSING_DEFAULTS, crossingPiece } from '../src/geom/crossing';
 import { type Design, OPTION_DEFAULTS, type PieceOptions, TEMPLATES, toRoutes } from '../src/app/design';
 import { routeLat, routeLength, routeSOf } from '../src/route/route';
+import { solid } from './assembled.shared';
 import { studFaults, studsOf } from './studs-apart.shared';
 
 const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
@@ -43,6 +44,22 @@ describe('short pieces: one row of studs', { timeout: 600000 }, () => {
       for (const q of s.pins) expect(near(q[1], mid), `a pin at y = ${q[1].toFixed(2)}`).toBe(true);
       expect(studFaults(r.w, r.b.pieces, () => FITS)).toEqual([]);
     });
+
+  it('a short straight closes up to the track at either end: in one piece, nothing of it in the way of the next piece\'s rail ends, but the pegs\' snap', async () => {
+    const w = await kernel(), sol = (studs: number, y: number) => {
+      const m = solid(w, buildDesign(w, { version: 1, gaugeStuds: 4, options: { ...APP, legoTrack: 'print', splitTrack: 'bed' }, routes: [{ name: 'A', x: 0, y, heading: 0, segs: [{ kind: 'straight', studs }] }] }).pieces[0].positions)!;
+      expect(m.decompose().filter((q) => q.volume() > 0.01).length, `${studs} studs`).toBe(1);
+      return m;
+    };
+    // (the 1.33 and 1.37-stud ones had 1.9 mm3 of the next piece's tongue in their bed: 1.3 mm short of closing up)
+    for (const studs of [1.333333, 1.372583, 1.6, 2]) {
+      const m = sol(studs, 0);
+      for (const y of [-8, studs]) for (const q of m.intersect(sol(8, y)).decompose().filter((v) => v.volume() > 0.05)) {
+        const b = q.boundingBox(), x = (b.min[0] + b.max[0]) / 2;
+        expect(Math.abs(Math.abs(x) - 8), `${studs} studs: ${q.volume().toFixed(1)} mm3 in the next piece at x = ${x.toFixed(1)}`).toBeLessThan(0.5);
+      }
+    }
+  });
 
   it('a 2-stud straight keeps a row at each end, a pitch apart', async () => {
     const r = await built(printed('Straight, 2 studs'));
