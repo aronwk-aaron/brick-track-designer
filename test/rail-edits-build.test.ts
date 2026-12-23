@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { kernel } from '../src/geom/kernel';
 import { buildDesign, clearBuildCache } from '../src/app/build';
 import { type Design, type DRoute, TEMPLATES } from '../src/app/design';
+import { solid } from './assembled.shared';
 
 type Built = ReturnType<typeof buildDesign>;
 const hashes = (b: Built) => b.pieces.map((p) => createHash('sha1').update(p.stl ?? new Uint8Array()).digest('hex')).sort();
@@ -33,6 +34,22 @@ const HEAD = 6.5, LOW = 4.2;
 const Y = (studs: number) => studs * 8 + 0.37, RX = 20.6;
 
 describe('rails edited by hand, built', { timeout: 600000 }, () => {
+  it('a gap where the track would be cut into its pieces: the joint moves off it, and no rail end\'s tongue is left loose', async () => {
+    const w = await kernel(), lengths = { splitTrack: 'lengths' as const };
+    // (16 studs along, where a piece ends: the gap went through the tongue\'s root, 37 mm3 of rail loose in the next part)
+    for (const at of [16, 15.5, 16.5]) {
+      clearBuildCache();
+      const b = buildDesign(w, one([straight({ railEdits: { gaps: [{ at, side: 'both' }] } }, 48)], lengths));
+      expect(b.info.warnings).toEqual([]);
+      expect(b.pieces.length).toBeGreaterThan(2);
+      for (const p of b.pieces) expect(solid(w, p.positions)!.decompose().filter((q) => q.volume() > 0.05).length, `gap at ${at}: ${p.name}'s bodies`).toBe(1);
+      // (the gap's there, rail either side of it)
+      for (const x of [-RX, RX]) expect([-3, 0, 3].map((d) => solidAt(b, x, at * 8 + d + 0.17, HEAD)), `gap at ${at}`).toEqual([true, false, true]);
+    }
+    // (a hand cut there isn't made, and that's said)
+    const c = buildDesign(w, one([straight({ cuts: [16], railEdits: { gaps: [{ at: 16, side: 'left' }] } }, 48)], lengths));
+    expect(c.info.warnings).toEqual(["the hand cut at 0, 16 (studs) isn't made: a gap in a rail is there (move one of them 2 studs)"]);
+  });
   it('a gap through both rails at 16 studs, the left one at 24 (2 mm): no rail there, rail either side', async () => {
     const w = await kernel();
     clearBuildCache();
