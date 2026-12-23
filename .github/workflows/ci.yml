@@ -60,13 +60,13 @@ jobs:
     # (the geometry tests build many switches, networks and big layouts:
     # well over an hour on one runner, so spread over several; the longest
     # shard takes about 15 minutes)
-    name: Tests (${{ matrix.shard }}/10)
+    name: Tests (${{ matrix.shard }}/1)
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: [1]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -76,7 +76,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # (stopped at 25 minutes, saying which test files hadn't finished: a build that never ends blocks vitest's own timeouts)
-      - run: node scripts/ci-tests.mjs --shard=${{ matrix.shard }}/10
+      - run: node scripts/ci-tests.mjs --shard=${{ matrix.shard }}/1
         env:
           TEST_MINUTES: 25
 

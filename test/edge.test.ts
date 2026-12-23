@@ -1,0 +1,9 @@
+import { it } from 'vitest';
+import { OPTION_DEFAULTS, TEMPLATES } from '../src/app/design'; import { DEFAULTS as TD } from '../src/geom/track'; import { CROSSING_DEFAULTS as CD } from '../src/geom/crossing'; import { BASE_DEFAULTS as BD } from '../src/switch/base';
+import { arena, kernel } from '../src/geom/kernel'; import { buildDesign, clearBuildCache } from '../src/app/build'; import { overlaps, mates, parts, drop } from './assembled.shared'; import { sharedEdges, stlPositions } from './assembly.shared';
+const APP=(globalThis as any).APP_DEFAULTS; Object.assign(OPTION_DEFAULTS,APP); Object.assign(TD,{axleStuds:2}); if(!process.env.KEEP) for(const q of [TD,CD,BD]) delete (q as any).antistudFit;
+const w=await kernel(); const console={log:(...a:any[])=>process.stdout.write('PROBE '+a.map(x=>typeof x==='string'?x:JSON.stringify(x)).join(' ')+'\n')};
+const T:any=TEMPLATES;
+const P:any={c1:[[-24,17],[24,17]],c2:[[-24,31],[24,31]],c3:[[-16,17],[-16,31]],c4:[[0,17],[0,31]],c5:[[16,17],[16,31]]};
+const V:Record<string,any>={asis:P,uncut:null,c2rev:{...P,c2:[[24,31],[-24,31]]},wide:{...P,c1:[[-22,17],[22,17]],c2:[[-22,31],[22,31]]},c12:{c1:P.c1,c2:P.c2},c1:{c1:P.c1},order:{c3:P.c3,c4:P.c4,c5:P.c5,c1:P.c1,c2:P.c2}};
+it('edges',()=>{for(const [n,v] of Object.entries(V)){ clearBuildCache(); const d=structuredClone(T['Modular triple crossover R40']); if(v) d.expert={cutPaths:Object.entries(v).map(([id,pts])=>({id,pts}))}; else delete d.expert; const b=buildDesign(w,d); console.log('=',n,b.pieces.length,b.info.warnings.length); for(const p of b.pieces){ if(p.lego||!p.stl.length) continue; const a=sharedEdges(stlPositions(p.stl)), z=sharedEdges(p.positions); if(a.length||z.length) console.log(' ',p.name,a.length,JSON.stringify(a.map(e=>e.map(q=>q.map(x=>+x.toFixed(2))))),'design frame',JSON.stringify(z.map(e=>e.map(q=>q.map(x=>+x.toFixed(2)))))); } }},900000);
