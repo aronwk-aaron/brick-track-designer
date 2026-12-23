@@ -2050,10 +2050,17 @@ function endsInside(b: PieceBuild, routes: Route[], box: Rect): Keep[] {
   }));
 }
 
-/** (mm3) A part of track smaller than this is an end connector, or less of one, cut off on its own. */
+/** (mm3) A bit of track smaller than this is an end connector, or less of one, cut off on its own (under 5 a cut drops it itself: cutter.ts tidy). */
 const CUT_OFF = 1000;
-/** Is a part a cut left no more than an end connector, or in pieces: a bit of track over 100 mm3 not joined to the rest of it (its supports aren't bits of it)? */
-const cutOff = (b: PieceBuild, m: Man) => m.volume() < CUT_OFF || b.cut.bodies(m, 100).length > 1;
+/**
+ * Has a part a cut left a bit that small on its own, or is it one? Two lengths of track in it that don't touch are no
+ * fault: they're parts of their own later. (Looked at apart from cutContext's bodies, which notes a part as in one body,
+ * and rehome then passes its loose chips over.)
+ */
+function cutOff(b: PieceBuild, m: Man): boolean {
+  if (bodyCount(m) < 2) return m.volume() < CUT_OFF;
+  return arena(b.w, () => flat(b.w, m).decompose().some((x) => { const v = x.volume(); return v > 5 && v < CUT_OFF; }), () => []);
+}
 
 /** rebuild: (sleepers) the piece built again with the bed kept across the cut lines (crossing.ts bedAt). */
 function addTrack(b: PieceBuild, name: string, world0: Man, pieceRoutes: Route[], size?: string, rebuild?: (lines: CutLine[]) => Man, after: [number, number][] = []) {
