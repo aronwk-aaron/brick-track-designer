@@ -23,6 +23,15 @@ describe('switches (switch.scad geometry)', () => {
     expect(frog[0].point[1]).toBeCloseTo(160, 2);
     expect(sol.splits).toHaveLength(1);
   });
+  // (found in a template once its tracks were placed exactly, to six decimals of a stud: two sets of points in one place,
+  // 2800 mm3 of one's blades in the other's)
+  it('two tracks that start a hair apart part at one set of points, whichever starts first', () => {
+    for (const hair of [-0.005, -4e-6, 0, 4e-6, 0.005]) for (const first of ['straight', 'curve'] as const) {
+      const curve: Route = { id: 'L', start: [0, hair, 0], segments: [{ kind: 'arc', radius: 832, angle: 22.5 }] };
+      const sol = solve(first === 'straight' ? [straight(328), curve] : [curve, straight(328)]);
+      expect(sol.splits, `${hair} mm, the ${first} first`).toHaveLength(1);
+    }
+  });
 });
 
 describe('crossings', () => {
