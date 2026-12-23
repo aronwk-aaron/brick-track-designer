@@ -4,6 +4,7 @@ import { forFingers } from './hints';
 import * as THREE from 'three';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { ModelView } from './modelview';
 import { BANK_MAX, MONO_BANK_MAX, type BankRamps, type Design, type DRoute, type DSeg, OPTION_DEFAULTS, type PieceOptions, RAIL_DEFAULTS, TEMPLATES, type Trackwork, endOf, freeName, isMono, readDesign, routeGaugeStuds, setSystem, toRoutes } from './design';
 import { ISSUE_R, TrackCanvas, type OverlayItem, dialogOpen, eachLever, leverSide, leverSlides, typingIn } from './canvas';
 import { describe } from './planner';
@@ -51,7 +52,7 @@ import { initTemplateBrowser } from './templatebrowser';
 import { carryChange, type Joint, jointNames, pruneApart, renameApart, setApart, tidyExpert } from './connections';
 import { type CopiedEdit, copyEdits, followTrackwork, isEdit, leftOver, mirrorAnchors, pasteEdits, reconcileTrackwork, renameAnchors } from './twfollow';
 import { type OptChoice, optionForm, type OptCtx, type OptField } from './settings';
-import { designFacts, groupFields, groupView, type GroupView, resetFields, type Row as OptRow, TABS, whereSet } from './settingsgroups';
+import { designFacts, groupFields, groupView, type GroupView, isChanged, resetFields, type Row as OptRow, TABS, whereSet } from './settingsgroups';
 import { touchTips } from './tips';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -1060,6 +1061,16 @@ function lockToggle(x: { locked?: boolean }): HTMLElement {
   lab.append(cb, ' Locked, so it can\'t be moved or changed');
   return lab;
 }
+/** Why a control is greyed out, in the open under it (a tip alone isn't seen on a touch screen). */
+function lockNote(why: string, lead = 'Locked: '): HTMLElement {
+  const n = document.createElement('small'); n.className = 'desc'; n.style.color = 'var(--warn)'; n.textContent = `${lead}${why}.`; return n;
+}
+/** The choices that can't be picked now, each reason said once with the choices it greys out (cur: the choice in use, never one). */
+function notNow(choices: OptChoice[] | undefined, cur: string, c: OptCtx): HTMLElement[] {
+  const by = new Map<string, string[]>();
+  for (const ch of choices ?? []) { const no = ch.no?.(c); if (no && ch.v !== cur) by.set(no, [...(by.get(no) ?? []), ch.t]); }
+  return [...by].map(([why, names]) => lockNote(why, `Can't be picked now: ${names.join('; ')}. Why: `));
+}
 /**
  * One setting the design has a default for and a track can override: a number field (empty: the default), which one is in force said under it,
  * and a button to go back to the default. (The pattern for any setting a track can carry itself.)
@@ -1136,6 +1147,7 @@ function ownRow(r: DRoute, i: number, key: RouteKey): HTMLElement {
   sel.title = `${f.help ?? f.label} The design default is in ${where}; a choice here is this track's own.`;
   sel.addEventListener('change', () => set(sel.value === '' ? undefined : check ? sel.value === 'true' : f.numeric ? Number(sel.value) : sel.value));
   const fl = field(f.label, sel); fl.classList.add('stack'); wrap.append(fl);
+  if (!locked) wrap.append(...notNow(choices, String(cur), c));
   const note = (text: string, warn = false) => { const n = document.createElement('small'); n.className = 'desc'; n.style.color = warn ? 'var(--warn)' : 'var(--muted)'; n.textContent = text; wrap.append(n); };
   if (locked && from === undefined) note(`Locked: ${locked}.`, true);
   if (cur !== undefined && !locked) {
@@ -1223,6 +1235,7 @@ function stretchRow(r: DRoute, i: number, st: Stretch, k: number, key: RouteKey)
   ctl.disabled = !!locked;
   const fl = field(f.label, ctl); fl.classList.add('stack'); wrap.append(fl);
   if (locked) { const n = document.createElement('small'); n.className = 'desc'; n.style.color = 'var(--warn)'; n.textContent = `Locked: ${locked}.`; wrap.append(n); }
+  else wrap.append(...notNow(f.choices, String(cur), c));
   return wrap;
 }
 /**
@@ -2860,10 +2873,10 @@ function setSide(s: Side, draw = true) {
   for (const [id, on] of [['tool-pieces', s === 'pieces'], ['tool-tables', s === 'tables'], ['toggle-panel', s === 'tracks'], ['settings-open', isSet(s)]] as const) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-expanded', String(on)); }
   sideTitle();
   try { localStorage.setItem('btd-side', s ?? ''); } catch { /* fine */ }
-  if (isSet(s) && draw) { if (optQuery) { optQuery = ''; $<HTMLInputElement>('settings-search').value = ''; } $('options').scrollTop = 0; renderOptions(); }
+  if (isSet(s) && draw) { onlyChanged = false; if (optQuery) { optQuery = ''; $<HTMLInputElement>('settings-search').value = ''; } $('options').scrollTop = 0; renderOptions(); }
 }
 /** A tab or a tool's panel pressed: opened, or shut if it's the one that's open. */
-const pressSide = (s: string) => setSide(side === s ? undefined : s);
+const pressSide = (s: string) => setSide(side === s && !(onlyChanged && isSet(s)) ? undefined : s);
 {
   const tab = (id: string, title: string, icon: string, tip: string) => {
     const b = document.createElement('button'); b.type = 'button'; b.id = `tab-${id}`; b.title = tip; b.setAttribute('role', 'tab');
@@ -2887,6 +2900,7 @@ for (const b of document.querySelectorAll('.side-close')) b.addEventListener('cl
 {
   const search = $<HTMLInputElement>('settings-search');
   search.addEventListener('input', () => { optQuery = search.value.trim(); renderOptions(); });
+  $('settings-changed').addEventListener('click', () => { onlyChanged = !onlyChanged; $('options').scrollTop = 0; renderOptions(); });
   search.addEventListener('keydown', (e) => { if (e.key === 'Escape' && search.value) { e.stopPropagation(); search.value = ''; optQuery = ''; renderOptions(); } });
 }
 
@@ -3008,14 +3022,21 @@ function openDialog(d: HTMLDialogElement, focus?: HTMLElement) {
   d.classList.add('open'); d.showModal();
   focus?.focus({ preventScroll: true });
 }
-for (const d of [helpEl, choicesEl]) {
+const pictureEl = $<HTMLDialogElement>('picture');
+for (const d of [helpEl, choicesEl, pictureEl]) {
   d.addEventListener('close', () => d.classList.remove('open'));
   d.addEventListener('click', (e) => { const r = d.getBoundingClientRect(); if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close(); });
 }
 $('about-open').addEventListener('click', () => { openDialog(helpEl, $('help-close')); helpEl.scrollTop = 0; });
 $('help-close').addEventListener('click', () => helpEl.close());
 // (over the whole page, the toolbar and panels dimmed under them too, not only the plan)
-document.body.append(helpEl, choicesEl);
+document.body.append(helpEl, choicesEl, pictureEl);
+$('picture-close').addEventListener('click', () => pictureEl.close());
+// (a tap on the picture: closer still, dragged about; again: all of it)
+$('picture-img').addEventListener('click', (e) => {
+  const box = $('picture-frame'), r = $('picture-img').getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+  if (box.classList.toggle('close')) { box.scrollLeft = fx * box.scrollWidth - box.clientWidth / 2; box.scrollTop = fy * box.scrollHeight - box.clientHeight / 2; }
+});
 $('choices-close').addEventListener('click', () => choicesEl.close());
 
 // The splitter between the plan and the 3D view (its share remembered).
@@ -3284,10 +3305,59 @@ const openFine: Set<string> = (() => { try { const v = JSON.parse(localStorage.g
 const keepFine = () => { try { localStorage.setItem('btd-settings-fine', JSON.stringify([...openFine])); } catch { /* (not kept) */ } };
 const openHelp = new Set<string>();
 let optQuery = '';
-/** The settings' example pictures (public/options/<key>-<value>.webp, made by scripts/option-pictures.mts): each setting's
- * values that have one (index.json; a text's empty value: none). */
-let pictured: Record<string, string[]> = {};
-void fetch(`${import.meta.env.BASE_URL}options/index.json`).then((r) => (r.ok ? r.json() : {})).then((v: Record<string, string[]>) => { pictured = v; renderOptions(); }).catch(() => { /* (no pictures: no buttons for them) */ });
+/** Only the settings away from their defaults listed, every tab's together (the panel's Changed button). */
+let onlyChanged = false;
+/** The settings' example pictures (made by scripts/option-pictures.mts; index.json: each setting's values that have them (a text's
+ * empty value: none), and what each view of them shows): public/options/<key>-<value>.webp, further views <key>-<value>~2.webp and on. */
+let pictured: Record<string, { values: string[]; views: string[] }> = {};
+void fetch(`${import.meta.env.BASE_URL}options/index.json`).then((r) => (r.ok ? r.json() : {})).then((v: typeof pictured) => { pictured = v; renderOptions(); }).catch(() => { /* (no pictures: no buttons for them) */ });
+const pictureUrl = (key: string, v: string, view = 0) => `${import.meta.env.BASE_URL}options/${key}-${v}${view ? `~${view + 1}` : ''}.webp`;
+/** The enlarged picture's 3D view (made as it's first asked for), and whether it was that, not the picture, last looked at. */
+let modelView: ModelView | undefined, in3d = false;
+/** A setting's picture, enlarged: one of its choices from one of its views, the others a tap (or an arrow key) away, from the same place so
+ * what differs shows. */
+function showPicture(key: string, title: string, choices: { v: string; t: string }[], v: string, view = 0) {
+  const dlg = $<HTMLDialogElement>('picture'), img = $<HTMLImageElement>('picture-img'), views = pictured[key]?.views ?? [''];
+  const has = choices.filter((ch) => pictured[key]?.values.includes(ch.v));
+  if (!has.length) return;
+  let at = Math.max(0, has.findIndex((ch) => ch.v === v));
+  // (the choice beside it in 3D: the one looked at before, or another to start with; '': none)
+  let beside = has.find((_, k) => k !== at)?.v ?? '', models = 0;
+  const cmp = $<HTMLSelectElement>('picture-with'), pull = $<HTMLInputElement>('picture-pull');
+  const show3d = async () => {
+    const ask = ++models, vs = [has[at], ...has.filter((ch) => ch.v === beside && ch.v !== has[at].v)];
+    cmp.replaceChildren(new Option('nothing', ''), ...has.filter((ch) => ch.v !== has[at].v).map((ch) => new Option(ch.t, ch.v))); cmp.value = vs[1]?.v ?? '';
+    $('picture-names').replaceChildren(...vs.map((ch) => { const s = document.createElement('span'); s.textContent = ch.t; return s; }));
+    $('picture-cap').textContent = 'Loading the model…';
+    try {
+      modelView ??= new ModelView($('picture-3d'));
+      const { apart } = await modelView.show(`${import.meta.env.BASE_URL}options/models/${key}.bin`, vs.map((ch) => ch.v));
+      if (ask !== models) return;
+      pull.parentElement!.hidden = apart === undefined; if (apart !== undefined) pull.value = String(apart);
+      $('picture-cap').textContent = `Drag to turn, pinch or scroll to come closer${vs.length > 1 ? '; both turn together' : ''}.`;
+    } catch { if (ask === models) $('picture-cap').textContent = 'The 3D model couldn\'t be shown here (no connection, or no 3D in this browser). The pictures are under Pictures.'; }
+  };
+  cmp.onchange = () => { beside = cmp.value; void show3d(); };
+  pull.oninput = () => modelView?.pull(Number(pull.value));
+  dlg.onclose = () => { models++; modelView?.clear(); };
+  const tabs = (box: HTMLElement, names: string[], on: number, pick: (k: number) => void) => {
+    box.replaceChildren(...names.map((t, k) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.setAttribute('aria-pressed', String(k === on)); b.addEventListener('click', () => { pick(k); show(); (box.children[k] as HTMLElement).focus(); }); return b; }));
+    box.hidden = names.length < 2;
+  };
+  const show = () => {
+    $('picture-title').textContent = title;
+    img.src = pictureUrl(key, has[at].v, view); img.alt = `${title}: ${has[at].t}${views[view] ? `. ${views[view]}` : ''}`;
+    $('picture-cap').textContent = `${has[at].t}${views[view] ? ` · ${views[view]}` : ''}`;
+    tabs($('picture-choices'), has.map((ch) => ch.t), at, (k) => { if (has[k].v === beside) beside = has[at].v; at = k; });
+    tabs($('picture-mode'), ['Pictures', '3D model'], in3d ? 1 : 0, (k) => { in3d = k === 1; });
+    tabs($('picture-views'), views.map((t) => t || 'In place'), view, (k) => { view = k; });
+    $('picture-frame').hidden = in3d; $('picture-solid').hidden = !in3d; if (in3d) { $('picture-views').hidden = true; void show3d(); }
+  };
+  dlg.onkeydown = (e) => { if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return; const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d || has.length < 2) return; e.preventDefault(); const to = (at + d + has.length) % has.length; if (has[to].v === beside) beside = has[at].v; at = to; show(); };
+  $('picture-frame').classList.remove('close');
+  show();
+  openDialog(dlg, $('picture-close'));
+}
 /** A value as the settings panel says it: on or off, a text in quotes, a number with its unit (from the label: "…, mm"). */
 function valueText(f: OptField, v: string) {
   if (f.check) return v === 'true' ? 'On' : 'Off';
@@ -3305,19 +3375,25 @@ function showChoices(f: OptField, cur: string, def: string, c: OptCtx, off: stri
   body.replaceChildren();
   // (a number or on/off: its pictured values, as choices; the value now, a number compared as one)
   const same = (a: string, b: string) => a === b || (!f.choices && !f.check && !f.text && Number(a) === Number(b));
-  const choices: OptChoice[] = f.choices ?? (pictured[f.key] ?? []).map((v) => ({ v, t: valueText(f, v) }));
+  const choices: OptChoice[] = f.choices ?? (pictured[f.key]?.values ?? []).map((v) => ({ v, t: valueText(f, v) }));
   const curV = f.text && cur === '' ? 'none' : cur, defV = f.text && def === '' ? 'none' : def;
   for (const ch of choices) {
     const isCur = same(ch.v, curV), isDef = same(ch.v, defV);
     const card = document.createElement('div'); card.className = 'choice' + (isCur ? ' current' : '');
-    const img = document.createElement('img'); img.loading = 'lazy'; img.alt = ch.t; img.src = `${import.meta.env.BASE_URL}options/${f.key}-${ch.v}.webp`;
-    img.addEventListener('error', () => img.remove());
+    // (each view of it, the first the biggest; any of them enlarged by a tap)
+    const pics = document.createElement('div'); pics.className = 'pics';
+    if (pictured[f.key]?.values.includes(ch.v)) pictured[f.key].views.forEach((cap, k) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pic'; b.title = `Enlarge${cap ? `: ${cap}` : ''}`; b.setAttribute('aria-label', `Enlarge ${ch.t}${cap ? `: ${cap}` : ''}`);
+      const img = document.createElement('img'); img.loading = 'lazy'; img.alt = ''; img.src = pictureUrl(f.key, ch.v, k); img.addEventListener('error', () => b.remove());
+      b.append(img); if (cap) { const s2 = document.createElement('span'); s2.textContent = cap; b.append(s2); }
+      b.addEventListener('click', () => showPicture(f.key, f.label, choices, ch.v, k)); pics.append(b);
+    });
     const h = document.createElement('b'); h.textContent = ch.t + (isDef ? ' (default)' : '');
-    card.append(img, h);
+    card.append(pics, h);
     const why = ch.no?.(c);
-    for (const [txt, cls] of [[ch.tip, ''], [ch.con && `Drawback: ${ch.con}`, 'con'], [why && `Not built as chosen here: ${why}.`, 'why']] as const) if (txt) { const p2 = document.createElement('p'); p2.textContent = txt; if (cls) p2.className = cls; card.append(p2); }
+    for (const [txt, cls] of [[ch.tip, ''], [ch.con && `Drawback: ${ch.con}`, 'con'], [why && (isCur ? `Not built as chosen here: ${why}.` : `Can't be picked now: ${why}.`), 'why']] as const) if (txt) { const p2 = document.createElement('p'); p2.textContent = txt; if (cls) p2.className = cls; card.append(p2); }
     const b = document.createElement('button'); b.type = 'button';
-    b.textContent = isCur ? 'In use' : 'Use this'; b.disabled = isCur || !!off;
+    b.textContent = isCur ? 'In use' : 'Use this'; b.disabled = isCur || !!off || !!why;
     if (off) b.title = `Locked: ${off}`;
     b.addEventListener('click', () => { use(f.text && ch.v === 'none' ? '' : ch.v); modal.close(); });
     card.append(b); body.append(card);
@@ -3355,7 +3431,7 @@ function drawOptions() {
     if (f.check) para(`Default: ${def === false ? 'off' : 'on'}.`);
     else if (f.choices) para(`Default: ${f.choices.find((ch) => ch.v === String(def))?.t ?? def}.`);
     else if (!f.text) { const range = f.min !== undefined && f.max !== undefined ? `${f.min} to ${f.max}` : f.min !== undefined ? `at least ${f.min}` : f.max !== undefined ? `at most ${f.max}` : ''; para([range && `Range ${range}`, def !== undefined && `default ${def}`].filter(Boolean).join(', ') + '.'); }
-    if (pictured[f.key]?.length) {
+    if (pictured[f.key]) {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = f.choices ? 'Compare the choices' : 'See what it does';
       b.addEventListener('click', () => showChoices(f, String(cur ?? ''), String(def ?? ''), c, off, (v) => take(f.check ? v === 'true' : f.numeric || (!f.choices && !f.text) ? Number(v) : f.text ? v.toUpperCase() : v)));
       help.append(b);
@@ -3374,12 +3450,18 @@ function drawOptions() {
       for (const ch of f.choices) {
         const no = ch.no?.(c), l = document.createElement('label'), r = document.createElement('input'), t = document.createElement('span');
         r.type = 'radio'; r.name = `opt-${f.key}`; r.value = ch.v; r.checked = ch.v === String(cur); r.disabled = !!off || (!!no && !r.checked);
-        if (pictured[f.key]?.includes(ch.v)) { const img = document.createElement('img'); img.loading = 'lazy'; img.alt = ''; img.src = `${import.meta.env.BASE_URL}options/${f.key}-${ch.v}.webp`; img.addEventListener('error', () => img.remove()); l.append(img); }
+        if (pictured[f.key]?.values.includes(ch.v)) {
+          const img = document.createElement('img'), big = document.createElement('button'); img.loading = 'lazy'; img.alt = ''; img.src = pictureUrl(f.key, ch.v);
+          big.type = 'button'; big.className = 'enlarge'; big.textContent = '⤢'; big.title = 'Enlarge the picture'; big.setAttribute('aria-label', `Enlarge the picture of ${ch.t}`);
+          big.addEventListener('click', (e) => { e.preventDefault(); showPicture(f.key, f.label, f.choices!, ch.v); });
+          img.addEventListener('error', () => { img.remove(); big.remove(); }); l.append(img, big);
+        }
         t.textContent = ch.t; l.classList.toggle('no', !!no); l.title = [ch.tip, ch.con && `Drawback: ${ch.con}`, no && `Not available: ${no}.`].filter(Boolean).join(' ');
         r.addEventListener('change', () => take(f.numeric ? Number(ch.v) : ch.v));
         l.prepend(r); l.append(t); cards.append(l);
       }
       wrap.append(head, help, cards);
+      if (!off) wrap.append(...notNow(f.choices, String(cur), c));
       if (why) say(`Not built as chosen: ${why}.`, 'desc why');
     } else if (f.text) {
       const ti = document.createElement('input'); ti.type = 'text'; ti.value = String(cur ?? ''); ti.maxLength = 24; ti.placeholder = 'none';
@@ -3397,6 +3479,13 @@ function drawOptions() {
       lab(n); wrap.append(help);
     }
     if (off) say(`Locked: ${off}.`, 'desc why');
+    // (in the list of what's changed: what it was, and back to that)
+    if (onlyChanged && row.changed) {
+      const d = document.createElement('div'); d.className = 'was'; const s = document.createElement('small'); s.className = 'desc';
+      s.textContent = `Default: ${f.check ? (def === false ? 'off' : 'on') : f.choices ? f.choices.find((ch) => ch.v === String(def))?.t ?? def : f.text && !def ? 'empty' : def}`;
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Reset'; b.title = `Put ${f.label} back to its default (Undo brings it back)`; b.setAttribute('aria-label', `Reset ${f.label}`);
+      b.addEventListener('click', () => { resetFields(design, [f]); changed(true); renderOptions(); }); d.append(s, b); wrap.append(d);
+    }
     // (expert: the tracks that have their own, by name: this is their design default)
     if (isRouteKey(f.key)) {
       const own = design.routes.filter((r) => Object.keys(liveOwn(design, r, [f.key as RouteKey])).length).map((r) => r.name);
@@ -3420,11 +3509,13 @@ function drawOptions() {
   const absent = (why: string) => { const ab = document.createElement('em'); ab.className = 'ab'; ab.textContent = ' not used in this design'; ab.title = `${why[0].toUpperCase()}${why.slice(1)}. These are the design's defaults: set them before drawing if you like.`; return ab; };
   // (searching: only the settings whose label, help or choices have every word in them, whatever tab they're in)
   const words = optQuery.split(/\s+/).filter(Boolean), tab = TABS.find((x) => x.id === side) ?? TABS[0];
-  const views = groupView(OPTION_FORM, c, designFacts(design, c.switches), optQuery);
+  const views = groupView(OPTION_FORM, c, designFacts(design, c.switches), optQuery, onlyChanged);
   // (the tabs with something away from its default: a dot, however the panel's searched)
-  { const all = words.length ? groupView(OPTION_FORM, c, designFacts(design, c.switches)) : views;
+  { const all = words.length || onlyChanged ? groupView(OPTION_FORM, c, designFacts(design, c.switches)) : views;
     for (const x of TABS) { const b = $(`tab-${x.id}`), n = all.filter((g) => x.groups.includes(g.group.id)).reduce((s, g) => s + g.changed, 0); b.querySelector('.dot')?.remove(); if (n) { const dot = document.createElement('i'); dot.className = 'dot'; b.append(dot); } b.title = n ? `${x.tip}. ${n} changed from the default` : x.tip; } }
-  $('settings-title').textContent = words.length ? 'Settings' : tab.title;
+  { const n = OPTION_FORM.flatMap((s) => s.fields).filter((f) => isChanged(f, o)).length, b = $<HTMLButtonElement>('settings-changed');
+    b.textContent = `Changed (${n})`; b.setAttribute('aria-pressed', String(onlyChanged)); b.title = onlyChanged ? 'Back to the tab\'s settings' : 'Only the settings changed from their defaults, from every tab'; }
+  $('settings-title').textContent = onlyChanged ? 'Changed settings' : words.length ? 'Settings' : tab.title;
   const section = (gv: GroupView) => {
     const sec = gv.group, el = document.createElement('section'); el.className = 'osec'; el.dataset.group = sec.id; el.classList.toggle('absent', !!gv.unused);
     const h = document.createElement('h3'); h.textContent = sec.title; el.append(h);
@@ -3433,11 +3524,11 @@ function drawOptions() {
       const rs = document.createElement('button'); rs.type = 'button'; rs.className = 'rg'; rs.textContent = `Reset ${gv.changed}`; rs.title = `Put ${gv.changed === 1 ? 'the changed setting' : `the ${gv.changed} changed settings`} in ${sec.title} back to the default (Undo brings them back)`;
       rs.addEventListener('click', () => { resetFields(design, groupFields(OPTION_FORM, sec)); changed(true); renderOptions(); }); h.append(rs);
     }
-    if (sec.id === 'fits' && !words.length) {
+    if (sec.id === 'fits' && !words.length && !onlyChanged) {
       const box = document.createElement('div'); box.className = 'calib'; const s = document.createElement('span'); s.textContent = 'Find the fits for your printer from one small print.';
       const b = document.createElement('button'); b.type = 'button'; b.className = 'primary'; b.textContent = 'Calibrate…'; b.addEventListener('click', () => calibrate.open()); box.append(s, b); el.append(box);
     }
-    if (words.length) { rowsInto(el, gv.rows); return el; }
+    if (words.length || onlyChanged) { rowsInto(el, gv.rows); return el; }
     // (what the design has no use for, and what few designs change: folded away, a line saying how many)
     const main = gv.unused ? gv.rows.filter((r) => r.changed) : gv.rows.filter((r) => r.basic && !r.under?.unused), more = gv.rows.filter((r) => !main.includes(r));
     rowsInto(el, main);
@@ -3449,9 +3540,12 @@ function drawOptions() {
     }
     return el;
   };
-  const shownViews = words.length ? views : tab.groups.flatMap((id) => views.filter((g) => g.group.id === id));
+  const shownViews = words.length || onlyChanged ? views : tab.groups.flatMap((id) => views.filter((g) => g.group.id === id));
   body.append(...shownViews.map(section));
-  if (words.length && !views.length) { const nm = document.createElement('div'); nm.className = 'nomatch'; nm.textContent = `No setting matches “${optQuery}”.`; body.append(nm); }
+  if (words.length && !views.length) { const nm = document.createElement('div'); nm.className = 'nomatch'; nm.textContent = `No ${onlyChanged ? 'changed ' : ''}setting matches “${optQuery}”.`; body.append(nm); }
+  else if (onlyChanged && !views.length) { const nm = document.createElement('div'); nm.className = 'nomatch'; nm.textContent = 'Every setting is at its default.'; body.append(nm); }
+  // (a track's or a stretch's own aren't the design's settings: where they are)
+  if (onlyChanged) { const own = design.routes.filter((r) => r.own && Object.keys(r.own).length).map((r) => r.name); if (own.length) { const p = document.createElement('p'); p.className = 'desc'; p.textContent = `${own.length === 1 ? 'This track has' : 'These tracks have'} settings of ${own.length === 1 ? 'its' : 'their'} own, on ${own.length === 1 ? 'its card' : 'their cards'}: ${own.join(', ')}.`; body.append(p); } }
   const reset = btn('Reset every setting', () => { design.options = { ...myFits() }; renderOptions(); }, 'Every piece setting, in every tab, back to its default, and the fits to your printer\'s if you\'ve calibrated them (Undo brings them back; the gauge stays)');
   reset.classList.add('reset'); body.append(reset);
   $('options').scrollTop = scroll;
@@ -3694,7 +3788,7 @@ function drawTrackwork(list: TwItem[], focus?: { kind: keyof Trackwork; key: str
               sel.append(new Option(`As the design: ${opts.find(([v]) => v === dflt)?.[1] ?? dflt}`, ''), ...opts.map(([v, t]) => new Option(t, v)));
               sel.value = cur[prop] === undefined ? '' : String(cur[prop]); sel.disabled = !!off; sel.title = off ? `Locked: ${off}` : tip;
               sel.addEventListener('change', () => edit('points', key, { [prop]: sel.value === '' ? undefined : prop === 'blades' ? Number(sel.value) : sel.value }));
-              const fl = field(label, sel); fl.classList.add('stack'); row.append(fl);
+              const fl = field(label, sel); fl.classList.add('stack'); if (off) fl.append(lockNote(off)); row.append(fl);
             };
             pick('Mechanism, these points', 'mech', [['plates', 'Blades on top, on pins'], ['tines', 'Under the bed, on spring tines']], mechD ?? 'plates',
               'These points\' mechanism: its bed, the floor under its throw and its moving parts are that mechanism\'s. Default: the design\'s.', ids.length > 2 ? 'a three-way keeps the design\'s' : undefined);
@@ -3754,7 +3848,7 @@ function drawTrackwork(list: TwItem[], focus?: { kind: keyof Trackwork; key: str
           if (Object.keys(e).length) gg[it.key] = e; else delete gg[it.key];
           changed(true);
         });
-        const sf = field('Side', side); sf.classList.add('stack'); row.append(sf);
+        const sf = field('Side', side); sf.classList.add('stack'); if (blade) sf.append(lockNote(ls.why)); row.append(sf);
         const out = num(lv.leverOffset / 8, (v) => (blade ? setEach(v * 8) : edit('throw', it.key, { leverOffset: v * 8 })), 0.125, 'How far out past the track the lever is, studs.', LIMITS.twLeverOut);
         row.append(field('Out past the track, studs', out));
         // (expert, stage 5c: the throw bar moved along the points, whole studs; with blades on top)
@@ -3762,7 +3856,8 @@ function drawTrackwork(list: TwItem[], focus?: { kind: keyof Trackwork; key: str
           const mechHere = design.options?.mechStyle ?? OPTION_DEFAULTS.mechStyle;
           const sh = num(Number(cur.throwShift ?? 0), (v) => edit('throw', it.key, { throwShift: Math.round(v) || undefined }), 1, 'How far the throw bar is moved along the points from where it\'s worked out, whole studs (+: towards the heel). Range -5 to 5, default 0. Set by hand, the app no longer moves it to clear other track.', LIMITS.twThrowShift);
           sh.disabled = mechHere !== 'plates'; if (sh.disabled) sh.title = 'Locked: only with blades on top (on spring tines the lever\'s place is the tines\' length)';
-          row.append(field('Throw bar moved along, studs', sh));
+          const shf = field('Throw bar moved along, studs', sh); row.append(shf);
+          if (sh.disabled) { shf.classList.add('stack'); shf.append(lockNote('only with blades on top (on spring tines the lever\'s place is the tines\' length)')); }
         }
         if (leverSlides(design)) {
           const tine = num(lv.springLength / 8, (v) => edit('throw', it.key, { springLength: Math.min(lv.maxTine, Math.max(16, v * 8)) }), 0.125); tine.min = '2'; tine.max = String(Math.floor(lv.maxTine / 8 * 8) / 8);
