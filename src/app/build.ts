@@ -3036,8 +3036,6 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
   const bufOnSwitch = bufs.length > 0 && pc.switches.some((sw) => sw.covers.some(([ri, a, b]) => [a, b].some((sv) => {
     const q = routePose(routes[ri], sv); return bufs.some((bq) => Math.hypot(bq[0] - q[0], bq[1] - q[1]) < 0.5);
   })));
-  // (guard rails or a third rail on a switch's routes: built as a network piece too, so their ends meet the switch's in
-  // one piece; a switch built on its own has none, and the track's connector there had extra rail ends that met nothing)
   // (a switch whose bed, or whose lever's arm, runs into another switch or other track: a network piece, whose levers are put
   // clear of the track about. Each built on its own, with rigid blades say (sprung ones at an angle to the grid are a
   // network anyway), one's arm stood 375 mm3 in the other's base)
@@ -3045,6 +3043,8 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
   const reachOf = pc.switches.map((sw) => ({ beds: sw.covers.map(([ri, a, b2]): [Route, number, number] => [routes[ri], a, b2]), arms: armPoints(sw) }));
   const meets = (A: typeof reachOf[number], beds: [Route, number, number][]) => beds.some(([rt, a, b2]) => A.beds.some(([ra, a2, b3]) => bedsMeet(ra, a2, b3, rt, a, b2, bedHalf)) || A.arms.some((q) => inBed(q, rt, a, b2, bedHalf)));
   const switchesMeet = reachOf.some((A, k) => meets(A, pc.rest.map((rt): [Route, number, number] => [rt, 0, routeLength(rt)])) || reachOf.some((B, k2) => k2 !== k && meets(A, B.beds)));
+  // (guard rails or a third rail on a switch's routes: built as a network piece too, so their ends meet the switch's in
+  // one piece; a switch built on its own has none, and the track's connector there had extra rail ends that met nothing)
   const extraOnSwitch = pc.switches.some((sw) => sw.covers.some(([ri]) => !!routes[ri].extra));
   // (points on routes with a gauge of their own, mixed gauges: a network piece, each points set built at its routes' gauge)
   // (expert: sleepers edited by hand or a ballast width of its own on a switch's routes: a network piece, which lays them (a switch built on its own has its own bed);
