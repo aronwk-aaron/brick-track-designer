@@ -256,7 +256,7 @@ export function sleeperSpots(L: number, in0: boolean, in1: boolean, gapStuds: nu
 export function ownSleeperSpots(rt: Route, in0: boolean, in1: boolean, gapStuds: number, wStuds: number): number[] {
   const L = routeLength(rt), wf = rt.sleeperFrame;
   const f = wf && (in0 || wf.s0 < 0.01) && (in1 || wf.s0 + L > wf.L - 0.01) ? wf : { s0: 0, L, in0, in1 };
-  const curved = f !== wf && rt.segments.every((sg) => sg.kind === 'arc');
+  const curved = (f !== wf || !!wf.even) && rt.segments.every((sg) => sg.kind === 'arc');
   return sleeperSpots(f.L, f.in0, f.in1, gapStuds, wStuds, curved).map((v) => v - f.s0).filter((v) => v >= 0 && v <= L);
 }
 
