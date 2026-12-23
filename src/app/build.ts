@@ -2052,8 +2052,8 @@ function endsInside(b: PieceBuild, routes: Route[], box: Rect): Keep[] {
 
 /** (mm3) A part of track smaller than this is an end connector, or less of one, cut off on its own. */
 const CUT_OFF = 1000;
-/** Is a part a cut left no more than an end connector, or in pieces: a bit of track over 100 mm3 not joined to the rest of it (its supports aren't bits of it)? */
-const cutOff = (b: PieceBuild, m: Man) => m.volume() < CUT_OFF || b.cut.bodies(m, 100).length > 1;
+/** Is a part a cut left no more than an end connector, or in pieces: a bit of track not joined to the rest of it, however small (its supports aren't bits of it; under 5 mm3 a cut drops them)? */
+const cutOff = (b: PieceBuild, m: Man) => m.volume() < CUT_OFF || b.cut.bodies(m, 5).length > 1;
 
 /** rebuild: (sleepers) the piece built again with the bed kept across the cut lines (crossing.ts bedAt). */
 function addTrack(b: PieceBuild, name: string, world0: Man, pieceRoutes: Route[], size?: string, rebuild?: (lines: CutLine[]) => Man, after: [number, number][] = []) {
