@@ -1,0 +1,5 @@
+import { it } from 'vitest'; import { OPTION_DEFAULTS, TEMPLATES } from '../src/app/design'; Object.assign(OPTION_DEFAULTS,(globalThis as any).APP_DEFAULTS);
+import { kernel } from '../src/geom/kernel'; import { buildDesign, clearBuildCache } from '../src/app/build'; import { stlPositions } from './assembly.shared'; import { tightBox } from '../src/geom/bedfit';
+const w=await kernel(); const CASES=[[[-78, 110], [-50, 110]], [[-78, 118], [-50, 118]], [[-62, 98], [-62, 134]]];
+for(const pts of CASES) it(JSON.stringify(pts),()=>{ clearBuildCache(); const d:any=structuredClone(TEMPLATES['Double dome crossing R104 and R120']); d.expert={...d.expert,cutPaths:[...(d.expert?.cutPaths??[]),{id:'fit',pts}]}; const b=buildDesign(w,d); const big=b.pieces.filter(p=>!p.lego&&p.stl.length).map(p=>[p.name,tightBox(stlPositions(p.stl),3).size.map(v=>+v.toFixed(1))] as const).filter(q=>Math.max(...q[1])>256.05&&/track/.test(q[0]));
+ process.stdout.write('PROBE '+JSON.stringify([pts,b.pieces.length,b.info.warnings,big])+'\n'); },900000);
