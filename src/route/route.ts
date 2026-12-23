@@ -27,9 +27,10 @@ export interface Route {
   throwSide?: 'auto' | 'left' | 'right';
   /**
    * (sleepers) the whole route this is a stretch of, so its sleepers fall where the whole route's do: where this one
-   * starts along it (s0), its length (L), and whether each of its ends runs on into another route (in0, in1)
+   * starts along it (s0), its length (L), and whether each of its ends runs on into another route (in0, in1); even: a
+   * curve on its own, no part of a switch or crossing: its sleepers spread evenly, as a curved piece's are
    */
-  sleeperFrame?: { s0: number; L: number; in0: boolean; in1: boolean };
+  sleeperFrame?: { s0: number; L: number; in0: boolean; in1: boolean; even?: boolean };
   /** (monorail) the beam's height off the baseplate, mm (left out: the settings' support height, or on the baseplate) */
   elev?: number;
   /** (monorail) its height at its end, mm, if it ramps (left out: level at elev) */
