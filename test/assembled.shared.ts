@@ -543,6 +543,17 @@ export interface Known { problems: RegExp[]; warning?: RegExp; why: string }
 export const KNOWN: Record<string, Known> = {
   'Modular triple crossover R40': { problems: [/^track[12] is 3\d\d x 2\d\d at its tightest: over the 256 x 256 print bed/], warning: /sections don't fit the 256 x 256 print bed/,
     why: 'cut across only, its two sections three tracks wide (352 and 368 mm). Cut paths (expert) as the three-track R104 crossover has them don\'t fit it yet: between its frogs (14.4 and 19.4 studs along) only the line at 17 studs is 2 studs clear of both, and that line goes through three studs on the branches\' slanted sleepers that the stud finder misses (geom/studs.ts findStuds takes a stud\'s middle as the mean of its outline\'s points: two extra points on one side put it 0.1 mm off, over its 0.08 mm; docs/expert-mode.md, State, has the way to see it), found by the check that no stud is cut (cutpaths.shared.ts); and across alone leaves it 320 and 352 mm wide' },
+  // (the combo and loop sets, first checked 2026-12-23. The first two are one fault: where a cut leaves a length of
+  // check rail with no bed under it, it's put on the part across the cut that it was one with (app/build.ts rehome), and
+  // stands out over the cut beside a rail that crosses it at a slant)
+  'Double pass-through crossover R40, right': { problems: [/^track1 and track3 can't be brought together: .* 20\.8 mm3/],
+    why: 'the check rail beside the outer track\'s branch stands 13 mm out over the cut between two parts, 3 mm from a rail that crosses the cut at a slant (some 30 degrees): pushed together square to the cut, as the joints go, that rail\'s tongue runs into it (nothing overlaps once together). Cut off at the cut, the check rail would lose its flared end; a cut elsewhere, or a check rail cut and flared again, is a choice to make' },
+  'Yard R40, four tracks, right': { problems: [/^track1 and track2 can't be brought together: .* 13\.2 mm3/],
+    why: 'as the double pass-through crossover: a check rail 9 mm out over the cut, by a rail that crosses it at 34 degrees' },
+  'Double dome crossing R104 and R120': { problems: [/^track15 and track19 overlap: 0\.51 mm3/, /^track15 and track20 overlap: 0\.73 mm3/, /^track\d+ and track\d+ overlap: 1\.28 mm3/],
+    why: 'the loops close to 0.016 mm: at three joints one end is in the other, or beside it, by that. Placed exactly, as the other sets are, one of its cut paths leaves a part in two' },
+  'T-junction R104 and R120': { problems: [/^track\d+ and track\d+ overlap: 2\.30 mm3/, /^track\d+ and track\d+ overlap: 3\.36 mm3/, /^track\d+ and track\d+ overlap: 2\.35 mm3/],
+    why: 'its loop closes to 0.035 mm: at three joints one end is in the other, or beside it, by that. Placed exactly, its cut path shaves two studs by 0.03 mm' },
   'Straight, 1 stud': { problems: [/^track is in 3 pieces/],
     why: 'a straight one stud long is shorter than its own end joints: the peg and the clip at its two ends take the bed between them, and the part comes out in three bodies (on sleepers and on a solid bed alike)' },
 };
@@ -555,6 +566,7 @@ export const KNOWN: Record<string, Known> = {
  * mm), and each must still be found.
  */
 export const LOOSE: Record<string, { parts: RegExp; why: string }> = {
+  'Narrow-gauge crossing 45° right over two standard tracks': { parts: /^track1 is in 2 pieces \(loose: 0 mm3/, why: 'nothing loose in it to print: a sheet of no thickness inside the part, where the narrow track\'s end connector and the bed beside it meet face to face, that comes out as a body of 0 mm3 when the part is made again from its triangles' },
   // (saved designs)
   'monster-switch-6-tracks.btd.json': { parts: /^track1[38] is in 2 pieces/, why: 'as the X yard (it is that layout): a bit of ballast loose under each of two parts, 31 mm3 at 306, 1292 and 34 mm3 at 334, 1012' },
   'monster-switch-6-tracks-double-slips.btd.json': { parts: /^track1[47] is in 2 pieces/, why: 'a bit of ballast loose under each of two parts: 101 mm3 (4.3 x 15.7, z -3.2 to 1.8) at 334, 1296 and 95 mm3 (4.2 x 15.2) at 306, 1008' },
@@ -651,16 +663,33 @@ export const EDGES_FEW = 4;
 // 0.05 mm into its end connectors, branch `bed-rooting`), parked: it shifts the underside's posts and walls in some 70
 // other designs, each still to be traced. docs/expert-mode.md, Not templates (1))
 Object.assign(EDGES, { 'Switch R104 base, left': 13, 'Switch R104 base, right': 10 });
+// (the combo and loop sets, first checked 2026-12-23. sliver: an end connector cut off as a part of its own, 821 mm3 (901 in the
+// R56 corner): no cut clear of it was found that fits the bed (app/build.ts bedCutHere). check: 24.x and 25 mm of check rail
+// between two sleepers, just over the 24.)
+Object.assign(RAIL_KNOWN, {
+  'Dome crossing R104 and R120': ['sliver', 'check'], 'Double dome crossing R104 and R120': ['sliver', 'check'], 'T-junction R104 and R120': ['sliver'], 'Double turnout R104 and R120, right': ['sliver'],
+  'Double pass-through turnout R72 and R40, right': ['check'], 'Double turnout R72 and R56, right': ['check'], 'Pass-through turnout R72 left': ['check'], 'Pass-through turnout R72 right': ['check'],
+  'Compact corner R56 left': ['sliver'] });
+// (the combo and loop sets, first counted 2026-12-23: what's found and a tenth, 2 at least, none looked into yet. As the
+// others', they come and go between a set's two hands: 58 in the left R40 yards, 8 and none in the right)
+Object.assign(EDGES, { 'Compact corner R56 left': 32, 'Compact corner R104, four tracks, right': 9, 'Compact corner R104, three tracks, right': 7, 'Compact corner R56 right': 12, 'Dome crossing R104 and R120': 46, 'Double dome crossing R104 and R120': 141, 'Double pass-through crossover R40, left': 40, 'Double pass-through crossover R40, right': 16,
+  'Double pass-through turnout R72 and R40, left': 7, 'Double pass-through turnout R72 left': 17, 'Double turnout R72 and R56, right': 20, 'Narrow-gauge crossing 45° left over one standard track': 7, 'Narrow-gauge crossing 45° left over two standard tracks': 16, 'Narrow-gauge crossing 45° right over two standard tracks': 51, 'Narrow-gauge rhombus crossing 45° left over two standard tracks': 12,
+  'Narrow-gauge rhombus crossing 45° right over two standard tracks': 15, 'Pass-through turnout R72 right': 16, 'Single pass-through crossover R40, left': 55, 'T-junction R104 and R120': 17, 'Wide switched parallel curve section with three ends': 31, 'Wide switched triple parallel curve section': 55, 'Yard R104, four tracks, left': 7,
+  'Yard R104, four tracks, right': 9, 'Yard R104, three tracks, right': 9, 'Yard R148, four tracks, left': 12, 'Yard R148, four tracks, right': 30, 'Yard R148, three tracks, right': 26, 'Yard R40, four tracks, left': 64, 'Yard R40, four tracks, right': 10,
+  'Yard R40, three tracks, left': 64 });
 
+/** What a build gives. */
+export type Built = ReturnType<typeof buildDesign>;
 /** A design built as the app builds it (its defaults) and checked: nothing wrong but what's known (k), which must still be found. edges: its files' edges shared by more than two triangles, at most (not counted where it isn't given). */
-export async function goesTogether(name: string, design: Design, k?: Known, edges?: number) {
+/** built: the design's build, where whoever asks has it already (a combo set's templates, templates.shared.ts: built once for both). */
+export async function goesTogether(name: string, design: Design, k?: Known, edges?: number, built?: Built) {
   const saved = { ...OPTION_DEFAULTS };
   Object.assign(OPTION_DEFAULTS, APP);
   try {
     const w = await kernel();
     // (each design's own build: one kernel holding them all runs out of memory)
     clearBuildCache();
-    const d = structuredClone(design), b = buildDesign(w, d);
+    const d = structuredClone(design), b = built ?? buildDesign(w, d);
     // (its pieces are plain data: the build's own solids let go before the checks make theirs)
     clearBuildCache();
     // (8. the rails are sound, but for what's known of this design: RAIL_KNOWN)
