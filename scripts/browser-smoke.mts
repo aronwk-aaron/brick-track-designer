@@ -149,6 +149,23 @@ try {
   await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
   check(await ballast() === 'buddy', 'and it is one undo step');
   await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
+  // (what a greyed choice waits for, written out; a picture enlarged, its other choice, and its 3D model; the changed settings together)
+  await page.click('#tab-cutting');
+  const greyed = page.locator('#options .opt', { has: page.locator('[data-key=joint]') });
+  check(/Can't be picked now: .*axles.*Why: needs ballast/s.test(await greyed.innerText()), 'a greyed choice says why under it');
+  await greyed.locator('[data-key=joint] .enlarge').first().click();
+  check(await page.locator('#picture').isVisible() && await page.locator('#picture-img').evaluate(async (i: HTMLImageElement) => { await i.decode(); return i.naturalWidth > 1000; }), 'a setting\'s picture opens enlarged');
+  await page.locator('#picture-choices button').nth(1).click(); await page.locator('#picture-mode button', { hasText: '3D model' }).click();
+  await page.waitForFunction(() => /Drag to turn/.test(document.querySelector('#picture-cap')!.textContent!), null, { timeout: 60000 });
+  check(await page.locator('#picture-names span').count() === 2 && await page.locator('#picture-pull').isVisible(), 'its 3D model shows beside another choice\'s, their parts to pull apart');
+  await page.locator('#picture-mode button', { hasText: 'Pictures' }).click(); await page.click('#picture-close');
+  await page.click('#tab-track'); await choose('ballast', 'buddy'); await page.click('#tab-cutting'); await page.click('#settings-changed');
+  const changedOne = page.locator('#options .opt', { has: page.locator('[data-key=ballast]') });
+  check(/Default: /.test(await changedOne.locator('.was').innerText()) && await page.locator('#options .opt').count() === await page.locator('#options .was').count(), 'Changed lists only what was changed, from every tab, with its default');
+  await changedOne.locator('.was button').click(); await page.waitForTimeout(200);
+  check(await ballast() === 'none' && await changedOne.count() === 0, 'and its Reset puts it back, off the list');
+  await page.click('#settings-changed'); check(await page.locator('#options .was').count() === 0, 'and pressed again: the tab as it was');
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(150); await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
   // (help behind a ?; few designs' settings under Fine-tune; a number stepped with +)
   await page.click('#tab-fits'); const fit = page.locator('#options .opt', { has: page.locator('.lab', { hasText: 'Stud fit, mm' }) }).first();
   check(await fit.locator('.help').isHidden(), 'a setting\'s help is out of the way'); await fit.locator('button.q').click();

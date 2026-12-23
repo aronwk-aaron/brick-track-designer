@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { kernel, kernelBytes } from '../src/geom/kernel';
 import { buildDesign, clearBuildCache } from '../src/app/build';
 import { type Design, TEMPLATES } from '../src/app/design';
+import { cpuMs } from './speed.shared';
 
 const MB = () => kernelBytes() / 1e6;
 // (a file's bytes summed up: compared as a number, not byte by byte (a mismatch's report would be the files themselves))
@@ -46,8 +47,8 @@ describe('the kernel\'s memory over many builds', { timeout: 900000 }, () => {
     const d = () => structuredClone(TEMPLATES['Crossover (R40)']);
     const first = buildDesign(w, d()), m0 = MB();
     for (let k = 0; k < 8; k++) {
-      const t0 = performance.now(), again = buildDesign(w, d());
-      expect(performance.now() - t0).toBeLessThan(3000);
+      const t0 = cpuMs(), again = buildDesign(w, d());
+      expect(cpuMs() - t0).toBeLessThan(3000);
       expect(again.pieces.map((p) => p.name)).toEqual(first.pieces.map((p) => p.name));
       expect(sum(again.pieces[0].stl)).toBe(sum(first.pieces[0].stl));
     }

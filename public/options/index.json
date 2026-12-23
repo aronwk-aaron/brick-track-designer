@@ -1,436 +1,995 @@
 {
- "gaugeStuds": [
-  "4",
-  "6"
- ],
- "sleepers": [
-  "bed",
-  "sleepers"
- ],
- "sleeperWidthStuds": [
-  "2",
-  "1"
- ],
- "sleeperGapStuds": [
-  "2",
-  "4"
- ],
- "raisedOn": [
-  "printed",
-  "lego"
- ],
- "curveStuds": [
-  "grid",
-  "follow"
- ],
- "studsFullPitch": [
-  "false",
-  "true"
- ],
- "ballast": [
-  "none",
-  "ballast",
-  "buddy"
- ],
- "ballastLeftStuds": [
-  "1",
-  "3"
- ],
- "ballastRightStuds": [
-  "1",
-  "0"
- ],
- "ballastEnds": [
-  "square",
-  "stepped"
- ],
- "trackBallast": [
-  "together",
-  "apart"
- ],
- "trackFitTol": [
-  "0.2",
-  "1"
- ],
- "bottomStyle": [
-  "antistud",
-  "float"
- ],
- "undersideGrid": [
-  "baseplate",
-  "track"
- ],
- "grip": [
-  "edges",
-  "all",
-  "cells"
- ],
- "mechStyle": [
-  "plates",
-  "tines"
- ],
- "pointBlades": [
-  "2",
-  "1"
- ],
- "bladeStyle": [
-  "simple",
-  "prototype",
-  "sprung"
- ],
- "bladeRelief": [
-  "false",
-  "true"
- ],
- "bladeLip": [
-  "pin",
-  "front"
- ],
- "pointThrow": [
-  "3",
-  "6"
- ],
- "pointClearance": [
-  "0.3",
-  "0.8"
- ],
- "tiesPastFrog": [
-  "long",
-  "route"
- ],
- "diamondBed": [
-  "solid",
-  "ties"
- ],
- "springPreload": [
-  "0",
-  "3"
- ],
- "pointsPieces": [
-  "1",
-  "2"
- ],
- "pointsModule": [
-  "built-in",
-  "layers"
- ],
- "springThickness": [
-  "0.9",
-  "2"
- ],
- "springLength": [
-  "5",
-  "8"
- ],
- "bladeDiscD": [
-  "14",
-  "22"
- ],
- "throwStyle": [
-  "built-in",
-  "bracket",
-  "stand",
-  "nail",
-  "bricktracks"
- ],
- "btEyeHole": [
-  "3.3",
-  "3.8"
- ],
- "leverHousing": [
-  "arm",
-  "crossbar"
- ],
- "threeWayLevers": [
-  "1",
-  "2"
- ],
- "slipLevers": [
-  "corner",
-  "reference",
-  "straight"
- ],
- "boxedThrow": [
-  "nail",
-  "slider"
- ],
- "throwAction": [
-  "detent",
-  "overcentre",
-  "snap"
- ],
- "throwSide": [
-  "auto",
-  "left",
-  "right"
- ],
- "leverOffset": [
-  "1",
-  "3"
- ],
- "throwBallast": [
-  "false",
-  "true"
- ],
- "checkRailLen": [
-  "3.75",
-  "8"
- ],
- "checkRailW": [
-  "1",
-  "3"
- ],
- "checkRailFlare": [
-  "1.5",
-  "4"
- ],
- "flangeway": [
-  "3",
-  "4"
- ],
- "flangewayDepth": [
-  "3",
-  "6"
- ],
- "bankRampAt": [
-  "straight",
-  "curve"
- ],
- "bankRampStuds": [
-  "16",
-  "40"
- ],
- "bankClimb": [
-  "100",
-  "150"
- ],
- "bufferStyle": [
-  "frame",
-  "blocks"
- ],
- "bufferPostPlates": [
-  "8",
-  "14"
- ],
- "bufferBeamBottom": [
-  "2",
-  "8"
- ],
- "bufferBeamTop": [
-  "12",
-  "18"
- ],
- "bufferPinHoles": [
-  "true",
-  "false"
- ],
- "printBedX": [
-  "256",
-  "160"
- ],
- "printBedY": [
-  "256",
-  "160"
- ],
- "cutParts": [
-  "yes",
-  "no"
- ],
- "splitTrack": [
-  "bed",
-  "lengths"
- ],
- "pieceLengthStuds": [
-  "16",
-  "8"
- ],
- "baseplate": [
-  "0",
-  "16",
-  "32",
-  "48",
-  "64",
-  "96"
- ],
- "baseplateX": [
-  "0",
-  "8"
- ],
- "baseplateY": [
-  "0",
-  "8"
- ],
- "studsAtCuts": [
-  "off",
-  "whole",
-  "split"
- ],
- "slipCuts": [
-  "none",
-  "reference"
- ],
- "pathSquare": [
-  "false",
-  "true"
- ],
- "jointCuts": [
-  "false",
-  "true"
- ],
- "legoTrack": [
-  "lego",
-  "lego-only",
-  "print"
- ],
- "boughtBallast": [
-  "each",
-  "together"
- ],
- "joint": [
-  "lego",
-  "dovetail",
-  "butt",
-  "flataxle",
-  "axle"
- ],
- "axleStuds": [
-  "2",
-  "4"
- ],
- "tongueRails": [
-  "all",
-  "square"
- ],
- "endSupports": [
-  "true",
-  "false"
- ],
- "pegOnBallast": [
-  "false",
-  "true"
- ],
- "axleHoles": [
-  "false",
-  "true"
- ],
- "labelText": [
-  "none",
-  "YARD"
- ],
- "labelSize": [
-  "true",
-  "false"
- ],
- "labelGauge": [
-  "false",
-  "true"
- ],
- "labelParts": [
-  "true",
-  "false"
- ],
- "studFit": [
-  "0.18",
-  "0.5"
- ],
- "antistudFit": [
-  "-0.09",
-  "0.4"
- ],
- "axleFit": [
-  "0.1",
-  "0.3"
- ],
- "couponStudFit": [
-  "0.18",
-  "0.3"
- ],
- "couponAntistudFit": [
-  "-0.09",
-  "0.1"
- ],
- "couponStep": [
-  "0.05",
-  "0.1"
- ],
- "couponCount": [
-  "7",
-  "5",
-  "9"
- ],
- "monoEndStuds": [
-  "side",
-  "top",
-  "none"
- ],
- "monoAxleHoles": [
-  "true",
-  "false"
- ],
- "monoAxleLengthStuds": [
-  "2",
-  "6"
- ],
- "monoAntistudFit": [
-  "0.1",
-  "0.5"
- ],
- "monoLegoAntistud": [
-  "short",
-  "lego"
- ],
- "monoLabels": [
-  "name",
-  "part",
-  "none"
- ],
- "monoSwitchFit": [
-  "0.3",
-  "0.6"
- ],
- "monoBank": [
-  "0",
-  "10"
- ],
- "monoBankRampStuds": [
-  "10",
-  "20"
- ],
- "monoSupportStuds": [
-  "0",
-  "16"
- ],
- "monoSupportBricks": [
-  "5",
-  "10"
- ],
- "monoSupportPlates": [
-  "0",
-  "2"
- ],
- "monoSupportBaseXStuds": [
-  "4",
-  "8"
- ],
- "monoSupportBaseYStuds": [
-  "4",
-  "8"
- ],
- "monoSupportAntistud": [
-  "true",
-  "false"
- ],
- "monoSupportBaseStuds": [
-  "true",
-  "false"
- ],
- "monoSupportSolid": [
-  "false",
-  "true"
- ],
- "monoRampJoint": [
-  "axles",
-  "noaxles",
-  "apart"
- ]
+ "gaugeStuds": {
+  "values": [
+   "4",
+   "6"
+  ],
+  "views": [
+   "The same length of each, at the same size"
+  ]
+ },
+ "sleepers": {
+  "values": [
+   "bed",
+   "sleepers"
+  ],
+  "views": [
+   "Plain track",
+   "Where tracks cross"
+  ]
+ },
+ "sleeperWidthStuds": {
+  "values": [
+   "2",
+   "1"
+  ],
+  "views": [
+   ""
+  ]
+ },
+ "sleeperGapStuds": {
+  "values": [
+   "2",
+   "4"
+  ],
+  "views": [
+   ""
+  ]
+ },
+ "raisedOn": {
+  "values": [
+   "printed",
+   "lego"
+  ],
+  "views": [
+   ""
+  ]
+ },
+ "curveStuds": {
+  "values": [
+   "grid",
+   "follow"
+  ],
+  "views": [
+   "A curve from above"
+  ]
+ },
+ "studsFullPitch": {
+  "values": [
+   "false",
+   "true"
+  ],
+  "views": [
+   "A curve from above (orange: studs that stand elsewhere, or not at all, with the other choice)",
+   "Where tracks meet at an angle, from above"
+  ]
+ },
+ "ballast": {
+  "values": [
+   "none",
+   "ballast",
+   "buddy"
+  ],
+  "views": [
+   "",
+   "From the end: its layers and height"
+  ]
+ },
+ "ballastLeftStuds": {
+  "values": [
+   "1",
+   "3"
+  ],
+  "views": [
+   "The left side, facing from the track's start (orange: where they differ)"
+  ]
+ },
+ "ballastRightStuds": {
+  "values": [
+   "1",
+   "0"
+  ],
+  "views": [
+   "The right side, facing from the track's start (orange: where they differ)"
+  ]
+ },
+ "ballastEnds": {
+  "values": [
+   "square",
+   "stepped"
+  ],
+  "views": [
+   "Behind the buffer stop"
+  ]
+ },
+ "trackBallast": {
+  "values": [
+   "together",
+   "apart"
+  ],
+  "views": [
+   "As it prints: one part, or two",
+   "Put together"
+  ]
+ },
+ "trackFitTol": {
+  "values": [
+   "0.2",
+   "1"
+  ],
+  "views": [
+   "From above: the gap between the track (grey) and its seat (blue)",
+   "Cut along the track: a sleeper down in its seat, the gap either side"
+  ]
+ },
+ "bottomStyle": {
+  "values": [
+   "antistud",
+   "float"
+  ],
+  "views": [
+   ""
+  ]
+ },
+ "undersideGrid": {
+  "values": [
+   "baseplate",
+   "track"
+  ],
+  "views": [
+   "From below, track turned 17°: the tubes square to the baseplate, or to the track",
+   "Close under a sleeper"
+  ]
+ },
+ "grip": {
+  "values": [
+   "edges",
+   "all",
+   "cells"
+  ],
+  "views": [
+   "From below"
+  ]
+ },
+ "mechStyle": {
+  "values": [
+   "plates",
+   "tines"
+  ],
+  "views": [
+   "From above",
+   "From below",
+   "The moving parts by themselves"
+  ]
+ },
+ "pointBlades": {
+  "values": [
+   "2",
+   "1"
+  ],
+  "views": [
+   "",
+   "Its parts, taken apart"
+  ]
+ },
+ "bladeStyle": {
+  "values": [
+   "simple",
+   "prototype",
+   "sprung"
+  ],
+  "views": [
+   "",
+   "One blade by itself",
+   "The blade from below"
+  ]
+ },
+ "bladeRelief": {
+  "values": [
+   "false",
+   "true"
+  ],
+  "views": [
+   "A blade cut across: its plate beside the rail, flat or with the groove",
+   "Where along the blade it runs (orange)"
+  ]
+ },
+ "bladeLip": {
+  "values": [
+   "pin",
+   "front"
+  ],
+  "views": [
+   "Without the blades: the pins, and the track in front of them",
+   "With the blades on"
+  ]
+ },
+ "pointThrow": {
+  "values": [
+   "3",
+   "6"
+  ],
+  "views": [
+   "The open blade's tip, from above: how far it stands off its rail",
+   "The points and their lever"
+  ]
+ },
+ "pointClearance": {
+  "values": [
+   "0.3",
+   "0.8"
+  ],
+  "views": [
+   "The slider and the lever from above: the gaps round them",
+   "Cut across the slider: the gap round it"
+  ]
+ },
+ "tiesPastFrog": {
+  "values": [
+   "long",
+   "route"
+  ],
+  "views": [
+   ""
+  ]
+ },
+ "diamondBed": {
+  "values": [
+   "solid",
+   "ties"
+  ],
+  "views": [
+   ""
+  ]
+ },
+ "springPreload": {
+  "values": [
+   "0",
+   "3"
+  ],
+  "views": [
+   "The blades from below: the room the springs bend in, wider for more preload (orange: where it differs)",
+   "The points from above"
+  ]
+ },
+ "pointsPieces": {
+  "values": [
+   "1",
+   "2"
+  ],
+  "views": [
+   "The moving parts by themselves",
+   "In place, from below"
+  ]
+ },
+ "pointsModule": {
+  "values": [
+   "built-in",
+   "layers"
+  ],
+  "views": [
+   "Taken apart: the points go in from below, or lie on the bed under a layer of their own",
+   "From below"
+  ]
+ },
+ "springThickness": {
+  "values": [
+   "0.9",
+   "2"
+  ],
+  "views": [
+   "The points' plate by itself, from above: its tines",
+   "In place, from below"
+  ]
+ },
+ "springLength": {
+  "values": [
+   "5",
+   "8"
+  ],
+  "views": [
+   "The points' plate by itself, from above: its tines",
+   "In place, from below"
+  ]
+ },
+ "bladeDiscD": {
+  "values": [
+   "14",
+   "22"
+  ],
+  "views": [
+   "The points' plate by itself, from above: the disc it turns on",
+   "In place, from below"
+  ]
+ },
+ "throwStyle": {
+  "values": [
+   "built-in",
+   "bracket",
+   "stand",
+   "nail",
+   "bricktracks"
+  ],
+  "views": [
+   "",
+   "Its parts, taken apart"
+  ]
+ },
+ "btEyeHole": {
+  "values": [
+   "3.3",
+   "3.8"
+  ],
+  "views": [
+   "One eye from above",
+   "Where the eyes are: one each side"
+  ]
+ },
+ "leverHousing": {
+  "values": [
+   "arm",
+   "crossbar"
+  ],
+  "views": [
+   ""
+  ]
+ },
+ "threeWayLevers": {
+  "values": [
+   "1",
+   "2"
+  ],
+  "views": [
+   "",
+   "Its parts, taken apart"
+  ]
+ },
+ "slipLevers": {
+  "values": [
+   "corner",
+   "reference",
+   "straight"
+  ],
+  "views": [
+   "From above"
+  ]
+ },
+ "boxedThrow": {
+  "values": [
+   "nail",
+   "slider"
+  ],
+  "views": [
+   ""
+  ]
+ },
+ "throwAction": {
+  "values": [
+   "detent",
+   "overcentre",
+   "snap"
+  ],
+  "views": [
+   "",
+   "Its parts, taken apart"
+  ]
+ },
+ "throwSide": {
+  "values": [
+   "auto",
+   "left",
+   "right"
+  ],
+  "views": [
+   "From above, the lever on one side or the other"
+  ]
+ },
+ "leverOffset": {
+  "values": [
+   "1",
+   "3"
+  ],
+  "views": [
+   ""
+  ]
+ },
+ "throwBallast": {
+  "values": [
+   "false",
+   "true"
+  ],
+  "views": [
+   ""
+  ]
+ },
+ "checkRailLen": {
+  "values": [
+   "3.75",
+   "8"
+  ],
+  "views": [
+   "A crossing from above (orange: where the check rails differ)"
+  ]
+ },
+ "checkRailW": {
+  "values": [
+   "1",
+   "3"
+  ],
+  "views": [
+   "A crossing's check rails from above (orange: where they differ)"
+  ]
+ },
+ "checkRailFlare": {
+  "values": [
+   "1.5",
+   "4"
+  ],
+  "views": [
+   "A crossing's check rails from above: their bent ends (orange: where they differ)"
+  ]
+ },
+ "flangeway": {
+  "values": [
+   "3",
+   "4"
+  ],
+  "views": [
+   "A crossing from above: the gaps beside the rails (orange: where they differ)"
+  ]
+ },
+ "flangewayDepth": {
+  "values": [
+   "3",
+   "6"
+  ],
+  "views": [
+   "A crossing cut where one rail runs into another: how far down the gap for the flanges goes",
+   "From above (orange: where it's cut deeper)"
+  ]
+ },
+ "bankRampAt": {
+  "values": [
+   "straight",
+   "curve"
+  ],
+  "views": [
+   "From the outside, heights stretched 6 times and coloured: blue is level, red is where the outer rail is highest"
+  ]
+ },
+ "bankRampStuds": {
+  "values": [
+   "16",
+   "40"
+  ],
+  "views": [
+   "From the outside, heights stretched 6 times and coloured: how long the outer rail takes to rise"
+  ]
+ },
+ "bankClimb": {
+  "values": [
+   "40",
+   "150"
+  ],
+  "views": [
+   "From the outside, heights stretched 6 times and coloured: a gentler climb needs a longer ramp"
+  ]
+ },
+ "bufferStyle": {
+  "values": [
+   "frame",
+   "blocks"
+  ],
+  "views": [
+   ""
+  ]
+ },
+ "bufferPostPlates": {
+  "values": [
+   "8",
+   "14"
+  ],
+  "views": [
+   ""
+  ]
+ },
+ "bufferBeamBottom": {
+  "values": [
+   "2",
+   "8"
+  ],
+  "views": [
+   "Seen along the track (orange: where the beam differs)"
+  ]
+ },
+ "bufferBeamTop": {
+  "values": [
+   "12",
+   "18"
+  ],
+  "views": [
+   "Seen along the track (orange: where the beam differs)"
+  ]
+ },
+ "bufferPinHoles": {
+  "values": [
+   "true",
+   "false"
+  ],
+  "views": [
+   "The posts' faces"
+  ]
+ },
+ "printBedX": {
+  "values": [
+   "256",
+   "160"
+  ],
+  "views": [
+   "Its biggest part on the print bed, X left to right",
+   "The parts the track is cut into"
+  ]
+ },
+ "printBedY": {
+  "values": [
+   "256",
+   "160"
+  ],
+  "views": [
+   "Its biggest part on the print bed, Y front to back",
+   "The parts the track is cut into"
+  ]
+ },
+ "cutParts": {
+  "values": [
+   "yes",
+   "no"
+  ],
+  "views": [
+   "Each part its own colour, pulled apart"
+  ]
+ },
+ "splitTrack": {
+  "values": [
+   "bed",
+   "lengths"
+  ],
+  "views": [
+   "Each part its own colour, pulled apart"
+  ]
+ },
+ "pieceLengthStuds": {
+  "values": [
+   "16",
+   "8"
+  ],
+  "views": [
+   ""
+  ]
+ },
+ "baseplate": {
+  "values": [
+   "0",
+   "16",
+   "32",
+   "48",
+   "64",
+   "96"
+  ],
+  "views": [
+   "The track (each part its own colour) over its baseplates (green): cut at their edges"
+  ]
+ },
+ "baseplateX": {
+  "values": [
+   "0",
+   "8"
+  ],
+  "views": [
+   "The baseplates (green) moved left or right under the track, and its cuts with them"
+  ]
+ },
+ "baseplateY": {
+  "values": [
+   "0",
+   "8"
+  ],
+  "views": [
+   "The baseplates (green) moved up or down under the track, and its cuts with them"
+  ]
+ },
+ "studsAtCuts": {
+  "values": [
+   "off",
+   "whole",
+   "split"
+  ],
+  "views": [
+   "Along a cut, from above, the two parts pulled apart"
+  ]
+ },
+ "slipCuts": {
+  "values": [
+   "none",
+   "reference"
+  ],
+  "views": [
+   "Each part its own colour"
+  ]
+ },
+ "pathSquare": {
+  "values": [
+   "false",
+   "true"
+  ],
+  "views": [
+   "Where the cut crosses the branch, its parts pulled apart",
+   "The whole switch"
+  ]
+ },
+ "jointCuts": {
+  "values": [
+   "false",
+   "true"
+  ],
+  "views": [
+   ""
+  ]
+ },
+ "legoTrack": {
+  "values": [
+   "lego",
+   "lego-only",
+   "print"
+  ],
+  "views": [
+   ""
+  ]
+ },
+ "boughtBallast": {
+  "values": [
+   "each",
+   "together"
+  ],
+  "views": [
+   "The ballast's parts pulled apart, LEGO's switch (green) lifted off",
+   "The ballast alone, from above"
+  ]
+ },
+ "joint": {
+  "values": [
+   "lego",
+   "dovetail",
+   "butt",
+   "flataxle",
+   "axle"
+  ],
+  "views": [
+   "The two parts pulled apart at the cut",
+   "One part's cut end, straight on (its axle holes, if it has any)",
+   "From below"
+  ]
+ },
+ "axleStuds": {
+  "values": [
+   "2",
+   "4"
+  ],
+  "views": [
+   "Cut level with the axle holes, from above: how far each goes in (orange: further than with the other)"
+  ]
+ },
+ "tongueRails": {
+  "values": [
+   "all",
+   "square"
+  ],
+  "views": [
+   "A crossing pulled apart at its cut",
+   "One part's cut end"
+  ]
+ },
+ "endSupports": {
+  "values": [
+   "true",
+   "false"
+  ],
+  "views": [
+   "A track's end as it prints, the supports to break off orange",
+   "Close on one rail's end, from low down"
+  ]
+ },
+ "pegOnBallast": {
+  "values": [
+   "false",
+   "true"
+  ],
+  "views": [
+   "A track's end (the peg and clip orange)"
+  ]
+ },
+ "axleHoles": {
+  "values": [
+   "false",
+   "true"
+  ],
+  "views": [
+   "A track's end, straight on: the holes for LEGO axles in its bed",
+   "Cut level with the holes, from above"
+  ]
+ },
+ "labelText": {
+  "values": [
+   "none",
+   "YARD"
+  ],
+  "views": [
+   "Underneath (the engraving coloured orange)"
+  ]
+ },
+ "labelSize": {
+  "values": [
+   "true",
+   "false"
+  ],
+  "views": [
+   "Underneath (the engraving coloured orange)"
+  ]
+ },
+ "labelGauge": {
+  "values": [
+   "false",
+   "true"
+  ],
+  "views": [
+   "Underneath (the engraving coloured orange)"
+  ]
+ },
+ "labelParts": {
+  "values": [
+   "true",
+   "false"
+  ],
+  "views": [
+   "Underneath (the engraving coloured orange)"
+  ]
+ },
+ "studFit": {
+  "values": [
+   "0.18",
+   "0.5"
+  ],
+  "views": [
+   "Two studs from above (orange: the ring between a tight stud and a loose one)",
+   "The studs from the side"
+  ]
+ },
+ "antistudFit": {
+  "values": [
+   "-0.09",
+   "0.4"
+  ],
+  "views": [
+   "The tubes from below (orange: where a tight fit and a loose one differ)"
+  ]
+ },
+ "axleFit": {
+  "values": [
+   "0.1",
+   "0.3"
+  ],
+  "views": [
+   "An axle hole, straight on (orange: where a tight one and a loose one differ)",
+   "Where it is: a monorail track's end"
+  ]
+ },
+ "couponStudFit": {
+  "values": [
+   "0.18",
+   "0.3"
+  ],
+  "views": [
+   "The middle coupon: its fit is engraved on it, its studs that size",
+   "The whole row"
+  ]
+ },
+ "couponAntistudFit": {
+  "values": [
+   "-0.09",
+   "0.1"
+  ],
+  "views": [
+   "The middle coupon: its fit is engraved on it",
+   "The same from below: its tubes"
+  ]
+ },
+ "couponStep": {
+  "values": [
+   "0.05",
+   "0.1"
+  ],
+  "views": [
+   "Three coupons in a row: the fits engraved on them further apart"
+  ]
+ },
+ "couponCount": {
+  "values": [
+   "7",
+   "5",
+   "9"
+  ],
+  "views": [
+   ""
+  ]
+ },
+ "monoEndStuds": {
+  "values": [
+   "side",
+   "top",
+   "none"
+  ],
+  "views": [
+   ""
+  ]
+ },
+ "monoAxleHoles": {
+  "values": [
+   "true",
+   "false"
+  ],
+  "views": [
+   ""
+  ]
+ },
+ "monoAxleLengthStuds": {
+  "values": [
+   "2",
+   "6"
+  ],
+  "views": [
+   "Cut level with the axle holes, from above: how far they go in"
+  ]
+ },
+ "monoAntistudFit": {
+  "values": [
+   "0.1",
+   "0.5"
+  ],
+  "views": [
+   "An end from below: where LEGO's studs go in (orange: where a tight fit and a loose one differ)"
+  ]
+ },
+ "monoLegoAntistud": {
+  "values": [
+   "short",
+   "lego"
+  ],
+  "views": [
+   "Cut along an end: how deep the hollow for LEGO's studs is",
+   "From below"
+  ]
+ },
+ "monoLabels": {
+  "values": [
+   "name",
+   "part",
+   "none"
+  ],
+  "views": [
+   "Underneath (the engraving coloured orange)"
+  ]
+ },
+ "monoSwitchFit": {
+  "values": [
+   "0.3",
+   "0.6"
+  ],
+  "views": [
+   "The points from above (orange: where the gaps round the moving parts differ)",
+   "Its parts, taken apart"
+  ]
+ },
+ "monoBank": {
+  "values": [
+   "0",
+   "10"
+  ],
+  "views": [
+   "Cut across the middle of the curve: its top level, or leaning in",
+   "The whole curve"
+  ]
+ },
+ "monoBankRampStuds": {
+  "values": [
+   "10",
+   "20"
+  ],
+  "views": [
+   "Coloured by height, from above: how soon the outer side is up",
+   "From the side, heights stretched 3 times"
+  ]
+ },
+ "monoSupportStuds": {
+  "values": [
+   "0",
+   "16"
+  ],
+  "views": [
+   ""
+  ]
+ },
+ "monoSupportBricks": {
+  "values": [
+   "5",
+   "10"
+  ],
+  "views": [
+   ""
+  ]
+ },
+ "monoSupportPlates": {
+  "values": [
+   "0",
+   "2"
+  ],
+  "views": [
+   "From the side: the track two plates (6.4 mm) higher"
+  ]
+ },
+ "monoSupportBaseXStuds": {
+  "values": [
+   "4",
+   "8"
+  ],
+  "views": [
+   "A support's base wider across the track"
+  ]
+ },
+ "monoSupportBaseYStuds": {
+  "values": [
+   "4",
+   "8"
+  ],
+  "views": [
+   "A support's base longer along the track"
+  ]
+ },
+ "monoSupportAntistud": {
+  "values": [
+   "true",
+   "false"
+  ],
+  "views": [
+   "One support from below"
+  ]
+ },
+ "monoSupportBaseStuds": {
+  "values": [
+   "true",
+   "false"
+  ],
+  "views": [
+   "One support by itself"
+  ]
+ },
+ "monoSupportSolid": {
+  "values": [
+   "false",
+   "true"
+  ],
+  "views": [
+   "One support by itself"
+  ]
+ },
+ "monoRampJoint": {
+  "values": [
+   "axles",
+   "noaxles",
+   "apart"
+  ],
+  "views": [
+   "The support in the middle, from the side: where the ramp is cut, and how high the support reaches",
+   "Pulled apart there, from low down"
+  ]
+ }
 }

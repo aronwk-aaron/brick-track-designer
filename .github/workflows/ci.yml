@@ -9,6 +9,13 @@ on:
 permissions:
   contents: read
 
+# The newest push to a branch or a pull request is the one that matters: the run before it is stopped. (Twenty merges in
+# a row each queued a run of their own, and the newest, the one to publish, waited two hours behind the others. On main
+# too: the newest commit has all the ones before it, and pages.yml publishes only a commit whose run finished and passed)
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   commit-lint:
     name: Conventional Commits
