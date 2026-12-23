@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Route } from '../src/route/route';
+import { TEMPLATES, toRoutes } from '../src/app/design';
+import { type Route, routeLength, routePose } from '../src/route/route';
 import { solve } from '../src/route/solver';
 import { planCuts } from '../src/app/tiles';
 
@@ -22,6 +23,15 @@ describe('switches (switch.scad geometry)', () => {
     expect(frog).toHaveLength(1);
     expect(frog[0].point[1]).toBeCloseTo(160, 2);
     expect(sol.splits).toHaveLength(1);
+  });
+  // (found in a template once its tracks were placed exactly, to six decimals of a stud: two sets of points in one place,
+  // 2800 mm3 of one's blades in the other's)
+  it('two tracks that start a hair apart part at one set of points, whichever starts first', () => {
+    for (const hair of [-0.005, -4e-6, 0, 4e-6, 0.005]) for (const first of ['straight', 'curve'] as const) {
+      const curve: Route = { id: 'L', start: [0, hair, 0], segments: [{ kind: 'arc', radius: 832, angle: 22.5 }] };
+      const sol = solve(first === 'straight' ? [straight(328), curve] : [curve, straight(328)]);
+      expect(sol.splits, `${hair} mm, the ${first} first`).toHaveLength(1);
+    }
   });
 });
 
@@ -70,5 +80,30 @@ describe('crossings', () => {
     expect(sol.crossings).toHaveLength(4);
     expect(sol.checkRails.length).toBeGreaterThan(0);
     for (const c of sol.crossings) expect(c.angle).toBeCloseTo(22.5, 2);
+  });
+});
+
+// Where two tracks of a template join end to end, their ends meet: neither lies in the other, nor beside it, nor turned,
+// by more than a hair (the tracks as drawn, nothing built). Found: the combo and loop sets' tracks had been placed to a few hundredths of a mm
+// and a few thousandths of a degree, some of them into each other by that, and the parts printed there shared up to 15 mm3.
+/** (mm, degrees) How far one end may be in the other (IN), short of it (GAP), beside it (SIDE), and turned (TURN). */
+const IN = 0.02, GAP = 0.05, SIDE = 0.02, TURN = 0.0045;
+/** Not yet: its cut path is laid for its tracks where they are (assembled.shared.ts KNOWN has what its parts share by it). */
+const NOT_YET = ['T-junction R104 and R120'];
+
+describe('tracks joined end to end in a template', () => {
+  it('meet', () => {
+    const out: string[] = [];
+    for (const [name, d] of Object.entries(TEMPLATES)) if (!NOT_YET.includes(name)) {
+      // (each end, its heading outward)
+      const ends = toRoutes(d).flatMap((rt) => { const a = routePose(rt, 0), b = routePose(rt, routeLength(rt)); return [{ id: `${rt.id} start`, x: a[0], y: a[1], h: a[2] + 180 }, { id: `${rt.id} end`, x: b[0], y: b[1], h: b[2] }]; });
+      ends.forEach((p, i) => ends.slice(i + 1).forEach((q) => {
+        const dx = q.x - p.x, dy = q.y - p.y, turn = ((q.h - p.h) % 360 + 720) % 360 - 180;
+        if (Math.hypot(dx, dy) > 1 || Math.abs(turn) > 1) return;
+        const h = (p.h * Math.PI) / 180, gap = -Math.sin(h) * dx + Math.cos(h) * dy, side = Math.cos(h) * dx + Math.sin(h) * dy;
+        if (gap < -IN || gap > GAP || Math.abs(side) > SIDE || Math.abs(turn) > TURN) out.push(`${name}: ${p.id} and ${q.id}: gap ${gap.toFixed(3)}, side ${side.toFixed(3)}, turned ${turn.toFixed(4)}`);
+      }));
+    }
+    expect(out.join('\n')).toBe('');
   });
 });
