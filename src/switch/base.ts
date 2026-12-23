@@ -2774,7 +2774,10 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   const couplerXs = (yc: number) => {
     const rs = cutRails(yc), live = reach(yc), rL = live[live.length - 1], rR = live[0];
     if (!live.length) return [];
-    const xl = railPoint(rL, routeSOf(rL, [0, yc], 0, -1, 26), -G)[0] - 12 + 5, xr = railPoint(rR, routeSOf(rR, [0, yc], 0, -1, 26), +G)[0] + 12 - 5;
+    let xl = railPoint(rL, routeSOf(rL, [0, yc], 0, -1, 26), -G)[0] - 12 + 5, xr = railPoint(rR, routeSOf(rR, [0, yc], 0, -1, 26), +G)[0] + 12 - 5;
+    // (past a shorter track's end: the rest as they cross the cut. The nearest place on a branch turned well away from the
+    // straight is not where it crosses: the pegs stood beside its tie)
+    if (live.length < nRoutes) { xl = plan.railCross(rL, -G, yc)[0] - 12 + 5; xr = plan.railCross(rR, +G, yc)[0] + 12 - 5; }
     const ok: number[] = [];
     for (let x = xl; x <= xr + 1e-9; x += 0.5) if (Math.min(...rs.map((r) => Math.abs(x - r[0]))) >= 9) ok.push(x);
     const mid = (xl + xr) / 2, got: number[] = [];
