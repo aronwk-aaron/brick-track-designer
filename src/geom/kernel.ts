@@ -266,7 +266,10 @@ function mended(w: Wasm, m: Solid, mesh: Mesh3, bad: Solid): Solid {
   if (is(flatten(near, mesh.tris, epsMid), middle, epsMid, true)) return best;
   const flat1 = flatten(mesh.v, mesh.tris, epsHere), bare = unneedle(flat1.v, flat1.tris, 1.5 * epsHere), thin = flatten(bare.v, bare.tris, epsHere);
   if (is(thin, here, epsHere) || is(flatten(thin.v, thin.tris, NEAR_FLAT), here, NEAR_FLAT)) return best;
-  is({ v: about(thin.v, middle), tris: thin.tris }, middle, epsMid);
+  // (about its middle without its needles: the ones got rid of where it lies, then its own)
+  if (is({ v: about(thin.v, middle), tris: thin.tris }, middle, epsMid)) return best;
+  const flat2 = flatten(near, mesh.tris, epsMid), bare2 = unneedle(flat2.v, flat2.tris, 1.5 * epsMid);
+  is(flatten(bare2.v, bare2.tris, epsMid), middle, epsMid);
   return best;
 }
 export function flat<M>(w: Wasm, m: M, supports = true): M {
