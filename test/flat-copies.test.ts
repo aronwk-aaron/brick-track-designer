@@ -24,7 +24,7 @@ describe('a part\'s copy and its file keep all of it', { timeout: 600000 }, () =
     const out = unfold(v, t, 1e-5, tri)!, m = new w.Manifold(new w.Mesh({ numProp: 3, vertProperties: v, triVerts: out }));
     expect(m.volume()).toBeCloseTo(1000, 6);
     expect(Math.max(...[...out].map((i) => v[3 * i]))).toBe(10);
-    // (opened instead: the sheet a few thousandths thick, the box as it was)
+    // (undone instead: the box as it was, to a hair)
     const b = blunt(v, t, 1e-5)!, o = new w.Manifold(new w.Mesh({ numProp: 3, vertProperties: b.v, triVerts: b.tris }));
     expect(Math.abs(o.volume() - 1000)).toBeLessThan(0.2);
     // (and a mesh with none has nothing done to it)

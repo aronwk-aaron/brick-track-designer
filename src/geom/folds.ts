@@ -6,7 +6,7 @@
 // off a rail's side on the R40 yard. Here such a sheet is taken out of the mesh, before the kernel reads it (unfold):
 // the flat patch it's in drawn again from the patch's own edge, which the sheet, folded back on itself, is no part of.
 // No corner is moved, and the volume is what it was. Where faces of the part touch over some of them, both real, the
-// folds at the end of the touch are opened by a couple of thousandths of a mm instead (blunt), so the kernel doesn't
+// folds at the end of the touch are undone by a couple of thousandths of a mm instead (blunt), so the kernel doesn't
 // take the one for the other.
 
 type P2 = [number, number];
@@ -18,9 +18,13 @@ const next = (h: number) => (h % 3 === 2 ? h - 2 : h + 1);
 
 /** A mesh's triangles by their sides: each side's other half (undefined: a side that isn't shared by just two), each triangle's normal, and twice its area. */
 function sidesOf(v: Float32Array, tris: Uint32Array) {
-  const nh = tris.length, nt = nh / 3, nv = v.length / 3, pair = new Int32Array(nh), side = new Map<number, number>();
-  for (let h = 0; h < nh; h++) { const k = tris[h] * nv + tris[next(h)]; if (side.has(k)) return undefined; side.set(k, h); }
-  for (let h = 0; h < nh; h++) { const q = side.get(tris[next(h)] * nv + tris[h]); if (q === undefined) return undefined; pair[h] = q; }
+  const nh = tris.length, nt = nh / 3, nv = v.length / 3, pair = new Int32Array(nh);
+  // (the sides setting out from each corner, one after another)
+  const first = new Int32Array(nv).fill(-1), after = new Int32Array(nh);
+  /** The side from corner a to b (-1: none). */
+  const side = (a: number, b: number) => { for (let h = first[a]; h >= 0; h = after[h]) if (tris[next(h)] === b) return h; return -1; };
+  for (let h = 0; h < nh; h++) { const a = tris[h]; if (side(a, tris[next(h)]) >= 0) return undefined; after[h] = first[a]; first[a] = h; }
+  for (let h = 0; h < nh; h++) if ((pair[h] = side(tris[next(h)], tris[h])) < 0) return undefined;
   const n = new Float64Array(nh), area = new Float64Array(nt);
   for (let t = 0; t < nt; t++) {
     const a = 3 * tris[3 * t], b = 3 * tris[3 * t + 1], c = 3 * tris[3 * t + 2];
@@ -88,7 +92,7 @@ export function unfold(v: Float32Array, tris: Uint32Array, eps: number, triangul
     const want = Math.abs(net * N[ax]), slack = 1e-3 * want + 1e-4;
     if (Math.abs(sum - want) > slack || abs - Math.abs(sum) > slack) continue;
     // (nor with a side there is already elsewhere in the mesh, or in another patch drawn: which goes with which couldn't be told)
-    const sides = got.flatMap((q) => [0, 1, 2].map((k) => ids[q[k]] * nv + ids[q[(k + 1) % 3]])), taken = (k: number) => { const g = side.get(k); return news.has(k) || (g !== undefined && !inPatch(g)); };
+    const sides = got.flatMap((q) => [0, 1, 2].map((k) => ids[q[k]] * nv + ids[q[(k + 1) % 3]])), taken = (k: number) => { const g = side(Math.floor(k / nv), k % nv); return news.has(k) || (g >= 0 && !inPatch(g)); };
     if (new Set(sides).size < sides.length || sides.some(taken)) continue;
     for (const k of sides) news.add(k);
     for (const y of patch) gone[y] = 1;
@@ -103,10 +107,12 @@ export function unfold(v: Float32Array, tris: Uint32Array, eps: number, triangul
 }
 
 /**
- * The mesh with each fold left in it opened: a corner put in half way along it for each of its two faces, a little apart
- * (either side of the plane), and the gap between closed by two thin triangles. Where the part is all round the fold (two faces
- * touching end there), into the part, so the faces part by that; where it's the edge of a sheet, out of it, so the sheet has that
- * thickness. eps: as unfold's. undefined: no folds.
+ * The mesh with each fold left in it undone: a corner put in half way along it for each of its two faces, a little apart
+ * (either side of the plane), and the two joined by two thin triangles. Where the part is all round the fold (two faces
+ * touching end there), each a hair on into the other side, so nothing's between them; where it's the edge of a sheet, the same way, so
+ * the sheet has a hair less than no thickness. Either way a cut through the part there (its outline at a height) is as it
+ * was: opened the other way, a touch was a slit a hair wide in it, and the underside's tubes and rim kept clear of that.
+ * eps: as unfold's. undefined: no folds.
  */
 export function blunt(v: Float32Array, tris: Uint32Array, eps: number): { v: Float32Array<ArrayBuffer>; tris: Uint32Array } | undefined {
   const m = sidesOf(v, tris);
@@ -138,7 +144,7 @@ export function blunt(v: Float32Array, tris: Uint32Array, eps: number): { v: Flo
     // (beside it, in the plane, on the side its faces aren't)
     const M = A.map((x, k) => (x + B[k]) / 2), to = c.map((x, k) => x - A[k]), along = to.reduce((q, x, k) => q + x * e[k], 0) / (L * L), off = to.map((x, k) => x - along * e[k]), l = Math.hypot(...off);
     if (!(l > 0)) continue;
-    const into = inside(M.map((x, k) => x - (off[k] / l) * 0.01)) ? -1 : 1, i = nv + more.length / 3;
+    const into = inside(M.map((x, k) => x - (off[k] / l) * 0.01)) ? 1 : -1, i = nv + more.length / 3;
     for (const y of [t, Math.floor(g / 3)]) for (let k = 0; k < 3; k++) more.push(M[k] + into * open * n[3 * y + k]);
     mid.set(h, i); mid.set(g, i + 1);
     strips.push(i, a, i + 1, b, i, i + 1);

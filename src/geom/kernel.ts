@@ -204,16 +204,17 @@ export function setCopyCheck(list: typeof copyCheck) { copyCheck = list; }
 const NEAR_FLAT = 2e-3;
 /**
  * A part's copy where the kernel took a wedge off it (or put one on) as it read its mesh in, as it does where skins of
- * it lie back to back (folds.ts): read in again with those taken out of the mesh, then with any left opened; the same with its needles gone;
- * the same again where it lies, not about its own middle (how near two things are for the kernel to take them for one goes by
- * how far out they are: what one of the two gets wrong the other mostly doesn't); and last, with near enough back to back
- * taken for it. The first that's the part, or the nearest to it, never one further off than bad.
+ * it lie back to back (folds.ts): read in again with those taken out of the mesh, then with any left undone; the same
+ * where it lies, not about its own middle, with its needles gone too (how near two things are for the kernel to take them for
+ * one goes by how far out they are: what one of the two gets wrong the other mostly doesn't); then with near enough back
+ * to back taken for it; and last about its middle without its needles. The first that's the part, or the nearest to it, never one
+ * further off than bad.
  */
 function mended(w: Wasm, m: Solid, mesh: { v: Float32Array<ArrayBuffer>; tris: Uint32Array }, bad: Solid): Solid {
   const v0 = m.volume(), off = (x: Solid) => Math.abs(x.volume() - v0), bb = partBox(m);
   const middle = [0, 1, 2].map((k) => Math.round((bb.min[k] + bb.max[k]) / 2)) as [number, number, number], far = (v: Float32Array) => v.reduce((d, x) => Math.max(d, Math.abs(x)), 0);
   let best = bad;
-  for (const [at, near, thin] of [[middle, 0, false], [middle, 0, true], [[0, 0, 0], 0, false], [[0, 0, 0], 0, true], [[0, 0, 0], NEAR_FLAT, true]] as [[number, number, number], number, boolean][]) {
+  for (const [at, near, thin] of [[middle, 0, false], [[0, 0, 0], 0, true], [[0, 0, 0], NEAR_FLAT, true], [middle, 0, true]] as [[number, number, number], number, boolean][]) {
     const v = mesh.v.map((x, i) => x - at[i % 3]), eps0 = Math.max(2.4e-7 * far(v), 1.2e-7 * far(mesh.v)), eps = near || eps0;
     let q = { v, tris: mesh.tris };
     const flatten = () => { for (let k = 0; k < 4; k++) { const tris = unfold(q.v, q.tris, eps, w.triangulate as Parameters<typeof unfold>[3]); if (!tris) break; q = { v: q.v, tris }; } };
