@@ -21,7 +21,7 @@ import { GRADE_APART, handForward, handS, hasRoll, heightAt, hostedEnds, poseToW
 import { reversedRoute } from '../switch/reverse';
 import { BASE_DEFAULTS, heelOf, switchGeometry } from '../switch/base';
 import { switchGlobals } from '../switch/context';
-import { planPieces, subRoute, toFrame } from '../switch/pieces';
+import { planPieces, subRoute, type SwitchPiece, toFrame } from '../switch/pieces';
 import { networkBody, networkSplits, type SplitParts, throwMoves } from '../switch/network';
 import { findDoubleSlips, slipTrackwork, underHand } from '../switch/dslip';
 import { slipCutPaths } from './slipcuts';
@@ -1408,19 +1408,32 @@ function tracksOverEachOther(routes: Route[], sol: { splits: Split[]; dropped?: 
   return spots;
 }
 
+/** Is q (mm) on the bed of rt between b0 and b1 (half: how far its bed reaches each side)? Not on its very edge or ends. */
+const inBed = (q: [number, number], rt: Route, b0: number, b1: number, half: number, h?: number) => {
+  const t = routeSOf(rt, q);
+  return t > b0 + 1 && t < b1 - 1 && Math.abs(routeLat(rt, q)) < half - 1 && (h === undefined || Math.abs(h - heightAt(rt, t)) < GRADE_APART);
+};
 /**
  * Do the beds of two stretches of track (route A from a0 to a1, B from b0 to b1, mm) lie over each other? half: how far a
  * bed reaches each side. Not where one only runs on from the other's end, nor passing over it on a grade.
  */
 export function bedsMeet(A: Route, a0: number, a1: number, B: Route, b0: number, b1: number, half: number): boolean {
   const over = (P: Route, p0: number, p1: number, Q: Route, q0: number, q1: number) => {
-    for (let s = p0; s <= p1 + 1e-6; s += 4) for (let o = -half; o <= half + 1e-6; o += 8) {
-      const q = railPoint(P, Math.min(s, p1), o), t = routeSOf(Q, q);
-      if (t > q0 + 1 && t < q1 - 1 && Math.abs(routeLat(Q, q)) < half - 1 && Math.abs(heightAt(P, s) - heightAt(Q, t)) < GRADE_APART) return true;
-    }
+    for (let s = p0; s <= p1 + 1e-6; s += 4) for (let o = -half; o <= half + 1e-6; o += 8) if (inBed(railPoint(P, Math.min(s, p1), o), Q, q0, q1, half, heightAt(P, s))) return true;
     return false;
   };
   return over(A, a0, a1, B, b0, b1) || over(B, b0, b1, A, a0, a1);
+}
+/** Points over a switch's levers' arms (mm, the design's), each out to the stud line its arm ends on: none for a nail switch. */
+function armPoints(sw: SwitchPiece): [number, number][] {
+  const w = sw.plan.g.armW, out: [number, number][] = [];
+  for (const v of sw.plan.sets) {
+    if ((v as { nail?: boolean }).nail) continue;
+    const end = v.leverX + v.throwDir * 10, xo = v.throwDir * Math.ceil((v.throwDir * end) / STUD - 1e-6) * STUD, ys = [v.throwY, v.leverY ?? v.throwY];
+    const rects = [[v.throwStockX, xo, Math.min(...ys) - w / 2, Math.max(...ys) + w / 2], ...(v.farRect ? [v.farRect] : [])];
+    for (const [xa, xb, ya, yb] of rects) for (let x = Math.min(xa, xb); x <= Math.max(xa, xb) + 1e-6; x += 4) for (let y = ya; y <= yb + 1e-6; y += 4) out.push(poseToWorld(sw.pose, [x, y]) as [number, number]);
+  }
+  return out;
 }
 
 /** A solid's size as a cache key's part: its volume, and its supports' (carried with it, not in its own). */
@@ -3025,11 +3038,13 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
   })));
   // (guard rails or a third rail on a switch's routes: built as a network piece too, so their ends meet the switch's in
   // one piece; a switch built on its own has none, and the track's connector there had extra rail ends that met nothing)
-  // (a switch whose bed runs into another switch's, or into other track's: a network piece. Each built on its own, with
-  // rigid blades say (sprung ones at an angle to the grid are a network anyway), two bases stood 375 mm3 in each other)
+  // (a switch whose bed, or whose lever's arm, runs into another switch or other track: a network piece, whose levers are put
+  // clear of the track about. Each built on its own, with rigid blades say (sprung ones at an angle to the grid are a
+  // network anyway), one's arm stood 375 mm3 in the other's base)
   const bedHalf = ((design.gaugeStuds + 1) * 8 + 24 + (o.ballast === 'buddy' ? 32 : o.ballast === 'ballast' ? 16 : 0)) / 2;
-  const switchesMeet = pc.switches.some((sw, k) => sw.covers.some(([ri, a, b2]) => pc.rest.some((rt) => bedsMeet(routes[ri], a, b2, rt, 0, routeLength(rt), bedHalf))
-    || pc.switches.some((sw2, k2) => k2 > k && sw2.covers.some(([rj, a2, b3]) => bedsMeet(routes[ri], a, b2, routes[rj], a2, b3, bedHalf)))));
+  const reachOf = pc.switches.map((sw) => ({ beds: sw.covers.map(([ri, a, b2]): [Route, number, number] => [routes[ri], a, b2]), arms: armPoints(sw) }));
+  const meets = (A: typeof reachOf[number], beds: [Route, number, number][]) => beds.some(([rt, a, b2]) => A.beds.some(([ra, a2, b3]) => bedsMeet(ra, a2, b3, rt, a, b2, bedHalf)) || A.arms.some((q) => inBed(q, rt, a, b2, bedHalf)));
+  const switchesMeet = reachOf.some((A, k) => meets(A, pc.rest.map((rt): [Route, number, number] => [rt, 0, routeLength(rt)])) || reachOf.some((B, k2) => k2 !== k && meets(A, B.beds)));
   const extraOnSwitch = pc.switches.some((sw) => sw.covers.some(([ri]) => !!routes[ri].extra));
   // (points on routes with a gauge of their own, mixed gauges: a network piece, each points set built at its routes' gauge)
   // (expert: sleepers edited by hand or a ballast width of its own on a switch's routes: a network piece, which lays them (a switch built on its own has its own bed);
