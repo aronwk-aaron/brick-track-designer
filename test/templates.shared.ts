@@ -10,6 +10,7 @@ import { kernel } from '../src/geom/kernel';
 import { buildDesign, clearBuildCache } from '../src/app/build';
 import { OPTION_DEFAULTS, type PieceOptions, TEMPLATE_GROUPS, TEMPLATES } from '../src/app/design';
 import { cpuMs, slower, workMs } from './speed.shared';
+import { type Built, EDGES, EDGES_FEW, goesTogether, KNOWN } from './assembled.shared';
 import { studFaults } from './studs-apart.shared';
 
 const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
@@ -101,9 +102,15 @@ Object.assign(BUDGET, { 'Narrow-gauge star crossing 45° over two standard track
 Object.assign(BUDGET, { 'Perpendicular turnout R40, three tracks, left': 15, 'Perpendicular turnout R40, three tracks, right': 15 });
 // (the perpendicular section's kit has none of its own: PR 70's two runs 5.7 and 5.0 s, its mirror image 6.6 and 5.2; 1.3 times the slowest is under the 10 below)
 const BUDGET_SMALL = 10; // (a template with no time of its own yet)
-/** only: just these templates of the groups */
-export function templatesBuild(groups: string[], only?: string[]) {
-  for (const [g, names] of TEMPLATE_GROUPS) if (groups.includes(g)) for (const name of names) if (!only || only.includes(name)) it(`${g}: ${name} builds`, async () => {
+/**
+ * only: just these templates of the groups. together: each one's parts go together too (assembled.shared.ts goesTogether,
+ * all its checks), a test of its own from the same build (built again only if that test didn't run): for templates no
+ * assembled-*.test.ts file has. The big sets take as long to build as to check: built twice they'd add half as much again.
+ */
+export function templatesBuild(groups: string[], only?: string[], together = false) {
+  for (const [g, names] of TEMPLATE_GROUPS) if (groups.includes(g)) for (const name of names) if (!only || only.includes(name)) {
+  let built: Built | undefined;
+  it(`${g}: ${name} builds`, async () => {
     const saved = { ...OPTION_DEFAULTS };
     Object.assign(OPTION_DEFAULTS, APP);
     try {
@@ -133,7 +140,10 @@ export function templatesBuild(groups: string[], only?: string[]) {
       // (and on every part: no two studs that touch or overlap, nor tubes, nor pins; each
       // part's own fits (a test print's coupons have their own))
       const faults = studFaults(w, b.pieces, (p) => ({ studD: 4.8, studFit: APP.studFit, antistudFit: APP.antistudFit, ...TEMPLATES[name].options, ...TEMPLATES[name].kit?.find((k) => k.name === p.kit)?.options }));
+      if (together) built = b;
       expect(faults.join(' | ')).toBe('');
     } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
   });
+  if (together) it(`${g}: ${name} goes together`, async () => { const b = built; built = undefined; await goesTogether(name, TEMPLATES[name], KNOWN[name], EDGES[name] ?? EDGES_FEW, b); });
+  }
 }
