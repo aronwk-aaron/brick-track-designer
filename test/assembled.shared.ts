@@ -571,7 +571,7 @@ const RAIL_KINDS = { nub: /has a nub of rail/, stud: /stud at .* is run into|mor
  * the end sleeper's two studs 1.5 studs either side of the centre line stood 0.49 into the wall of the blades'
  * hold-down lip, 6 to 8 mm from a toe at a part's end; on a switch square to the grid too, where stud and wall were one
  * shape with its bump along an axis and it was passed over. Those two studs are left out there, the lip whole:
- * switch/base.ts lipFeet); sliver: a part of track under 1000 mm3 (the yards' ladders: 608 to 884 mm3); check: a
+ * switch/base.ts lipFeet); sliver: a part of track under 1000 mm3 (none now: the yard's ladder had an end connector cut off as a part of its own); check: a
  * check rail with no bed or sleeper under it for more than 24 mm (none now: the R72 pass-through crossings' got a sleeper
  * under the track their long ties stop part way under).
  * ('the double slip as nail switches': nail-switch.test.ts's, the 22.5 degree double slip. The double slip monster
@@ -580,7 +580,7 @@ const RAIL_KINDS = { nub: /has a nub of rail/, stud: /stud at .* is run into|mor
  * pathsplit.ts's cuts too): off the list, the 45 degree double and single slips, the dual gauge 45 degree crossing, the
  * yard ladder and the two return loops.)
  */
-export const RAIL_KNOWN: Record<string, (keyof typeof RAIL_KINDS)[]> = { 'Double slip (22.5°)': ['nub'], 'the double slip as nail switches': ['nub'], 'Yard (R56)': ['nub', 'sliver'], 'monster-switch-6-tracks-double-slips.btd.json': ['nub'], 'monster-switch-6-tracks.btd.json': ['nub'] };
+export const RAIL_KNOWN: Record<string, (keyof typeof RAIL_KINDS)[]> = { 'Double slip (22.5°)': ['nub'], 'the double slip as nail switches': ['nub'], 'Yard (R56)': ['nub'], 'monster-switch-6-tracks-double-slips.btd.json': ['nub'], 'monster-switch-6-tracks.btd.json': ['nub'] };
 
 /**
  * 7. Edges shared by more than two triangles in the printed parts' files (assembly.shared.ts sharedEdges), a template's
