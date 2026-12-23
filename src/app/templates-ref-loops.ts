@@ -2,7 +2,7 @@
 // Each made of the range's own parts as BTD builds them, joined end to end as combos are (templates-ref-combos.ts), and
 // closed by the nearest chain of real parts: where it differs from the library is said at each. What's
 // left of a loop's gap is shared out as hairline gaps between its pieces (0.04 mm at most), none into the next: the parts are
-// as they're printed, and two ends 0.03 mm in each other were 4 mm3 of rail and bed in both (template-joints.test.ts).
+// as they're printed, and two ends 0.03 mm in each other were 4 mm3 of rail and bed in both (solver.test.ts).
 import type { Design } from './design';
 
 /** A set's other hand, as the range's left and right sets are each other's mirror image: across the line its first track starts up
