@@ -1,4 +1,4 @@
-// A long tie reaches out to the side the track beside it is on, whichever way that track is drawn (geom/crossing.ts
+// A long tie isn't made longer away from the track beside it, whichever way that track is drawn (geom/crossing.ts
 // longTie). Found: on the double turnout of R104 and R120 and its T-junction, a straight's sleepers were made longer away
 // from the curve beside it, which is drawn the other way, and stood in the next part's: 480 to 727 mm3.
 import { describe, expect, it } from 'vitest';
@@ -12,7 +12,7 @@ import { drop, overlaps, parts } from './assembled.shared';
 const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
 
 describe('long ties and the tracks beside them', { timeout: 900000 }, () => {
-  it('two tracks drawn the same way or opposite ways: the same sleepers', async () => {
+  it('beside a track drawn the same way or the other way, no sleeper runs out on the free side', async () => {
     const w = await kernel(), sc = new Scad(w);
     // (a straight and one leaning out from it at 10 degrees, their long ties across both)
     const build = (back: boolean) => {
@@ -25,7 +25,9 @@ describe('long ties and the tracks beside them', { timeout: 900000 }, () => {
     // (nothing of either sleeper out on the straight's free side: its own end's 32 mm)
     expect(one.left).toBeCloseTo(-32, 1);
     expect(other.left).toBeCloseTo(-32, 1);
-    expect(Math.abs(other.area - one.area)).toBeLessThan(0.05 * one.area);
+    // (and the track beside has sleepers under it either way, out to its own ends)
+    expect(other.right).toBeCloseTo(one.right, 0);
+    expect(other.area).toBeGreaterThan(0.7 * one.area);
   });
   for (const name of ['Double turnout R104 and R120, right', 'T-junction R104 and R120']) it(`${name}: no sleeper of one part in another's`, async () => {
     const saved = { ...OPTION_DEFAULTS };
