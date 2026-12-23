@@ -2028,22 +2028,24 @@ function studsStanding({ w }: Scad, track: Track, m: Man, pts: [number, number][
 }
 
 /**
- * Where a track ends well inside a piece, another going on past it (a switch whose branch is drawn on): no cut near that
- * end. On sleepers the end connector's two sides are held by the last sleeper before it: a cut nearer the end than that
- * sleeper's middle left the connector a part of its own, in two pieces (a corner of it, 16 x 8 mm of bed and a rail end,
- * loose: 625 mm3 on the R56 switch with its turnout curve). On a solid bed or ballast, clear of the connector itself.
+ * Where no cut goes by a track's end inside a piece (P: the end; into: 1 at its start, -1 at its end, the way back along
+ * it), other track going on past it. On sleepers the end connector's two sides are held by the last sleeper before it: a
+ * cut nearer the end than that sleeper's middle left the connector a part of its own, or two (the R56 switch with its
+ * turnout curve: 1379 and 625 mm3, in one file). On a solid bed or ballast, clear of the connector itself.
  */
-function endsInside(b: PieceBuild, routes: Route[], box: Rect): Keep[] {
-  const { o, track } = b, back = b.sleepered ? ((o.sleeperGapStuds ?? 2) + (o.sleeperWidthStuds ?? 2) / 2) * STUD : 0, out: Keep[] = [];
-  for (const rt of routes) for (const [s, into] of [[0, 1], [routeLength(rt), -1]] as const) {
-    const P = routePose(rt, s), hw = sleeperLenOf(rt, track.c.sleeperLen) / 2;
-    // (another track joined on to it there: no end of its own)
-    if (routes.some((r2) => r2 !== rt && [0, routeLength(r2)].some((v) => { const q = routePose(r2, v); return Math.hypot(q[0] - P[0], q[1] - P[1]) < 1; }))) continue;
-    if (P[0] < box[0] + 24 || P[0] > box[2] - 24 || P[1] < box[1] + 24 || P[1] > box[3] - 24) continue;
-    // (kept 7.9 clear of: up to that sleeper's middle, where a cut may go as it does through any sleeper)
-    for (let y = 0; y <= back + 1e-9; y += STUD) for (let x = -hw; x <= hw + 1e-9; x += STUD) { const q = poseToWorld(P, [x, into * y]); out.push([q[0], q[1], 10, 7.9]); }
-  }
+function endKeep(b: PieceBuild, rt: Route, P: Pose, into: number): Keep[] {
+  const { o, track } = b, hw = sleeperLenOf(rt, track.c.sleeperLen) / 2, out: Keep[] = [];
+  const back = b.sleepered ? ((o.sleeperGapStuds ?? 2) + (o.sleeperWidthStuds ?? 2) / 2) * STUD : 0;
+  // (kept 7.9 clear of: up to that sleeper's middle, where a cut may go as it does through any sleeper)
+  for (let y = 0; y <= back + 1e-9; y += STUD) for (let x = -hw; x <= hw + 1e-9; x += STUD) { const q = poseToWorld(P, [x, into * y]); out.push([q[0], q[1], 10, 7.9]); }
   return out;
+}
+/** The ends of a piece's tracks well inside it (not at its edges, where a part's ends are, nor where another track joins on), kept clear of. */
+function endsInside(b: PieceBuild, routes: Route[], box: Rect): Keep[] {
+  return routes.flatMap((rt) => ([[0, 1], [routeLength(rt), -1]] as const).flatMap(([s, into]) => {
+    const P = routePose(rt, s), joined = routes.some((r2) => r2 !== rt && [0, routeLength(r2)].some((v) => { const q = routePose(r2, v); return Math.hypot(q[0] - P[0], q[1] - P[1]) < 1; }));
+    return joined || P[0] < box[0] + 24 || P[0] > box[2] - 24 || P[1] < box[1] + 24 || P[1] > box[3] - 24 ? [] : endKeep(b, rt, P, into);
+  }));
 }
 
 /** rebuild: (sleepers) the piece built again with the bed kept across the cut lines (crossing.ts bedAt). */
@@ -2316,11 +2318,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
     /** The ends of its pieces well inside m (not at its edges, where a part's ends are): points across each connector, kept out of every cut. */
     const endKeeps = (m: Man): Keep[] => {
       const bb = m.boundingBox(), inside = (q: Pose) => q[0] > bb.min[0] + 24 && q[0] < bb.max[0] - 24 && q[1] > bb.min[1] + 24 && q[1] < bb.max[1] - 24;
-      return ownEnds.filter((e) => inside(e.P)).flatMap((e) => {
-        const hw = sleeperLenOf(e.rt, track.c.sleeperLen) / 2, out: Keep[] = [];
-        for (let x = -hw; x <= hw + 1e-9; x += 8) { const q = poseToWorld(e.P, [x, e.into * 2]); out.push([q[0], q[1], 10, 8]); }
-        return out;
-      });
+      return ownEnds.filter((e) => inside(e.P)).flatMap((e) => endKeep(b, e.rt, e.P, e.into));
     };
     // (each of its pieces a bought track piece, if it is one, ordinary ends both sides: a 16-stud straight LEGO's (53401),
     // BrickTracks' 1/2, 1/4 and 1/10 straights, LEGO's R40 curves and BrickTracks' R56 to R120 ones; none crossing another)

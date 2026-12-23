@@ -14,7 +14,8 @@ const LEGO = [{ kind: 'curve' as const, radius: 40, angle: 36.8699 }, { kind: 'c
 describe('a switch with one track longer than the other', { timeout: 600000 }, () => {
   const cases: [string, number, Design['routes'][number]['segs'], Partial<PieceOptions>][] = [
     ['the straight on to 96 studs', 96, LEGO, {}], ['the same on ballast', 96, LEGO, { ballast: 'ballast' }],
-    ['the branch 48 studs longer', 32, [...LEGO, { kind: 'straight', studs: 48 }], {}], // (cut to fit the bed 16 mm before the straight's end: its end connector a part of its own, in two pieces, 1379 and 625 mm3)
+    ['the branch 48 studs longer', 32, [...LEGO, { kind: 'straight', studs: 48 }], {}],
+    // (cut to fit the bed 16 mm before the straight's end: its end connector a part of its own, in two pieces, 1379 and 625 mm3)
     ['the R56 switch with its turnout curve', 32, [{ kind: 'curve', radius: 56, angle: 31.891 }, { kind: 'curve', radius: 56, angle: 58.109 }], {}],
     ['the branch a quarter circle', 40, [{ kind: 'curve', radius: 72, angle: 90 }], {}],
   ];
