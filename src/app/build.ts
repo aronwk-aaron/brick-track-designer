@@ -739,6 +739,8 @@ export function gradeAt(r: Design['routes'][number], L: number, s: number): numb
   const h0 = (r.monoHeight ?? 0) * 3.2, h1 = (r.monoHeightEnd ?? r.monoHeight ?? 0) * 3.2;
   return L > 0 ? h0 + ((h1 - h0) * Math.min(L, Math.max(0, s))) / L : h0;
 }
+/** (mm) A LEGO stack under raised track this far off the track's height there, or less, isn't said: a piece on it lies as good as even. */
+const STACK_OFF = 0.5;
 /** A train route's grade, % (its rise over its length). */
 export function gradeOf(r: Design['routes'][number]): number {
   const rt = toRoutes({ version: 1, gaugeStuds: 4, routes: [r] })[0], L = rt ? routeLength(rt) : 0;
@@ -894,11 +896,14 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
   }
   const scad = new Scad(w);
   let n = 0, unseated = 0;
+  // (LEGO goes up in whole plates: how far each stack's top is off the track's height there, more than STACK_OFF counted)
+  let stacksUp = 0, stacksOff = 0, worstOff = 0;
+  const stackAt = (h: number, plates: number) => { const off = Math.abs(plates * 3.2 - h); stacksUp++; if (off > STACK_OFF) { stacksOff++; worstOff = Math.max(worstOff, off); } };
   for (const tw of towers) {
     const { q, levels, slopes, plain } = tw, top = levels[levels.length - 1];
     // (one level, lower than a brick and a beam: LEGO plates under the track's middle, printed or not)
     if (levels.length === 1 && (o.raisedOn === 'lego' ? !lowerNear([q[0], q[1]], top + ballastH, 40).length : top < 9.6 - 1e-6)) {
-      const pl = Math.round(top / 3.2); addPart('3007', 'Brick 2 x 8', Math.floor(pl / 3)); addPart('3034', 'Plate 2 x 8', pl % 3);
+      const pl = Math.round(top / 3.2); stackAt(top, pl); addPart('3007', 'Brick 2 x 8', Math.floor(pl / 3)); addPart('3034', 'Plate 2 x 8', pl % 3);
       stacks.push(...boxTris(q, 64, 16, pl * 3.2));
       continue;
     }
@@ -910,7 +915,7 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
         stacks.push(...boxTris([pq[0], pq[1], q[2]], 16, 16, pl * 3.2));
       }
       unseated += plain.filter(Boolean).length;
-      for (const h of levels) { addPart('91988', 'Plate 2 x 14', 2); const b = boxTris(q, 112, 16, 6.4); for (let i = 2; i < b.length; i += 3) b[i] += Math.round(h / 3.2) * 3.2 - 6.4; stacks.push(...b); }
+      for (const h of levels) { stackAt(h, Math.round(h / 3.2)); addPart('91988', 'Plate 2 x 14', 2); const b = boxTris(q, 112, 16, 6.4); for (let i = 2; i < b.length; i += 3) b[i] += Math.round(h / 3.2) * 3.2 - 6.4; stacks.push(...b); }
       continue;
     }
     const sp = cachedData(`tpillar:${JSON.stringify([levels.map((h) => +h.toFixed(2)), slopes.map((k) => k.map((v) => +v.toFixed(5))), plain])}`, () => arena(w, () => {
@@ -922,6 +927,7 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
     pieces.push({ name: `track-support${++n}`, color: 0x5a6470, positions: pos, stl: sp.stl.slice() });
   }
   if (skipped) warnings.push(`${skipped} of the places a raised track crosses over other track: nothing's put there to hold it up (its pillars would stand in the lower track's way): cross where the track below runs alongside, or carry it on a bridge`);
+  if (stacksOff) warnings.push(`${stacksOff} of the ${stacksUp} LEGO stacks under raised track ${stacksOff === 1 ? 'is' : 'are'} up to ${worstOff.toFixed(1)} mm higher or lower than the track is drawn there (LEGO goes up in whole plates, 3.2 mm): the track climbs in steps over them, not evenly. It's even where it climbs whole plates every 16 studs${o.raisedOn === 'lego' ? ', or on printed pillars a brick or more up' : ''}`);
   if (unseated) warnings.push(`${unseated} of the beams under raised bought track ${unseated === 1 ? 'isn\'t' : 'aren\'t'} under one of its sleepers (the track shares the pillars of the track below it): put tiles on the beam there, so the track rests on it`);
   if (risers.length) pieces.push({ name: 'risers-bought', color: LEGO_COLOR, positions: Float32Array.from(stacks), stl: new Uint8Array(0), lego: risers });
   // (the size as it stands, lifted, with what it stands on; the printed pillars' volume with the track's)
