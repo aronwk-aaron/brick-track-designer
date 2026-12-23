@@ -2027,6 +2027,25 @@ function studsStanding({ w }: Scad, track: Track, m: Man, pts: [number, number][
   });
 }
 
+/**
+ * Where a track ends well inside a piece, another going on past it (a switch whose branch is drawn on): no cut near that
+ * end. On sleepers the end connector's two sides are held by the last sleeper before it: a cut nearer the end than that
+ * sleeper's middle left the connector a part of its own, in two pieces (a corner of it, 16 x 8 mm of bed and a rail end,
+ * loose: 625 mm3 on the R56 switch with its turnout curve). On a solid bed or ballast, clear of the connector itself.
+ */
+function endsInside(b: PieceBuild, routes: Route[], box: Rect): Keep[] {
+  const { o, track } = b, back = b.sleepered ? ((o.sleeperGapStuds ?? 2) + (o.sleeperWidthStuds ?? 2) / 2) * STUD : 0, out: Keep[] = [];
+  for (const rt of routes) for (const [s, into] of [[0, 1], [routeLength(rt), -1]] as const) {
+    const P = routePose(rt, s), hw = sleeperLenOf(rt, track.c.sleeperLen) / 2;
+    // (another track joined on to it there: no end of its own)
+    if (routes.some((r2) => r2 !== rt && [0, routeLength(r2)].some((v) => { const q = routePose(r2, v); return Math.hypot(q[0] - P[0], q[1] - P[1]) < 1; }))) continue;
+    if (P[0] < box[0] + 24 || P[0] > box[2] - 24 || P[1] < box[1] + 24 || P[1] > box[3] - 24) continue;
+    // (kept 7.9 clear of: up to that sleeper's middle, where a cut may go as it does through any sleeper)
+    for (let y = 0; y <= back + 1e-9; y += STUD) for (let x = -hw; x <= hw + 1e-9; x += STUD) { const q = poseToWorld(P, [x, into * y]); out.push([q[0], q[1], 10, 7.9]); }
+  }
+  return out;
+}
+
 /** rebuild: (sleepers) the piece built again with the bed kept across the cut lines (crossing.ts bedAt). */
 function addTrack(b: PieceBuild, name: string, world0: Man, pieceRoutes: Route[], size?: string, rebuild?: (lines: CutLine[]) => Man, after: [number, number][] = []) {
   const { w, scad, o, track, cut: cx } = b, bp = cx.bp;
@@ -2035,7 +2054,8 @@ function addTrack(b: PieceBuild, name: string, world0: Man, pieceRoutes: Route[]
   if (!bp && cx.fitsBed(world)) { const lm = labelled(b, standStuds(b, world, after), pieceRoutes, size); return add(b, name, TRACK_COLOR, lm, lm); }
   // too big for the print bed (or at the baseplate edges): cut across the
   // track (tiles.ts planCuts), each part joined to the next like LEGO track
-  const plan = planCuts(r, o.printBedX, o.printBedY, bp, (o.baseplateX ?? 0) * 8, (o.baseplateY ?? 0) * 8, cx.pointsAvoid, pieceRoutes, cx.bandHalf, cx.jointRoom, track.c.railOffset, cx.crossings);
+  const ends = endsInside(b, pieceRoutes, r);
+  const plan = planCuts(r, o.printBedX, o.printBedY, bp, (o.baseplateX ?? 0) * 8, (o.baseplateY ?? 0) * 8, [...cx.pointsAvoid, ...ends], pieceRoutes, cx.bandHalf, cx.jointRoom, track.c.railOffset, cx.crossings);
   // (baseplate edges always joined: two or more axles across, as far apart as they go, where the bed's thick enough for them (on ballast), else peg and clip; the cuts to fit the bed as chosen)
   // (with Parts join with: Straight cuts, the baseplate edges too)
   const lj = (v: number) => (o.joint === 'butt' ? {} : plan.edges?.has(v) ? { joint: 'axle' as const } : plan.combs?.has(v) ? { comb: true } : {});
@@ -2044,7 +2064,7 @@ function addTrack(b: PieceBuild, name: string, world0: Man, pieceRoutes: Route[]
   if (rebuild && lines.length) world = rebuild(lines);
   const cut = cached(`cut:${bp}:${o.joint}:${o.tongueRails ?? 'all'}:${JSON.stringify(lines)}:${JSON.stringify(pieceRoutes)}:${sizeKey(world)}`, () => arena(w, () => { const holes: Keep[] = [], taken: [number, number][] = []; return { cells: cutPiece(scad, track, world, pieceRoutes, lines, cx.join.joint, cx.join.flatRails, cx.noTongue, holes as [number, number, number][], cx.fitsBed, taken), holes, taken }; }, (r2) => r2.cells), true);
   const cells = cut.cells;
-  const fitAll = cx.fitter(pieceRoutes, [...cut.holes], [...cut.taken]);
+  const fitAll = cx.fitter(pieceRoutes, [...ends, ...cut.holes], [...cut.taken]);
   const all = cached(`fit:${o.printBedX}x${o.printBedY}:${bp}:${o.joint}:${o.tongueRails ?? 'all'}:${JSON.stringify(lines)}:${JSON.stringify(pieceRoutes)}:${sizeKey(world)}`, () => {
     // (and each part gripping along its cut edges too)
     const parts0 = cells.flatMap((m) => arena(w, () => fitAll(m), (r2) => r2)); // (each cell's leftovers freed as it goes)
