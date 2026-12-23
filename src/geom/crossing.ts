@@ -439,6 +439,10 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       if (sk <= 0.01 || sk >= Lk - 0.01) continue;
       const lat = routeLat(r2, q), dh = headingDiff(P[2], routePose(r2, sk)[2]);
       if (Math.abs(lat) > 2 * lenOf[i] || dh > 35) continue;
+      // (not one drawn the other way: its left and right are the other way round, and the tie was made longer on the wrong
+      // side, away from it, into the next part's sleepers: 435 to 727 mm3 on the T-junction of R104 and R120. That track
+      // has its own sleepers, as it had. Reaching under it too, as under one drawn this way, would make bigger parts)
+      if (!scadParity() && Math.cos(((P[2] - routePose(r2, sk)[2]) * Math.PI) / 180) < 0) continue;
       const off = -lat / Math.cos((dh * Math.PI) / 180);
       lo = Math.min(lo, off - lenOf[k] / 2); hi = Math.max(hi, off + lenOf[k] / 2);
       beside.push([off - lenOf[k] / 2, off + lenOf[k] / 2]);
