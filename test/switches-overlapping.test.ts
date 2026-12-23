@@ -22,9 +22,10 @@ describe('switches whose beds run into each other', { timeout: 600000 }, () => {
     const saved = { ...OPTION_DEFAULTS };
     Object.assign(OPTION_DEFAULTS, APP);
     try {
-      const w = await kernel(), o = { ...APP, legoTrack: 'print' as const, bladeStyle };
+      // (with the template's own settings: its levers in cross-bar housings, whose blocks reach over the other track)
+      const w = await kernel(), t = TEMPLATES['Yard R104, three tracks, right'], o = { ...APP, ...t.options, bladeStyle };
       clearBuildCache();
-      const b = buildDesign(w, { ...structuredClone(TEMPLATES['Yard R104, three tracks, right']), options: o });
+      const b = buildDesign(w, { ...structuredClone(t), options: o });
       clearBuildCache();
       const track = b.pieces.filter((p) => /^track|-base/.test(p.name)), ps = parts(w, track).parts;
       try {
