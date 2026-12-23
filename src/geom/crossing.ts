@@ -434,14 +434,13 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       if (k === i) continue;
       const sk = routeSOf(r2, q), Lk = routeLength(r2);
       if (sk <= 0.01 || sk >= Lk - 0.01) continue;
-      const lat = routeLat(r2, q), dh = headingDiff(P[2], routePose(r2, sk)[2]);
+      const lat = routeLat(r2, q), h2 = routePose(r2, sk)[2], dh = headingDiff(P[2], h2);
       if (Math.abs(lat) > 2 * lenOf[i] || dh > 35) continue;
-      const off = -lat / Math.cos((dh * Math.PI) / 180);
-      // (and still that track where the tie gets to it: square to this one, it can come out past the end of one turning
-      // away, where the track's a part of its own, with its own sleepers. The R104 and R120 double turnout had a sleeper's
-      // half in that part, 480 mm3)
-      const there = poseToWorld(P, [off, 0]);
-      if (worldToPose(routePose(r2, 0), there)[1] < 0.01 || worldToPose(routePose(r2, Lk), there)[1] > -0.01) continue;
+      // (how far to this one's right that track is: its own left and right are the other way round where it's drawn the other
+      // way. Taken as if drawn the same way, the tie was made longer on the wrong side, away from the track beside it, and into
+      // the next part's sleepers: 435 to 727 mm3 on the R104 and R120 double turnout and T-junction)
+      const same = scadParity() || Math.cos(((P[2] - h2) * Math.PI) / 180) >= 0;
+      const off = ((same ? -1 : 1) * lat) / Math.cos((dh * Math.PI) / 180);
       lo = Math.min(lo, off - lenOf[k] / 2); hi = Math.max(hi, off + lenOf[k] / 2);
       beside.push([off - lenOf[k] / 2, off + lenOf[k] / 2]);
     }
