@@ -23,7 +23,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: scratch/run.sh ${{ matrix.shard }} 10
         env:
-          BASE: d6b01bc382c5505311da44b43b81d54783fcabef
+          BASE: 95416d6a5fc735673692b7e4d2924eedcb4cf86a
       - uses: actions/upload-artifact@v4
         with:
           name: keep-${{ matrix.shard }}
