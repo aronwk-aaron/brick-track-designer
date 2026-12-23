@@ -59,6 +59,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: git fetch --depth=1 origin ${{ matrix.shard }} && git checkout FETCH_HEAD -- src
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm build
