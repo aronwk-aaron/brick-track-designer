@@ -2133,6 +2133,66 @@ function layerSplit(scad: Scad, track: Track, params: SwitchParams, whole: Man, 
   return { lower, deck };
 }
 
+/** (mm) A corner of bed two parts share, thinner than this both ways across it: one gives it up (cornersGiven). Wider, it's no corner: left for the checks to find. */
+const CORNER = 5;
+/** (mm) How far clear of the other part a corner given up is cut. */
+const CORNER_CLEAR = 0.15;
+/**
+ * Where a section's bed lies in a corner of another section's, and gives it up: each section's outlines (mm), by its
+ * place in the plan. Two pieces whose bases overlap are built as one (planSections), but that's looked for at points
+ * 6 and 8 mm apart: a sleeper's corner a few mm into the next part's was in both (a narrow-gauge curve's in the end of
+ * the standard track beside it, 8 x 1.4 mm). And a lever's housing isn't a track's base at all: two of them back to back
+ * between tracks 15.94 studs apart were half a mm in each other. A housing gives way to track, the later part to the
+ * earlier; a piece within a connector's length of its end only if the other is too.
+ */
+function cornersGiven(b: PieceBuild, all: Route[], plan: ReturnType<typeof planSections>, splits: SplitParts[], solSplits: Split[]): Map<number, [number, number][][]> {
+  const { w, scad, track, cut: cx } = b, given = new Map<number, [number, number][][]>();
+  if (plan.sections.length < 2) return given;
+  arena(w, () => {
+    const secOf = new Map(plan.sections.flatMap((sec, si) => sec.map((k) => [k, si] as const)));
+    type Foot = { si: number; cs: CS; box: number[]; ends: Pose[]; arm: boolean };
+    const boxOf = (cs: CS) => { const q = cs.bounds(); return [q.min[0], q.min[1], q.max[0], q.max[1]]; };
+    // (the outward heading at each end: two pieces joined there meet face to face, and nothing's a corner)
+    const feet: Foot[] = plan.pieces.map(([i, a, e], k) => {
+      const rt = all[i], hw = cx.bandHalf0 + (railOffsetOf(rt, track.c.railOffset) - track.c.railOffset), n = Math.max(2, Math.ceil((e - a) / 4));
+      const side = (off: number) => Array.from({ length: n + 1 }, (_, j) => railPoint(rt, a + ((e - a) * j) / n, off)), p0 = routePose(rt, a), p1 = routePose(rt, e);
+      const cs = scad.polygon([...side(-hw), ...side(hw).reverse()]);
+      return { si: secOf.get(k)!, cs, box: boxOf(cs), ends: [[p0[0], p0[1], p0[2] + 180], p1], arm: false };
+    });
+    for (const sp of splits) {
+      const ss = solSplits[sp.src], toeS = ss.merge ? ss.spans[0][1] : ss.spans[0][0], k = plan.pieces.findIndex(([i, a, e]) => i === ss.routes[0] && toeS >= a - 1e-6 && toeS <= e + 1e-6);
+      if (k < 0 || !sp.adds.length) continue;
+      const cs = w.CrossSection.union(sp.adds.map((m) => m.project()));
+      if (!cs.isEmpty()) feet.push({ si: secOf.get(k)!, cs, box: boxOf(cs), ends: [], arm: true });
+    }
+    const nearEnd = (f: Foot, q: number[]) => f.ends.some((e) => { const l = worldToPose(e, [q[0], q[1]]); return Math.abs(l[1]) < STUD + 1; });
+    feet.forEach((f, i) => feet.slice(i + 1).forEach((g) => {
+      if (f.si === g.si || f.box[0] >= g.box[2] || f.box[2] <= g.box[0] || f.box[1] >= g.box[3] || f.box[3] <= g.box[1]) return;
+      if (f.ends.some((p) => g.ends.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < STUD / 2 && Math.cos(((p[2] - q[2]) * Math.PI) / 180) < -0.99))) return;
+      for (const c of f.cs.intersect(g.cs).decompose()) {
+        if (c.area() < 0.1 || !c.offset(-CORNER / 2, 'Miter', 2).isEmpty()) continue;
+        const bb = c.bounds(), at = [(bb.min[0] + bb.max[0]) / 2, (bb.min[1] + bb.max[1]) / 2];
+        const [first, last] = f.si < g.si ? [f, g] : [g, f];
+        const by = f.arm !== g.arm ? (f.arm ? f : g) : nearEnd(last, at) && !nearEnd(first, at) ? first : last;
+        // (not the joints of its own that stand out past its other tracks' ends there: their rails' tongues and what's under them)
+        const own = feet.filter((o) => o.si === by.si && !o.arm).flatMap((o) => o.ends).filter((e) => Math.hypot(e[0] - at[0], e[1] - at[1]) < 60)
+          .map((e) => { const hw = track.c.railOffset + 4.1; return w.CrossSection.square([2 * hw, STUD + 0.2]).translate([-hw, -0.1]).rotate(e[2]).translate([e[0], e[1]]); });
+        const cs = c.offset(CORNER_CLEAR, 'Miter', 2), left = own.length ? cs.subtract(w.CrossSection.union(own)) : cs;
+        const polys = (left.toPolygons() as [number, number][][]).map((pl) => pl.map((q): [number, number] => [Math.round(q[0] * 1000) / 1000, Math.round(q[1] * 1000) / 1000]));
+        if (polys.length) given.set(by.si, [...(given.get(by.si) ?? []), ...polys]);
+      }
+    }));
+  }, () => []);
+  return given;
+}
+/** A part less the corners it gives up (cornersGiven), cut straight down through its bed; a stud on its sleepers the cut touches goes whole. */
+function cornersOff(b: PieceBuild, m: Man, polys: [number, number][][]): Man {
+  const { w, scad } = b, to = new w.CrossSection(polys), out = yielded(b, m, to, PLATE_H + 0.01);
+  const studs = scad.intersection(out, T(scad.extrude(to.offset(6, 'Round'), 1.2), [0, 0, PLATE_H + 0.3])).decompose().map((c) => c.boundingBox())
+    .filter((bb) => bb.max[0] - bb.min[0] < 5.4 && bb.max[1] - bb.min[1] < 5.4 && !to.intersect(w.CrossSection.square([bb.max[0] - bb.min[0], bb.max[1] - bb.min[1]]).translate([bb.min[0], bb.min[1]])).isEmpty());
+  return unchipped(w, studs.length ? scad.difference(out, studs.map((bb) => T(scad.cube([bb.max[0] - bb.min[0] + 0.04, bb.max[1] - bb.min[1] + 0.04, 3]), [bb.min[0] - 0.02, bb.min[1] - 0.02, PLATE_H]))) : out);
+}
+
 // (tiles: tiled)
 const MARGIN = 72; // (past a cropped end's effects on the bed and underside, true)
 const BLOCK = 450; // (built together: about as much as builds quickly)
@@ -2181,6 +2241,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
   for (const sm of plan.seams) b.bedWarnings.add(sm.kind === 'blocked' ? `a table's seam crosses points or a crossing at ${st(sm.at)} (studs): the track isn't cut there (move the table's edge)`
     : `a table's seam at ${st(sm.at)} (studs) isn't where two track pieces join: the piece there is printed in two (move the table's edge to a joint to buy it)`);
   const gridPose = b.gridPose;
+  const gives = cornersGiven(b, all, plan, splits, solSplits);
   b.prog.steps += plan.sections.length;
   // (its sections' numbers: on from the ones before it)
   const base = b.num.sec;
@@ -2336,8 +2397,9 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
     // (a bought base "A" beside it, its ends as bought: what of the section reaches into it taken away, so its ends
     // are shaped round the bought one's, as the next piece's end goes in a bought switch's)
     const baseAs = b.boughtSw.filter((bs) => bs.kind === BRICKTRACKS_SWITCH_BASE_A && (() => { const r = routesBox(bs.legs, 64); return r[0] <= sb[2] && r[2] >= sb[0] && r[1] <= sb[3] && r[3] >= sb[1]; })());
+    const give = gives.get(si);
     const sk = `sec:${JSON.stringify({ rts, cChecks, ...(baseAs.length > 0 && { ba: baseAs.map((bs) => bs.legs) }), m: mine.map((x) => [x.key, x.inner, x.bladeCuts.map(([i]) => i)]), copt, g: b.grooveCuts.length || b.grooveKeeps.length ? b.grooveEdits : 0, di: [...secInner],
-      gp: gridPose, bp, bxy: [o.baseplateX, o.baseplateY], joint: o.joint, ...(apart && { seat: o.trackFitTol ?? 0.2, seated, bb: o.boughtBallast }), ...(o.ballast !== 'none' && (b.boughtSw.length || seated) && { sw: groundKey(b, routesBox(rts, bandHalf + 64), seated) }), bed: [o.printBedX, o.printBedY], zs, ...(b.boughtSw.length > 0 && { pt: partingsNear(b, sb) }), ...((b.labelOn || b.labels) && { lab: [o.labelText, o.labelSize, o.labelGauge, o.labelParts, base + si + 1, ...(b.labels ? [b.labels] : [])] }), ...(hps.length > 0 && { hps }), ...(jcs.length > 0 && { jcs, no: b.overlay.cutting?.no.moving }), ...(groups && { groups }), ...(fuse.size > 0 && { fuse: [...fuse] }) })}`;
+      gp: gridPose, bp, bxy: [o.baseplateX, o.baseplateY], joint: o.joint, ...(apart && { seat: o.trackFitTol ?? 0.2, seated, bb: o.boughtBallast }), ...(o.ballast !== 'none' && (b.boughtSw.length || seated) && { sw: groundKey(b, routesBox(rts, bandHalf + 64), seated) }), bed: [o.printBedX, o.printBedY], zs, ...(b.boughtSw.length > 0 && { pt: partingsNear(b, sb) }), ...((b.labelOn || b.labels) && { lab: [o.labelText, o.labelSize, o.labelGauge, o.labelParts, base + si + 1, ...(b.labels ? [b.labels] : [])] }), ...(hps.length > 0 && { hps }), ...(jcs.length > 0 && { jcs, no: b.overlay.cutting?.no.moving }), ...(groups && { groups }), ...(fuse.size > 0 && { fuse: [...fuse] }), ...(give && { give }) })}`;
     let part: { ms: (Baked & { id?: string; lego?: LegoPart[]; seats?: Pose[] })[]; grips: [number, number][]; paths?: HandPathDone[]; joints?: { id: string; made: boolean }[] };
     const cost = rts.reduce((t, rt) => t + routeLength(rt), 0) + 400 * mine.length;
     try { part = b.job(sk, cost, () => arena(w, () => {
@@ -2347,7 +2409,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
       // (the studs stood on its parts once it's cut: standStuds)
       const after: [number, number][] = [];
       const buildBody0 = (bedAt?: { p: [number, number]; d: [number, number]; len?: number }[]) => { grips.length = 0; after.length = 0; return networkBody(scad, rts, { crossings: [], grooves: [], splits: [], checkRails: cChecks }, copt, mine, grips, { cuts, keeps, gridPose, innerEnds: secInner, after, ...(bedAt && { bedAt }), ...(groups && { groups }), ...(fuse.size && { fuse }) }); };
-      const buildBody = (bedAt?: { p: [number, number]; d: [number, number]; len?: number }[]) => { const m = buildBody0(bedAt); return b.free?.length ? withFree(b, m) : m; };
+      const buildBody = (bedAt?: { p: [number, number]; d: [number, number]; len?: number }[]) => { const m0 = buildBody0(bedAt), m = give ? cornersOff(b, m0, give) : m0; return b.free?.length ? withFree(b, m) : m; };
       // (bought pieces: each as bought, track only (LEGO's sleepers, as both make theirs); on ballast, the section's ballast
       // printed alone, seated for them all, cut for the bed if it has to be)
       if (apart) {
