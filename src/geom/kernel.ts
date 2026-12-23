@@ -1,6 +1,7 @@
 // The manifold-3d kernel, loaded once (WASM). Works in Node and in a Web
 // Worker.
 import Module from 'manifold-3d';
+import { blunt, unfold, unneedle } from './folds';
 
 export type Wasm = Awaited<ReturnType<typeof Module>>;
 let loaded: Promise<Wasm> | undefined;
@@ -194,10 +195,89 @@ export function bodyCount(m: { getMesh(): { triVerts: Uint32Array; numVert?: num
   for (let t = 0; t < tv.length; t += 3) roots.add(find(tv[t]));
   return roots.size;
 }
+/** (mm3) A copy (flat) more than this smaller or bigger than what it's a copy of isn't one. */
+const COPY_SLACK = 0.5;
+/** (tests) Every flat copy's volume less its original's, listed here while it's set. */
+let copyCheck: number[] | undefined;
+export function setCopyCheck(list: typeof copyCheck) { copyCheck = list; }
+/** (mm) Skins this near one plane are taken for back to back when nothing nearer mends a copy (mended). */
+const NEAR_FLAT = 2e-3;
+/** (mm2) A copy whose skin is this much more or less than the part's is looked at closer (flat): something in it moved. */
+const SKIN_SLACK = 1;
+/**
+ * How far a copy is off a part (mm3): by its volume, and by where its volume is (its first moments about the part's middle, over half
+ * its size), so a wedge taken off one end and one put on at the other isn't taken for none.
+ */
+function offBy(m: { v: Float32Array; tris: Uint32Array }, mid: number[], half: number): (x: Solid) => number {
+  const of = (v: Float32Array, np: number, tris: Uint32Array) => {
+    const out = [0, 0, 0, 0], [mx, my, mz] = mid;
+    for (let i = 0; i < tris.length; i += 3) {
+      const a = np * tris[i], b = np * tris[i + 1], c = np * tris[i + 2], ax = v[a] - mx, ay = v[a + 1] - my, az = v[a + 2] - mz, bx = v[b] - mx, by = v[b + 1] - my, bz = v[b + 2] - mz, cx = v[c] - mx, cy = v[c + 1] - my, cz = v[c + 2] - mz;
+      const d = (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
+      out[0] += d; out[1] += (d * (ax + bx + cx)) / 4; out[2] += (d * (ay + by + cy)) / 4; out[3] += (d * (az + bz + cz)) / 4;
+    }
+    return out;
+  };
+  const was = of(m.v, 3, m.tris);
+  return (x) => { const g = x.getMesh(), is = of(g.vertProperties, g.numProp, g.triVerts); return Math.max(...is.map((q, k) => Math.abs(q - was[k]) / (k ? half : 1))); };
+}
+/** A mesh's corners (x y z each) and its triangles. */
+type Mesh3 = { v: Float32Array<ArrayBuffer>; tris: Uint32Array };
+/** The last few parts mended, by their meshes: the mesh that was the part, and where it was read in about. */
+const mendedBefore: { v: Float32Array; tris: Uint32Array; q: { v: Float32Array<ArrayBuffer>; tris: Uint32Array }; at: [number, number, number] }[] = [];
+const sameNumbers = (a: ArrayLike<number>, b: ArrayLike<number>) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+/**
+ * A part's copy where the kernel took a wedge off it (or put one on) as it read its mesh in, as it does where skins of
+ * it lie back to back (folds.ts): read in again with those taken out of the mesh, then with any left undone; the same
+ * where it lies, not about its own middle, with its needles gone too (how near two things are for the kernel to take them for
+ * one goes by how far out they are: what one of the two gets wrong the other mostly doesn't); then with near enough back
+ * to back taken for it; and last about its middle without its needles. The first that's the part, or the nearest to it, never one
+ * further off than bad.
+ */
+function mended(w: Wasm, m: Solid, mesh: Mesh3, bad: Solid): Solid {
+  // (a part's copied again at each step that looks at it: about half of them one that's just been mended)
+  const had = mendedBefore.find((e) => sameNumbers(e.tris, mesh.tris) && sameNumbers(e.v, mesh.v));
+  if (had) { const raw = new w.Manifold(new w.Mesh({ numProp: 3, vertProperties: had.q.v, triVerts: had.q.tris })), x = raw.translate(had.at) as Solid; x.numTri(); raw.delete(); return x; }
+  const bb = partBox(m);
+  const middle = [0, 1, 2].map((k) => Math.round((bb.min[k] + bb.max[k]) / 2)) as [number, number, number], far = (v: Float32Array) => v.reduce((d, x) => Math.max(d, Math.abs(x)), 0);
+  const size = Math.hypot(...[0, 1, 2].map((k) => bb.max[k] - bb.min[k])), off = offBy(mesh, middle, size / 2);
+  let best = bad, bestOff = off(bad);
+  if (bestOff <= COPY_SLACK) return bad; // (its skin alone: a sheet gone as it was read in)
+  const flatten = (v: Float32Array<ArrayBuffer>, tris: Uint32Array, eps: number) => { for (let k = 0; k < 3; k++) { const t = unfold(v, tris, eps, w.triangulate as Parameters<typeof unfold>[3]); if (!t) break; tris = t; } return { v, tris }; };
+  const about = (v: Float32Array<ArrayBuffer>, at: number[]) => v.map((x, i) => x - at[i % 3]), eps0 = 1.2e-7 * far(mesh.v);
+  /** Read in about at, its folds undone (as it is first, with plain): is that it? */
+  const is = (q: Mesh3, at: [number, number, number], eps: number, plain = false) => {
+    for (let k = plain ? 0 : 1; k < 3; k++) {
+      if (k) { const b = blunt(q.v, q.tris, eps); if (b) q = b; else if (k > 1) return false; }
+      // (not a solid so, by the kernel: not that one then. And each that isn't kept let go at once: a big part's copies
+      // filled the kernel's memory)
+      try {
+        const raw = new w.Manifold(new w.Mesh({ numProp: 3, vertProperties: q.v, triVerts: q.tris })), x = raw.translate(at) as Solid;
+        const d = off(x);
+        raw.delete();
+        if (d < bestOff) { if (best !== bad) best.delete(); best = x; bestOff = d; } else x.delete();
+      } catch { /* */ }
+      if (bestOff <= COPY_SLACK) { mendedBefore.unshift({ ...mesh, q, at }); mendedBefore.length = Math.min(mendedBefore.length, 6); return true; }
+      if (plain && k === 1) return false;
+    }
+    return false;
+  };
+  const near = about(mesh.v, middle), epsMid = Math.max(2.4e-7 * far(near), eps0), epsHere = 2.4e-7 * far(mesh.v), here: [number, number, number] = [0, 0, 0];
+  if (is(flatten(near, mesh.tris, epsMid), middle, epsMid, true)) return best;
+  const flat1 = flatten(mesh.v, mesh.tris, epsHere), bare = unneedle(flat1.v, flat1.tris, 1.5 * epsHere), thin = flatten(bare.v, bare.tris, epsHere);
+  if (is(thin, here, epsHere) || is(flatten(thin.v, thin.tris, NEAR_FLAT), here, NEAR_FLAT)) return best;
+  // (about its middle without its needles: the ones got rid of where it lies, then its own)
+  if (is({ v: about(thin.v, middle), tris: thin.tris }, middle, epsMid)) return best;
+  const flat2 = flatten(near, mesh.tris, epsMid), bare2 = unneedle(flat2.v, flat2.tris, 1.5 * epsMid);
+  is(flatten(bare2.v, bare2.tris, epsMid), middle, epsMid);
+  return best;
+}
 export function flat<M>(w: Wasm, m: M, supports = true): M {
-  const g = (m as unknown as { getMesh(): { numProp: number; vertProperties: Float32Array; triVerts: Uint32Array; mergeFromVert: Uint32Array; mergeToVert: Uint32Array } }).getMesh();
-  const mesh = new w.Mesh({ numProp: g.numProp, vertProperties: g.vertProperties, triVerts: g.triVerts, mergeFromVert: g.mergeFromVert, mergeToVert: g.mergeToVert });
-  const out = made(new w.Manifold(mesh));
+  const solid = m as unknown as Solid, g = solid.getMesh(), v0 = solid.volume();
+  const read = (vertProperties: Float32Array, triVerts: Uint32Array) => made(new w.Manifold(new w.Mesh({ numProp: g.numProp, vertProperties, triVerts, mergeFromVert: g.mergeFromVert, mergeToVert: g.mergeToVert })));
+  let out = read(g.vertProperties, g.triVerts);
+  if ((Math.abs(out.volume() - v0) > COPY_SLACK || Math.abs(out.surfaceArea() - solid.surfaceArea()) > SKIN_SLACK) && g.numProp === 3 && !g.mergeFromVert.length) out = mended(w, solid, { v: g.vertProperties as Float32Array<ArrayBuffer>, tris: g.triVerts }, out);
+  copyCheck?.push(out.volume() - v0);
   // (its supports with it, flat too; supports false: the part alone)
   const sp = supports ? supportsOf(m as unknown as Solid) : undefined;
   if (sp) sups.set(out, flat(w, sp));
