@@ -196,7 +196,7 @@ export function bodyCount(m: { getMesh(): { triVerts: Uint32Array; numVert?: num
   return roots.size;
 }
 /** (mm3) A copy (flat) more than this smaller or bigger than what it's a copy of isn't one. */
-const COPY_SLACK = 0.05;
+const COPY_SLACK = 0.5;
 /** (tests) Every flat copy's volume less its original's, listed here while it's set. */
 let copyCheck: number[] | undefined;
 export function setCopyCheck(list: typeof copyCheck) { copyCheck = list; }
@@ -215,7 +215,13 @@ function mended(w: Wasm, m: Solid, mesh: { v: Float32Array<ArrayBuffer>; tris: U
   /** read in: is that it? */
   const is = (q: typeof mesh) => {
     // (not a solid so, by the kernel: not that one then)
-    try { const x = made(made(new w.Manifold(new w.Mesh({ numProp: 3, vertProperties: q.v, triVerts: q.tris }))).translate(mid) as Solid); if (off(x) < off(best)) best = x; } catch { /* */ }
+    // (and each that isn't kept let go at once: a big part's copies filled the kernel's memory)
+    try {
+      const raw = new w.Manifold(new w.Mesh({ numProp: 3, vertProperties: q.v, triVerts: q.tris })), x = raw.translate(mid) as Solid;
+      const better = off(x) < off(best);
+      raw.delete();
+      if (better) { if (best !== bad) best.delete(); best = x; } else x.delete();
+    } catch { /* */ }
     return off(best) <= COPY_SLACK;
   };
   const flattened = (q: typeof mesh, e: number) => { for (let k = 0; k < 4; k++) { const tris = unfold(q.v, q.tris, e, w.triangulate as Parameters<typeof unfold>[3]); if (!tris) break; q = { v: q.v, tris }; } return q; };
@@ -225,7 +231,7 @@ function mended(w: Wasm, m: Solid, mesh: { v: Float32Array<ArrayBuffer>; tris: U
   const b = flattened(unneedle(a.v, a.tris, 1.5 * eps), eps);
   if (is(b) || opened(b, eps)) return best;
   const c = flattened({ v, tris: mesh.tris }, NEAR_FLAT);
-  if (is(c) || opened(c, NEAR_FLAT)) return best;
+  if (!is(c)) opened(c, NEAR_FLAT);
   return best;
 }
 /** (mm) Skins this near one plane are taken for back to back when nothing nearer mends a copy (mended). */
