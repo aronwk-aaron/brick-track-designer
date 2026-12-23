@@ -71,6 +71,23 @@ describe('raised train track on pillars', { timeout: 600000 }, () => {
           }
         } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
       });
+  it('on ballast printed apart from its track: the pillars stand under the ballast, as tall as with the two in one', async () => {
+    const w = await kernel(), top = (p: { positions: Float32Array }, lowest = false) => { let z = lowest ? Infinity : -Infinity; for (let i = 2; i < p.positions.length; i += 3) z = lowest ? Math.min(z, p.positions[i]) : Math.max(z, p.positions[i]); return z; };
+    for (const ballast of ['ballast', 'buddy'] as const) {
+      const at = (trackBallast: 'together' | 'apart') => {
+        clearBuildCache();
+        const b = buildDesign(w, { version: 1, gaugeStuds: 4, options: { legoTrack: 'print', splitTrack: 'lengths', ballast, trackBallast }, routes: [{ name: 'A', x: 0, y: 0, heading: 0, monoHeight: 9, segs: [{ kind: 'straight', studs: 32 }] }] });
+        return { sup: b.pieces.filter((p) => /^track-support/.test(p.name)), under: Math.min(...b.pieces.filter((p) => /^track(?!-support)/.test(p.name)).map((p) => top(p, true))) };
+      };
+      const one = at('together'), apart = at('apart');
+      expect(apart.sup.length).toBe(one.sup.length);
+      expect(apart.sup.length).toBeGreaterThan(0);
+      // (the beam's top, less its studs, is the ballast's underside: they were a ballast's height into it, 3.2 or 6.4 mm)
+      for (const p of apart.sup) expect(top(p) - 1.8, `${ballast}: ${p.name}`).toBeCloseTo(apart.under, 1);
+      expect(apart.sup.map((p) => top(p))).toEqual(one.sup.map((p) => top(p)));
+    }
+    clearBuildCache();
+  });
   it('a beam\'s top is tilted to its track\'s grade (its underside level), so the track sits flat on it; level track\'s as it was', async () => {
     const s = new Scad(await kernel());
     const X = 44, SIDE = 15.8, BEAM = 6.4, H = 32, K = 0.025;
