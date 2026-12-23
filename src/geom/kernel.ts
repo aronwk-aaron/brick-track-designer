@@ -202,6 +202,9 @@ let copyCheck: number[] | undefined;
 export function setCopyCheck(list: typeof copyCheck) { copyCheck = list; }
 /** (mm) Skins this near one plane are taken for back to back when nothing nearer mends a copy (mended). */
 const NEAR_FLAT = 2e-3;
+/** The last few parts mended, by their meshes: the mesh that was the part, and where it was read in about. */
+const mendedBefore: { v: Float32Array; tris: Uint32Array; q: { v: Float32Array<ArrayBuffer>; tris: Uint32Array }; at: [number, number, number] }[] = [];
+const sameNumbers = (a: ArrayLike<number>, b: ArrayLike<number>) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
 /**
  * A part's copy where the kernel took a wedge off it (or put one on) as it read its mesh in, as it does where skins of
  * it lie back to back (folds.ts): read in again with those taken out of the mesh, then with any left undone; the same
@@ -211,6 +214,9 @@ const NEAR_FLAT = 2e-3;
  * further off than bad.
  */
 function mended(w: Wasm, m: Solid, mesh: { v: Float32Array<ArrayBuffer>; tris: Uint32Array }, bad: Solid): Solid {
+  // (a part's copied again at each step that looks at it: about half of them one that's just been mended)
+  const had = mendedBefore.find((e) => sameNumbers(e.tris, mesh.tris) && sameNumbers(e.v, mesh.v));
+  if (had) { const raw = new w.Manifold(new w.Mesh({ numProp: 3, vertProperties: had.q.v, triVerts: had.q.tris })), x = raw.translate(had.at) as Solid; x.numTri(); raw.delete(); return x; }
   const v0 = m.volume(), off = (x: Solid) => Math.abs(x.volume() - v0), bb = partBox(m);
   const middle = [0, 1, 2].map((k) => Math.round((bb.min[k] + bb.max[k]) / 2)) as [number, number, number], far = (v: Float32Array) => v.reduce((d, x) => Math.max(d, Math.abs(x)), 0);
   let best = bad;
@@ -229,7 +235,7 @@ function mended(w: Wasm, m: Solid, mesh: { v: Float32Array<ArrayBuffer>; tris: U
         raw.delete();
         if (better) { if (best !== bad) best.delete(); best = x; } else x.delete();
       } catch { /* */ }
-      if (off(best) <= COPY_SLACK) return best;
+      if (off(best) <= COPY_SLACK) { mendedBefore.unshift({ ...mesh, q, at }); mendedBefore.length = Math.min(mendedBefore.length, 6); return best; }
       const b = blunt(q.v, q.tris, eps);
       if (!b) break;
       q = b;
