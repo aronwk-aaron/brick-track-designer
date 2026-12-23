@@ -8,6 +8,7 @@ const cut = (P: F, z: number): any => {
     let s = '', e = ''; for (let k = 0; k < 3; k++) { const a = v[k], b = v[(k + 1) % 3]; if (up[k] && !up[(k + 1) % 3]) s = at(a, b); if (!up[k] && up[(k + 1) % 3]) e = at(a, b); } if (s === e) continue; const l = next.get(s); if (l) l.push(e); else next.set(s, [e]); }
   const loops: [number, number][][] = [];
   for (const [s0, l] of next) while (l.length) { const loop: [number, number][] = []; let p = s0; for (;;) { const o = next.get(p); if (!o?.length) break; const q = o.pop()!; loop.push(p.split(',').map(Number) as [number, number]); p = q; if (p === s0) break; } if (loop.length > 2) loops.push(loop); }
+  if (!loops.length) { const o = w.CrossSection.square([1, 1]); return o.subtract(o); }
   return new w.CrossSection(loops, 'NonZero'); };
 const wide = (cs: any) => { let t = 0; for (const x of [0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.6, 0.8, 1, 1.5, 2, 3]) { const o = cs.offset(-x / 2, 'Miter', 4), a = o.area(); o.delete(); if (a > 0.002) t = x; else break; } return t; };
 const vol = (P: F) => { let v = 0; for (let i = 0; i < P.length; i += 9) v += P[i] * (P[i + 4] * P[i + 8] - P[i + 5] * P[i + 7]) - P[i + 1] * (P[i + 3] * P[i + 8] - P[i + 5] * P[i + 6]) + P[i + 2] * (P[i + 3] * P[i + 7] - P[i + 4] * P[i + 6]); return v / 6; };
