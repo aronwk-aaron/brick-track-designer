@@ -5,22 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  diag:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: scratch/diag.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: bad
-          path: scratch/bad
   compare:
     name: Flats (${{ matrix.shard }}/10)
     runs-on: ubuntu-latest
@@ -40,3 +24,7 @@ jobs:
       - run: scratch/run.sh ${{ matrix.shard }} 10
         env:
           BASE: 6ec37133df609b349c27054534651fb0ee6c74b2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keep-${{ matrix.shard }}
+          path: scratch/keep

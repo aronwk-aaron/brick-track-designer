@@ -5,3 +5,4 @@ get "$BASE" base; get fix/flat-folds head
 npx tsx list.mts $k $n > groups.txt
 while IFS= read -r g; do IFS='|' read -ra names <<< "$g"; for d in base head; do npx tsx dump.mts $d out-$d "${names[@]}" < /dev/null || echo "FAILED $d $g"; done; done < groups.txt
 npx tsx after.mts out-base out-head
+mkdir -p keep; for d in base head; do for t in Single_pass_through_crossover_R40_left Double_pass_through_crossover_R40_left Yard_R40_four_tracks_right Yard_R148_four_tracks_right Yard_R56_ T_junction_R40_and_R56 Narrow_gauge_rhombus_crossing_45_right_over_two_standard_tracks Banked_curve Wide_switched_triple_parallel_curve_section; do for x in json bin; do [ -f out-$d/$t.$x ] && cp out-$d/$t.$x keep/$d--$t.$x || true; done; done; done
