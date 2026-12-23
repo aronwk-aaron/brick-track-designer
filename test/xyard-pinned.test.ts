@@ -31,6 +31,9 @@
 // ballast's step (x 36 to 38.5, y 2009.5 to 2037, up to 0.9 high; not to be seen from above or below), left by the kernel
 // where the track, the ballast and the steps' studs were joined in one union; joined in two steps (crossing.ts
 // ballastPiece) it's solid there. Its box, and every other part's volume and box, as they were.)
+// (track24, 2026-12-23, not yet looked at by Aaron: 75279.18 -> 75284.66. The kernel, reading the part's mesh in, took a wedge out of its
+// ballast by the cut (x 32 to 34, y 2084.6 to 2111.2, up to 1.7 above the bed's bottom and 0.6 thick) that the part as
+// built has; its copy keeps it now (geom/folds.ts). Its box, and every other part's volume and box, as they were.)
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { kernel } from '../src/geom/kernel';

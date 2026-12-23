@@ -200,42 +200,42 @@ const COPY_SLACK = 0.5;
 /** (tests) Every flat copy's volume less its original's, listed here while it's set. */
 let copyCheck: number[] | undefined;
 export function setCopyCheck(list: typeof copyCheck) { copyCheck = list; }
+/** (mm) Skins this near one plane are taken for back to back when nothing nearer mends a copy (mended). */
+const NEAR_FLAT = 2e-3;
 /**
  * A part's copy where the kernel took a wedge off it (or put one on) as it read its mesh in, as it does where skins of
- * it lie back to back (folds.ts): read in again with those taken out of the mesh, then with any left
- * opened, then with its needles gone too, then with near enough back to back taken for it. The first that's the part, or the
- * nearest to it, never one further off than bad.
+ * it lie back to back (folds.ts): read in again with those taken out of the mesh, then with any left opened; the same with its needles gone;
+ * the same again where it lies, not about its own middle (how near two things are for the kernel to take them for one goes by
+ * how far out they are: what one of the two gets wrong the other mostly doesn't); and last, with near enough back to back
+ * taken for it. The first that's the part, or the nearest to it, never one further off than bad.
  */
 function mended(w: Wasm, m: Solid, mesh: { v: Float32Array<ArrayBuffer>; tris: Uint32Array }, bad: Solid): Solid {
   const v0 = m.volume(), off = (x: Solid) => Math.abs(x.volume() - v0), bb = partBox(m);
-  // (about the part's own middle: how near two things are for the kernel to take them for one goes by how far out they are)
-  const mid = [0, 1, 2].map((k) => Math.round((bb.min[k] + bb.max[k]) / 2)) as [number, number, number], v = mesh.v.map((x, i) => x - mid[i % 3]);
-  const eps = Math.max(2.4e-7 * v.reduce((d, x) => Math.max(d, Math.abs(x)), 0), 1.2e-7 * mesh.v.reduce((d, x) => Math.max(d, Math.abs(x)), 0));
+  const middle = [0, 1, 2].map((k) => Math.round((bb.min[k] + bb.max[k]) / 2)) as [number, number, number], far = (v: Float32Array) => v.reduce((d, x) => Math.max(d, Math.abs(x)), 0);
   let best = bad;
-  /** read in: is that it? */
-  const is = (q: typeof mesh) => {
-    // (not a solid so, by the kernel: not that one then)
-    // (and each that isn't kept let go at once: a big part's copies filled the kernel's memory)
-    try {
-      const raw = new w.Manifold(new w.Mesh({ numProp: 3, vertProperties: q.v, triVerts: q.tris })), x = raw.translate(mid) as Solid;
-      const better = off(x) < off(best);
-      raw.delete();
-      if (better) { if (best !== bad) best.delete(); best = x; } else x.delete();
-    } catch { /* */ }
-    return off(best) <= COPY_SLACK;
-  };
-  const flattened = (q: typeof mesh, e: number) => { for (let k = 0; k < 4; k++) { const tris = unfold(q.v, q.tris, e, w.triangulate as Parameters<typeof unfold>[3]); if (!tris) break; q = { v: q.v, tris }; } return q; };
-  const opened = (q: typeof mesh, e: number) => { for (let k = 0; k < 2; k++) { const b = blunt(q.v, q.tris, e); if (!b) return false; q = b; if (is(q)) return true; } return false; };
-  const a = flattened({ v, tris: mesh.tris }, eps);
-  if (is(a) || opened(a, eps)) return best;
-  const b = flattened(unneedle(a.v, a.tris, 1.5 * eps), eps);
-  if (is(b) || opened(b, eps)) return best;
-  const c = flattened({ v, tris: mesh.tris }, NEAR_FLAT);
-  if (!is(c)) opened(c, NEAR_FLAT);
+  for (const [at, near, thin] of [[middle, 0, false], [middle, 0, true], [[0, 0, 0], 0, false], [[0, 0, 0], 0, true], [[0, 0, 0], NEAR_FLAT, true]] as [[number, number, number], number, boolean][]) {
+    const v = mesh.v.map((x, i) => x - at[i % 3]), eps0 = Math.max(2.4e-7 * far(v), 1.2e-7 * far(mesh.v)), eps = near || eps0;
+    let q = { v, tris: mesh.tris };
+    const flatten = () => { for (let k = 0; k < 4; k++) { const tris = unfold(q.v, q.tris, eps, w.triangulate as Parameters<typeof unfold>[3]); if (!tris) break; q = { v: q.v, tris }; } };
+    flatten();
+    if (thin) { q = unneedle(q.v, q.tris, 1.5 * eps0); flatten(); }
+    for (let k = 0; k < 3; k++) {
+      // (not a solid so, by the kernel: not that one then. And each that isn't kept let go at once: a big part's copies
+      // filled the kernel's memory)
+      try {
+        const raw = new w.Manifold(new w.Mesh({ numProp: 3, vertProperties: q.v, triVerts: q.tris })), x = raw.translate(at) as Solid;
+        const better = off(x) < off(best);
+        raw.delete();
+        if (better) { if (best !== bad) best.delete(); best = x; } else x.delete();
+      } catch { /* */ }
+      if (off(best) <= COPY_SLACK) return best;
+      const b = blunt(q.v, q.tris, eps);
+      if (!b) break;
+      q = b;
+    }
+  }
   return best;
 }
-/** (mm) Skins this near one plane are taken for back to back when nothing nearer mends a copy (mended). */
-const NEAR_FLAT = 3e-4;
 export function flat<M>(w: Wasm, m: M, supports = true): M {
   const solid = m as unknown as Solid, g = solid.getMesh(), v0 = solid.volume();
   const read = (vertProperties: Float32Array, triVerts: Uint32Array) => made(new w.Manifold(new w.Mesh({ numProp: g.numProp, vertProperties, triVerts, mergeFromVert: g.mergeFromVert, mergeToVert: g.mergeToVert })));
