@@ -202,6 +202,25 @@ let copyCheck: number[] | undefined;
 export function setCopyCheck(list: typeof copyCheck) { copyCheck = list; }
 /** (mm) Skins this near one plane are taken for back to back when nothing nearer mends a copy (mended). */
 const NEAR_FLAT = 2e-3;
+/** (mm2) A copy whose skin is this much more or less than the part's is looked at closer (flat): something in it moved. */
+const SKIN_SLACK = 1;
+/**
+ * How far a copy is off a part (mm3): by its volume, and by where its volume is (its first moments about the part's middle, over half
+ * its size), so a wedge taken off one end and one put on at the other isn't taken for none.
+ */
+function offBy(m: { v: Float32Array; tris: Uint32Array }, mid: number[], half: number): (x: Solid) => number {
+  const of = (v: Float32Array, np: number, tris: Uint32Array) => {
+    const out = [0, 0, 0, 0], [mx, my, mz] = mid;
+    for (let i = 0; i < tris.length; i += 3) {
+      const a = np * tris[i], b = np * tris[i + 1], c = np * tris[i + 2], ax = v[a] - mx, ay = v[a + 1] - my, az = v[a + 2] - mz, bx = v[b] - mx, by = v[b + 1] - my, bz = v[b + 2] - mz, cx = v[c] - mx, cy = v[c + 1] - my, cz = v[c + 2] - mz;
+      const d = (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
+      out[0] += d; out[1] += (d * (ax + bx + cx)) / 4; out[2] += (d * (ay + by + cy)) / 4; out[3] += (d * (az + bz + cz)) / 4;
+    }
+    return out;
+  };
+  const was = of(m.v, 3, m.tris);
+  return (x) => { const g = x.getMesh(), is = of(g.vertProperties, g.numProp, g.triVerts); return Math.max(...is.map((q, k) => Math.abs(q - was[k]) / (k ? half : 1))); };
+}
 /** The last few parts mended, by their meshes: the mesh that was the part, and where it was read in about. */
 const mendedBefore: { v: Float32Array; tris: Uint32Array; q: { v: Float32Array<ArrayBuffer>; tris: Uint32Array }; at: [number, number, number] }[] = [];
 const sameNumbers = (a: ArrayLike<number>, b: ArrayLike<number>) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
@@ -217,9 +236,11 @@ function mended(w: Wasm, m: Solid, mesh: { v: Float32Array<ArrayBuffer>; tris: U
   // (a part's copied again at each step that looks at it: about half of them one that's just been mended)
   const had = mendedBefore.find((e) => sameNumbers(e.tris, mesh.tris) && sameNumbers(e.v, mesh.v));
   if (had) { const raw = new w.Manifold(new w.Mesh({ numProp: 3, vertProperties: had.q.v, triVerts: had.q.tris })), x = raw.translate(had.at) as Solid; x.numTri(); raw.delete(); return x; }
-  const v0 = m.volume(), off = (x: Solid) => Math.abs(x.volume() - v0), bb = partBox(m);
+  const bb = partBox(m);
   const middle = [0, 1, 2].map((k) => Math.round((bb.min[k] + bb.max[k]) / 2)) as [number, number, number], far = (v: Float32Array) => v.reduce((d, x) => Math.max(d, Math.abs(x)), 0);
-  let best = bad;
+  const size = Math.hypot(...[0, 1, 2].map((k) => bb.max[k] - bb.min[k])), off = offBy(mesh, middle, size / 2);
+  let best = bad, bestOff = off(bad);
+  if (bestOff <= COPY_SLACK) return bad; // (its skin alone: a sheet gone as it was read in)
   for (const [at, near, thin] of [[middle, 0, false], [[0, 0, 0], 0, true], [[0, 0, 0], NEAR_FLAT, true], [middle, 0, true]] as [[number, number, number], number, boolean][]) {
     const v = mesh.v.map((x, i) => x - at[i % 3]), eps0 = Math.max(2.4e-7 * far(v), 1.2e-7 * far(mesh.v)), eps = near || eps0;
     let q = { v, tris: mesh.tris };
@@ -231,11 +252,11 @@ function mended(w: Wasm, m: Solid, mesh: { v: Float32Array<ArrayBuffer>; tris: U
       // filled the kernel's memory)
       try {
         const raw = new w.Manifold(new w.Mesh({ numProp: 3, vertProperties: q.v, triVerts: q.tris })), x = raw.translate(at) as Solid;
-        const better = off(x) < off(best);
+        const d = off(x);
         raw.delete();
-        if (better) { if (best !== bad) best.delete(); best = x; } else x.delete();
+        if (d < bestOff) { if (best !== bad) best.delete(); best = x; bestOff = d; } else x.delete();
       } catch { /* */ }
-      if (off(best) <= COPY_SLACK) { mendedBefore.unshift({ ...mesh, q, at }); mendedBefore.length = Math.min(mendedBefore.length, 6); return best; }
+      if (bestOff <= COPY_SLACK) { mendedBefore.unshift({ ...mesh, q, at }); mendedBefore.length = Math.min(mendedBefore.length, 6); return best; }
       const b = blunt(q.v, q.tris, eps);
       if (!b) break;
       q = b;
@@ -246,9 +267,8 @@ function mended(w: Wasm, m: Solid, mesh: { v: Float32Array<ArrayBuffer>; tris: U
 export function flat<M>(w: Wasm, m: M, supports = true): M {
   const solid = m as unknown as Solid, g = solid.getMesh(), v0 = solid.volume();
   const read = (vertProperties: Float32Array, triVerts: Uint32Array) => made(new w.Manifold(new w.Mesh({ numProp: g.numProp, vertProperties, triVerts, mergeFromVert: g.mergeFromVert, mergeToVert: g.mergeToVert })));
-  const off = (x: Solid) => Math.abs(x.volume() - v0);
   let out = read(g.vertProperties, g.triVerts);
-  if (off(out) > COPY_SLACK && g.numProp === 3 && !g.mergeFromVert.length) out = mended(w, solid, { v: g.vertProperties as Float32Array<ArrayBuffer>, tris: g.triVerts }, out);
+  if ((Math.abs(out.volume() - v0) > COPY_SLACK || Math.abs(out.surfaceArea() - solid.surfaceArea()) > SKIN_SLACK) && g.numProp === 3 && !g.mergeFromVert.length) out = mended(w, solid, { v: g.vertProperties as Float32Array<ArrayBuffer>, tris: g.triVerts }, out);
   copyCheck?.push(out.volume() - v0);
   // (its supports with it, flat too; supports false: the part alone)
   const sp = supports ? supportsOf(m as unknown as Solid) : undefined;
