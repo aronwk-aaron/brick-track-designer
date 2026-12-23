@@ -19,7 +19,7 @@ import { splitSelfCrossing } from '../route/selfcross';
 import { FORCE_ANGLE, FORCE_LAT, solve, SOLVER_DEFAULTS, type Solution, type SplitEdits } from '../route/solver';
 import { GRADE_APART, handForward, handS, hasRoll, heightAt, hostedEnds, poseToWorld, railOffsetOf, railPoint, routeLat, routeLength, routePose, routeRoll, routeSOf, sleeperLenOf, type Pose, worldToPose } from '../route/route';
 import { reversedRoute } from '../switch/reverse';
-import { BASE_DEFAULTS, heelOf, switchGeometry } from '../switch/base';
+import { BASE_DEFAULTS, heelOf, switchGeometry, type SwitchPlan } from '../switch/base';
 import { switchGlobals } from '../switch/context';
 import { planPieces, subRoute, type SwitchPiece, toFrame } from '../switch/pieces';
 import { networkBody, networkSplits, type SplitParts, throwMoves } from '../switch/network';
@@ -31,7 +31,7 @@ import type { CheckRail, Split } from '../route/solver';
 import { planSections } from './sections';
 import type { Route } from '../route/route';
 import { meetRoutes, type Move, movePose } from '../route/meet';
-import { cutPiece, type CutLine, facePlanes, tidy } from '../geom/cutter';
+import { cutPiece, type CutLine, facePlanes, jointKit, tidy } from '../geom/cutter';
 import { type DesignCuts, designCuts, designPaths, handCutsFor } from './handcuts';
 import { type NoCut, gridPath, pathProblem, pathTracks } from './cutpaths';
 import { hasPartOwn, partGroups, withoutPartOwn } from './overrides';
@@ -2747,6 +2747,25 @@ function switchByHand(b: PieceBuild, tag: string, whole: Man, rts: Route[], key:
   got.parts.forEach((m, j) => addTrack(b, `${tag}-base${j + 1}`, m, rts));
   return true;
 }
+/**
+ * A switch's base cut across at its joint ties (base.ts baseCuts), joined as Parts join with says. Undefined where the
+ * base's own cuts will do: none at all; tongues with a peg and clip (as LEGO axles are too where the bed's too thin for
+ * their holes: cutter.ts kindOf); or ballast printed apart, cut straight with nothing joining it. (The base knew only
+ * the peg and clip: a switch cut for a 180 mm bed came out with them whichever joint was chosen.)
+ * Dovetails stay a peg and clip here: a dovetail goes together from above, and the rail tongues of a track's two rails
+ * don't (one lies over the next part's, the other under it), so a part with both across a whole track can't be put on.
+ */
+function joinedAsSet(b: PieceBuild, plan: SwitchPlan, g: ReturnType<typeof switchGeometry>, params: SwitchParams): { whole: Man; parts: Man[] } | undefined {
+  const { scad, track, cut: cx } = b, { joint, flatRails } = cx.join;
+  if (!plan.baseCuts.length || joint === 'lego' || joint === 'dovetail' || (joint === 'butt' && params.ballastOnly !== undefined)) return undefined;
+  const whole = g.base();
+  if (jointKit(scad, track, whole.boundingBox().min[2]).kindOf(joint, flatRails) === 'lego') return undefined;
+  // (in the switch's own frame, across its straight. No place kept free of rail tongues: the ties cut are clear of the points)
+  const lines = plan.baseCuts.map((y): CutLine => ({ p: [0, y], d: [1, 0] }));
+  const parts = cx.whole(whole, cutPiece(scad, track, whole, plan.routes, lines, joint, flatRails, undefined, undefined, cx.fitsBed));
+  // (numbered from the toe on, as the base's own are)
+  return { whole, parts: parts.map((m) => ({ m, y: m.boundingBox().min[1] })).sort((p, q) => p.y - q.y).map((q) => q.m) };
+}
 function buildSwitches(b: PieceBuild, switches: ReturnType<typeof planPieces>['switches'], routes: Route[], params: SwitchParams, layered: boolean) {
   const { scad, track, cut: cx } = b;
   switches.forEach((sw, n) => {
@@ -2759,7 +2778,8 @@ function buildSwitches(b: PieceBuild, switches: ReturnType<typeof planPieces>['s
     const grid: Pose | undefined = b.alongTrack ? undefined : [...worldToPose(sw.pose, [b.gridPose[0], b.gridPose[1]]), b.gridPose[2] - sw.pose[2]] as Pose;
     const gm = cached(`sw:${JSON.stringify({ routes: sw.routes, sets: sw.sets, params, cl, tw: b.grooveEdits, grid })}`, () => {
       const g = switchGeometry(scad, grid ? { ...sw.plan, p: { ...sw.plan.p, grid } } : sw.plan, frameCuts);
-      return { bases: cx.rehome(g.basePieces()), whole: g.base(), grips: g.grips, sets: sw.sets.map((_, k) => ({ thr: g.throwPart(k), thrPrint: g.throwPrint(k), thp: g.throwPostsPart(k), thpPrint: g.throwPostsPrint(k), rod: g.throwRodPart(k), rodPrint: g.throwRodPrint(k), pp: g.pointsParts(k), print: g.leverPrint(k), lever: g.leverPart(k), bracket: params.throwModule ? g.bracketPart(k) : undefined,
+      const own = joinedAsSet(b, sw.plan, g, params);
+      return { bases: cx.rehome(own?.parts ?? g.basePieces()), whole: own?.whole ?? g.base(), grips: g.grips, sets: sw.sets.map((_, k) => ({ thr: g.throwPart(k), thrPrint: g.throwPrint(k), thp: g.throwPostsPart(k), thpPrint: g.throwPostsPrint(k), rod: g.throwRodPart(k), rodPrint: g.throwRodPrint(k), pp: g.pointsParts(k), print: g.leverPrint(k), lever: g.leverPart(k), bracket: params.throwModule ? g.bracketPart(k) : undefined,
         spring: g.springPart(k), springPrint: g.springPrint(k), turns: g.pointsTurns(k), move: g.throwMove(k) })), nail: sw.sets.map((_, k) => g.isNail(k)) };
     });
     const bases = gm.bases;
