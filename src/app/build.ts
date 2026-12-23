@@ -2031,8 +2031,8 @@ function studsStanding({ w }: Scad, track: Track, m: Man, pts: [number, number][
  * Where no cut goes by a track's end inside a piece (P: the end; into: 1 at its start, -1 at its end, the way back along
  * it), other track going on past it. On sleepers the end connector's two sides are held by the last sleeper before it: a
  * cut nearer the end than that sleeper's middle left the connector a part of its own, or two (the R56 switch with its
- * turnout curve: 1379 and 625 mm3, in one file). On a solid bed or ballast, or near (where there's no other way to fit the
- * bed), clear of the connector itself.
+ * turnout curve: 1379 and 625 mm3, in one file). On a solid bed or ballast, or near, clear of
+ * the connector itself.
  */
 function endKeep(b: PieceBuild, rt: Route, P: Pose, into: number, near = false): Keep[] {
   const { o, track } = b, hw = sleeperLenOf(rt, track.c.sleeperLen) / 2, out: Keep[] = [];
@@ -2049,6 +2049,11 @@ function endsInside(b: PieceBuild, routes: Route[], box: Rect): Keep[] {
     return joined || P[0] < box[0] + 24 || P[0] > box[2] - 24 || P[1] < box[1] + 24 || P[1] > box[3] - 24 ? [] : endKeep(b, rt, P, into);
   }));
 }
+
+/** (mm3) A part of track smaller than this is an end connector, or less of one, cut off on its own. */
+const CUT_OFF = 1000;
+/** Is a part a cut left no more than an end connector, or in pieces: a bit of track over 100 mm3 not joined to the rest of it (its supports aren't bits of it)? */
+const cutOff = (b: PieceBuild, m: Man) => m.volume() < CUT_OFF || b.cut.bodies(m, 100).length > 1;
 
 /** rebuild: (sleepers) the piece built again with the bed kept across the cut lines (crossing.ts bedAt). */
 function addTrack(b: PieceBuild, name: string, world0: Man, pieceRoutes: Route[], size?: string, rebuild?: (lines: CutLine[]) => Man, after: [number, number][] = []) {
@@ -2078,9 +2083,14 @@ function addTrack(b: PieceBuild, name: string, world0: Man, pieceRoutes: Route[]
     });
     return { plan, all };
   };
-  // (no cut by the end of a track that ends inside it, if it fits the bed that way: endsInside)
-  const ends = endsInside(b, pieceRoutes, r), first = cutUp(ends);
-  const { plan, all } = ends.length && !first.all.every((m) => cx.fitsBed(m)) ? cutUp([]) : first;
+  // (a part left that's no more than a track's end connector, or loose: cut again clear of the ends of tracks inside it, if
+  // that fits the bed and leaves none: endsInside)
+  let done = cutUp([]);
+  if (b.sleepered && done.all.some((m) => cutOff(b, m))) {
+    const ends = endsInside(b, pieceRoutes, r), better = ends.length ? cutUp(ends) : done;
+    if (better.all.every((m) => cx.fitsBed(m) && !cutOff(b, m))) done = better;
+  }
+  const { plan, all } = done;
   all.forEach((m, k) => arena(w, () => { const lm = labelled(b, standStuds(b, m, after), pieceRoutes, all.length > 1 ? undefined : size, all.length > 1 ? `${k + 1}` : undefined); add(b, all.length > 1 ? `${name}${plan.why === 'baseplate' ? '-plate' : ''}${k + 1}` : name, TRACK_COLOR, lm, lm); }, () => []));
   if (all.some((m) => !cx.fitsBed(m))) b.bedWarnings.add(`some parts don't fit the ${o.printBedX} x ${o.printBedY} print bed: there's nowhere left to cut them`);
   for (const m of all) if (!cx.fitsBed(m)) bedIssue(b, m.boundingBox(), cx.tightOf(m));
@@ -2326,12 +2336,14 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
       const bb = m.boundingBox(), inside = (q: Pose) => q[0] > bb.min[0] + 24 && q[0] < bb.max[0] - 24 && q[1] > bb.min[1] + 24 && q[1] < bb.max[1] - 24;
       return ownEnds.filter((e) => inside(e.P)).flatMap((e) => endKeep(b, e.rt, e.P, e.into, near));
     };
-    /** A part too big for the bed cut (bedCut), no cut nearer its tracks' ends inside it than their last sleepers; if it doesn't fit that way, clear of their connectors. */
+    /** A part too big for the bed cut (bedCut), clear of its tracks' end connectors inside it; and where that leaves one cut off (cutOff), no nearer those ends than their last sleepers, if it fits the bed and leaves none that way. */
     const bedCutHere = (m: Man, tk: [number, number][], after: [number, number][]): Man[] => {
-      const had = [...tk], keep = endKeeps(m), got = cx.bedCut(m, rts, tk, keep, after);
-      if (!keep.length || !b.sleepered || got.every((p) => fitsBed(p))) return got;
-      tk.splice(0, tk.length, ...had);
-      return cx.bedCut(m, rts, tk, endKeeps(m, true), after);
+      const had = [...tk], got = cx.bedCut(m, rts, tk, endKeeps(m, true), after), keep = b.sleepered ? endKeeps(m) : [];
+      if (!keep.length || !got.some((p) => cutOff(b, p))) return got;
+      const tk2 = [...had], better = cx.bedCut(m, rts, tk2, keep, after);
+      if (better.some((p) => !fitsBed(p) || cutOff(b, p))) return got;
+      tk.splice(0, tk.length, ...tk2);
+      return better;
     };
     // (each of its pieces a bought track piece, if it is one, ordinary ends both sides: a 16-stud straight LEGO's (53401),
     // BrickTracks' 1/2, 1/4 and 1/10 straights, LEGO's R40 curves and BrickTracks' R56 to R120 ones; none crossing another)

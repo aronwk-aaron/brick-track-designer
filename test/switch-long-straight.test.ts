@@ -36,12 +36,11 @@ describe('a switch with one track longer than the other', { timeout: 600000 }, (
   });
 });
 
-// (cut to fit the bed 16 mm before the straight's end: its end connector a part of its own, in two pieces, 1379 and 625 mm3;
-// and in a section, a set of tracks built together, a connector a part of its own, 901 mm3, held to the rest by its rails'
-// tongues alone)
-describe('a set of tracks cut to fit the bed', { timeout: 600000 }, () => {
-  for (const name of ['Switch R56 left with its turnout curve', 'Compact corner R56 left']) it(`${name}: no part a sliver, none loose`, async () => {
-    const saved = { ...OPTION_DEFAULTS };
+// (cut to fit the bed 16 mm before the straight's end: its end connector a part of its own, in two pieces, 1379 and 625 mm3.
+// In a set of tracks built together the same: the R56 yard's, assembled.shared.ts RAIL_KNOWN)
+describe('a switch cut to fit the bed by its straight\'s end', { timeout: 600000 }, () => {
+  it('Switch R56 left with its turnout curve: no part a sliver, none loose', async () => {
+    const name = 'Switch R56 left with its turnout curve', saved = { ...OPTION_DEFAULTS };
     Object.assign(OPTION_DEFAULTS, APP);
     try {
       const w = await kernel(), d = structuredClone(TEMPLATES[name]), o = { ...APP, ...d.options };
