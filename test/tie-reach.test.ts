@@ -71,7 +71,9 @@ describe('long ties past a branch\'s end', { timeout: 600000 }, () => {
         const side = (o: number) => Array.from({ length: n + 1 }, (_, k) => railPoint(on, (L * k) / n, o));
         const band = new w.CrossSection([[...side(-32.5), ...side(32.5).reverse()]], 'NonZero'), end = routePose(on, L);
         const past = w.CrossSection.union([band, w.CrossSection.square([80, 40], true).rotate(end[2]).translate([end[0], end[1]])]);
-        const out = ps.map((q) => { const cs = q.m.slice(2.9).subtract(past).intersect(w.CrossSection.square([4000, 4000]).translate([-2000, top])); return { name: q.p.name, area: cs.area() }; }).filter((x) => x.area > 20);
+        // (a long tie lies square to the switch, not to this track, which has turned 30 degrees there: its corner out past the
+        // band, 49 mm2, is as it should be; the tie made too long had 700 and more)
+        const out = ps.map((q) => { const cs = q.m.slice(2.9).subtract(past).intersect(w.CrossSection.square([4000, 4000]).translate([-2000, top])); return { name: q.p.name, area: cs.area() }; }).filter((x) => x.area > 100);
         expect(out.map((x) => `${x.name}: ${x.area.toFixed(0)} mm2 of sleeper beside the track that goes on`).join('; ')).toBe('');
       } finally { for (const q of ps) drop(q.m); }
     } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
