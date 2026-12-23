@@ -15,6 +15,8 @@ export interface HandCuts { cuts: number[]; only: boolean }
 const HAND_CLEAR = 16;
 /** (mm) No joint of the app's own this near a track's end that's cut where it joins the next track inside trackwork. */
 const JOINT_STUB = 64;
+/** (mm) No joint of the app's this near a gap cut in a rail by hand: an end connector is a stud deep, its rail ends' tongues 4 more. */
+const GAP_CLEAR = 12;
 
 /**
  * Where to cut: each route's pieces, and the pieces grouped into the
@@ -49,9 +51,11 @@ const JOINT_STUB = 64;
 export function planSections(routes: Route[], splits: Split[], half: number, room: number, minPart = 40, exact = 0, plates?: { size: number; x: number; y: number }, std?: Map<number, number>, stdStraights: number[] = [], lead = 0, seamOf?: (q: [number, number]) => number, gauge0?: number, fit?: (sg: Route['segments'][number], half: number) => number, hand?: (HandCuts | undefined)[], jointEnds?: [boolean, boolean][]) {
   // (mixed gauges: a route with a gauge of its own reaches that much less, or more, each side than the design's (half, at gauge0))
   const halves = routes.map((rt) => (rt.gauge !== undefined && gauge0 !== undefined ? half + (rt.gauge - gauge0) / 2 : half));
+  /** hand cuts not made: at a gap cut in a rail by hand */
+  const gapped: { route: number; s: number }[] = [];
   /** where a table seam crosses the track: cut there ('cut'), or not, through points or a crossing ('blocked'); 'split': cut, but between its pieces' joints (a bought piece printed in two) */
   const seams: { at: [number, number]; kind: 'blocked' | 'split' }[] = [];
-  const blocked: { route: number; s: number; why: 'points' | 'beside' | 'laid' }[] = [];
+  const blocked: { route: number; s: number; why: 'points' | 'beside' | 'laid' | 'rails' }[] = [];
   const boxes = routes.map((rt, i) => routesBox([rt], halves[i] + 16, 8));
   const inBox = (j: number, q: [number, number]) => q[0] >= boxes[j][0] && q[0] <= boxes[j][2] && q[1] >= boxes[j][1] && q[1] <= boxes[j][3];
   // (track on a grade: route i at s and route j where it's level with q pass one over the other, GRADE_APART or more apart in height)
@@ -59,23 +63,30 @@ export function planSections(routes: Route[], splits: Split[], half: number, roo
   const over = (i: number, s: number, j: number, q: [number, number]) => graded && Math.abs(heightAt(routes[i], s) - heightAt(routes[j], routeSOf(routes[j], q))) >= GRADE_APART;
   // the points' stretches (and a connector's length past them), where no cut goes
   const busy = routes.map(() => [] as [number, number][]), laid = routes.map(() => [] as [number, number][]);
+  // (which of them are for rails added by hand, not points or a crossing: a hand cut not made there says so)
+  const rails = routes.map(() => [] as [number, number][]);
+  const byRails = (i: number, a: number, b: number) => { busy[i].push([a, b]); rails[i].push([a, b]); };
   for (const sp of splits) sp.routes.forEach((ri, k) => busy[ri].push([sp.spans[k][0] - 24, sp.spans[k][1] + 24]));
   // (expert: check rails added by hand: no joint of the app's along one, nor within 2 studs of its ends, where the end
   // connector's row of studs would stand beside it)
   routes.forEach((rt, i) => {
     const h = rt.hand;
-    for (const c of h?.checks ?? []) { const a = handS(h!, c.a), b = handS(h!, c.b); busy[i].push([Math.min(a, b) - 16, Math.max(a, b) + 16]); }
+    for (const c of h?.checks ?? []) { const a = handS(h!, c.a), b = handS(h!, c.b); byRails(i, Math.min(a, b) - 16, Math.max(a, b) + 16); }
     // (expert, stage 4: a rail or sleeper laid by hand over it: no joint under one, whose rail-end tongue and peg would be
     // made in it: the app's own kept off it, a hand cut there not made and said, never two parts in each other)
     for (const c of h?.busy ?? []) { const a = handS(h!, c.a), b = handS(h!, c.b); busy[i].push([Math.min(a, b) - 16, Math.max(a, b) + 16]); laid[i].push([Math.min(a, b) - 16, Math.max(a, b) + 16]); }
   });
+  // (expert: a gap cut in a rail by hand: no joint of the app's within GAP_CLEAR of it. A gap where the track is cut
+  // into its pieces, 16 studs along say, went through the root of the rail end's tongue, and left the tongue loose)
+  const gapAt = routes.map((rt) => (rt.hand?.gaps ?? []).map((g): [number, number] => { const s = handS(rt.hand!, g.at), w = GAP_CLEAR + g.w / 2; return [s - w, s + w]; }));
+  gapAt.forEach((gs, i) => busy[i].push(...gs));
   // (expert: guard rails along a stretch come to a point at its ends, 8 studs long: no joint of the app's in a point,
   // whose nose would lie over the next piece's end connector)
   routes.forEach((rt, i) => {
     const x = rt.extra;
     if (!x?.guard || !x.guardOn) return;
     const d = x.to >= x.from ? 1 : -1, loc = (v: number) => (v - x.from) * d, T = x.guardTaperStuds * 8 + 10 + 8;
-    for (const g of x.guardOn) for (const e of [g.a, g.b]) { if (e <= 1e-3 || e >= x.len - 1e-3) continue; const s = loc(e), inward = (e === g.a ? 1 : -1) * d; busy[i].push([Math.min(s, s + inward * T) - 8, Math.max(s, s + inward * T) + 8]); }
+    for (const g of x.guardOn) for (const e of [g.a, g.b]) { if (e <= 1e-3 || e >= x.len - 1e-3) continue; const s = loc(e), inward = (e === g.a ? 1 : -1) * d; byRails(i, Math.min(s, s + inward * T) - 8, Math.max(s, s + inward * T) + 8); }
   });
   // (expert: sleepers shared with the tracks beside (Route.hand.shared): no cut of the app's along there on any of
   // them, and they're one section: [route, from, to] of each)
@@ -260,7 +271,9 @@ export function planSections(routes: Route[], splits: Split[], half: number, roo
     const mine: number[] = [];
     for (const c2 of hd?.cuts ?? []) {
       if (!(c2 > 1 && c2 < L - 1)) continue;
+      if (gapAt[i].some(([a, b]) => c2 >= a && c2 <= b)) { gapped.push({ route: i, s: c2 }); continue; }
       if (laid[i].some(([a, b]) => c2 >= a && c2 <= b)) blocked.push({ route: i, s: c2, why: 'laid' });
+      else if (rails[i].some(([a, b]) => c2 >= a && c2 <= b)) blocked.push({ route: i, s: c2, why: 'rails' });
       else if (busy[i].some(([a, b]) => c2 >= a && c2 <= b)) blocked.push({ route: i, s: c2, why: 'points' });
       else if (!clear(i, c2) || isHeld(i, c2)) blocked.push({ route: i, s: c2, why: 'beside' });
       else { mine.push(c2); nat.add(c2); seamAt.add(c2); }
@@ -329,5 +342,5 @@ export function planSections(routes: Route[], splits: Split[], half: number, roo
   });
   const groups = new Map<number, number[]>();
   pieces.forEach((_, k) => { const g = find(k); if (!groups.has(g)) groups.set(g, []); groups.get(g)!.push(k); });
-  return { pieces, sections: [...groups.values()], seams, blocked };
+  return { pieces, sections: [...groups.values()], seams, blocked, gapped };
 }

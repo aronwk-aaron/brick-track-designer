@@ -21,7 +21,7 @@ import { GRADE_APART, handForward, handS, hasRoll, heightAt, hostedEnds, poseToW
 import { reversedRoute } from '../switch/reverse';
 import { BASE_DEFAULTS, heelOf, switchGeometry } from '../switch/base';
 import { switchGlobals } from '../switch/context';
-import { planPieces, subRoute, toFrame } from '../switch/pieces';
+import { planPieces, subRoute, type SwitchPiece, toFrame } from '../switch/pieces';
 import { networkBody, networkSplits, type SplitParts, throwMoves } from '../switch/network';
 import { findDoubleSlips, slipTrackwork, underHand } from '../switch/dslip';
 import { slipCutPaths } from './slipcuts';
@@ -590,7 +590,9 @@ function freeLeftovers<R extends { pieces: Piece[]; info?: { volume?: number } }
   const scad = new Scad(w), o = { ...OPTION_DEFAULTS, ...design.options };
   arena(w, () => {
     const fs = freeSolids(scad, items, o.sleeperWidthStuds ?? 2), boxOf = (P: Float32Array) => { const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]; for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 2; k++) { lo[k] = Math.min(lo[k], P[i + k]); hi[k] = Math.max(hi[k], P[i + k]); } return { lo, hi }; };
-    const parts = r.pieces.filter((p) => !p.lego && p.positions.length).map((p) => ({ p, box: boxOf(p.positions) }));
+    // (the ballast printed apart has a seat for it, not it: a bit over the ballast alone prints on its own and lies in that)
+    const apart = o.trackBallast === 'apart' && o.ballast !== 'none';
+    const parts = r.pieces.filter((p) => !p.lego && p.positions.length && !(apart && /-ballast\d*$/.test(p.name))).map((p) => ({ p, box: boxOf(p.positions) }));
     for (const f of fs) {
       const fb = f.whole.boundingBox(), over = parts.filter((q) => q.box.hi[0] > fb.min[0] && q.box.lo[0] < fb.max[0] && q.box.hi[1] > fb.min[1] && q.box.lo[1] < fb.max[1]);
       const outlines = over.flatMap((q) => {
@@ -989,9 +991,12 @@ function buildLevel(w: Wasm, design: Design, report: (what: string, frac: number
   // own (as without ballast), and the ballast with a seat it drops into; the moving parts with the track's.
   // (the layered points need the two together: built in one piece here)
   const one = { ...design.options, pointsModule: 'built-in' as const };
+  // (the ballast's own cuts are straight, or pinned with axles: it has no rails to end in tongues, and a peg or a dovetail
+  // at the bed's height stood in the seat, in the track's way)
+  const ballastJoint = o.joint === 'axle' || o.joint === 'flataxle' ? 'flataxle' as const : 'butt' as const;
   const runs: (ReturnType<typeof buildOne> | undefined)[] = [];
   let planned = false;
-  for (const [k, d, part] of [[0, { ...design, options: { ...one, ballast: 'none' as const } }, 'track'], [1, { ...design, options: one }, 'ballast']] as const) {
+  for (const [k, d, part] of [[0, { ...design, options: { ...one, ballast: 'none' as const } }, 'track'], [1, { ...design, options: { ...one, joint: ballastJoint } }, 'ballast']] as const) {
     try { runs.push(buildOne(w, d, (t, f) => report(t, (k + f) / 2), k === 0 ? early : undefined, { ...opts, part })); } catch (e) { if (e !== PLANNED) throw e; planned = true; runs.push(undefined); }
   }
   if (planned) throw PLANNED;
@@ -1000,7 +1005,9 @@ function buildLevel(w: Wasm, design: Design, report: (what: string, frac: number
   const pieces = [...a.pieces.map((p) => (isBase(p) ? { ...p, name: `${p.name}-track` } : p)), ...b.pieces.filter(isBase).map((p) => ({ ...p, name: `${p.name}-ballast` }))];
   const warnings = [...new Set([...a.info.warnings.filter((wn) => !/^layered points need ballast/.test(wn)), ...b.info.warnings,
     ...(o.pointsModule === 'layers' ? ['the track and ballast printed apart: the points built into the track, going in from below (not layered)'] : [])])];
-  return { met: a.met, overlay: { ...a.overlay, issues: [...a.overlay.issues, ...b.overlay.issues.filter((q) => !a.overlay.issues.some((r) => r.text === q.text && Math.hypot(r.at[0] - q.at[0], r.at[1] - q.at[1]) < 1))] },
+  // (the design as the track's build met it, with the design's own settings: the track's build has no ballast, and raised
+  // track's pillars, stood after this (graded), were a ballast's height too tall)
+  return { met: { ...a.met, options: design.options }, overlay: { ...a.overlay, issues: [...a.overlay.issues, ...b.overlay.issues.filter((q) => !a.overlay.issues.some((r) => r.text === q.text && Math.hypot(r.at[0] - q.at[0], r.at[1] - q.at[1]) < 1))] },
     pieces, info: { ...a.info, ms: a.info.ms + b.info.ms, volume: a.info.volume + b.info.volume, size: a.info.size.map((v, k) => Math.max(v, b.info.size[k])), pieces: pieces.length, warnings } };
 }
 
@@ -1098,13 +1105,20 @@ function solveTrackwork(w: Wasm, design: Design, o: PieceOptions, step: (what: s
   // (and the design the rest of the build reads (sections, joint cuts, buffer stops, ...), its tracks as moved: one for all)
   const metDesign = movedDesign(design, routes, met.moves);
   // (track only with sleepers: each route's own, so a stretch of it (cut into tiles, sections, a switch's cover) has its sleepers where the whole route has them)
-  if (o.sleepers === 'sleepers' && o.ballast === 'none') {
+  // (and the ballast printed apart: its seat is cut to the track's sleepers, so they're worked out as the track's are)
+  if (o.sleepers === 'sleepers' && (o.ballast === 'none' || o.trackBallast === 'apart')) {
     // (where a bought base "A" ends, the track on from it is a piece of its own, its sleepers laid from that end as any
     // piece's are, not on at the pitch of the printed points the base stands in for: as MackBricks' middle segments,
     // a sleeper in the double crossover's dead centre)
     const j = joinedEnds(routes), baseAEnds = bought.filter((bs) => bs.kind === BRICKTRACKS_SWITCH_BASE_A).flatMap((bs) => bs.legs.map((lg) => routePose(lg, routeLength(lg))));
     const atBaseA = (P: Pose) => baseAEnds.some((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) < 0.5);
-    routes = routes.map((rt, i) => ({ ...rt, sleeperFrame: { s0: 0, L: routeLength(rt), in0: j.has(`${i}:start`) && !atBaseA(routePose(rt, 0)), in1: j.has(`${i}:end`) && !atBaseA(routePose(rt, routeLength(rt))) } }));
+    // (a curve on its own, spread evenly end to end, as the plan draws it: laid as a straight's are, an R40 curve of 22.5
+    // degrees had two sleepers and 5 studs of bare rail at one end)
+    const inWork = new Set([...sol.splits.flatMap((sp) => sp.routes), ...sol.crossings.flatMap((c) => [c.a.route, c.b.route])]);
+    routes = routes.map((rt, i) => {
+      const in0 = j.has(`${i}:start`) && !atBaseA(routePose(rt, 0)), in1 = j.has(`${i}:end`) && !atBaseA(routePose(rt, routeLength(rt)));
+      return { ...rt, sleeperFrame: { s0: 0, L: routeLength(rt), in0, in1, ...(!in0 && !in1 && !inWork.has(i) && rt.segments.every((sg) => sg.kind === 'arc') && { even: true }) } };
+    });
   }
   // (guard rails and third rails: where each may run, clear of the other routes, worked out on the whole design so its parts agree)
   if (routes.some((rt) => rt.extra)) routes = markClear(routes, gauge + 24);
@@ -1408,6 +1422,34 @@ function tracksOverEachOther(routes: Route[], sol: { splits: Split[]; dropped?: 
   return spots;
 }
 
+/** Is q (mm) on the bed of rt between b0 and b1 (half: how far its bed reaches each side)? Not on its very edge or ends. */
+const inBed = (q: [number, number], rt: Route, b0: number, b1: number, half: number, h?: number) => {
+  const t = routeSOf(rt, q);
+  return t > b0 + 1 && t < b1 - 1 && Math.abs(routeLat(rt, q)) < half - 1 && (h === undefined || Math.abs(h - heightAt(rt, t)) < GRADE_APART);
+};
+/**
+ * Do the beds of two stretches of track (route A from a0 to a1, B from b0 to b1, mm) lie over each other? half: how far a
+ * bed reaches each side. Not where one only runs on from the other's end, nor passing over it on a grade.
+ */
+export function bedsMeet(A: Route, a0: number, a1: number, B: Route, b0: number, b1: number, half: number): boolean {
+  const over = (P: Route, p0: number, p1: number, Q: Route, q0: number, q1: number) => {
+    for (let s = p0; s <= p1 + 1e-6; s += 4) for (let o = -half; o <= half + 1e-6; o += 8) if (inBed(railPoint(P, Math.min(s, p1), o), Q, q0, q1, half, heightAt(P, s))) return true;
+    return false;
+  };
+  return over(A, a0, a1, B, b0, b1) || over(B, b0, b1, A, a0, a1);
+}
+/** Points over a switch's levers' arms (mm, the design's), each out to the stud line its arm ends on: none for a nail switch. */
+function armPoints(sw: SwitchPiece): [number, number][] {
+  const w = sw.plan.g.armW, out: [number, number][] = [];
+  for (const v of sw.plan.sets) {
+    if ((v as { nail?: boolean }).nail) continue;
+    const end = v.leverX + v.throwDir * 10, xo = v.throwDir * Math.ceil((v.throwDir * end) / STUD - 1e-6) * STUD, ys = [v.throwY, v.leverY ?? v.throwY];
+    const rects = [[v.throwStockX, xo, Math.min(...ys) - w / 2, Math.max(...ys) + w / 2], ...(v.farRect ? [v.farRect] : [])];
+    for (const [xa, xb, ya, yb] of rects) for (let x = Math.min(xa, xb); x <= Math.max(xa, xb) + 1e-6; x += 4) for (let y = ya; y <= yb + 1e-6; y += 4) out.push(poseToWorld(sw.pose, [x, y]) as [number, number]);
+  }
+  return out;
+}
+
 /** A solid's size as a cache key's part: its volume, and its supports' (carried with it, not in its own). */
 const sizeKey = (m: Man) => `${m.volume().toFixed(3)}+${(supportsOf(m)?.volume() ?? 0).toFixed(3)}`;
 /** A part's corners with its supports' (x, y, z each): what lies on the print bed. */
@@ -1489,6 +1531,8 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
   // aren't bodies of it: each goes with the body nearest it (kernel.ts Supports))
   const bodies = (m: Man, big = 1000): Man[] => {
     if (one.has(m) && big === 1000) return [m];
+    // (all one body, as nearly every part is: seen from its mesh, with no flat copy made of it and taken apart)
+    if (bodyCount(m) < 2) { one.add(m); return [m]; }
     const all2 = flat(w, m).decompose(), big2 = all2.filter((b2) => b2.volume() > big), small = all2.filter((b2) => b2.volume() <= big);
     if (big2.length <= 1) { one.add(m); return [m]; }
     // (each small bit with the piece nearest it: the one it supports)
@@ -1704,6 +1748,8 @@ interface PieceBuild {
   dropInner: (rts: Route[], more?: Iterable<string>) => Set<string>;
   /** (expert, stage 4) the rails and sleepers laid by hand: whole, and as they join a part over it (from FREE_FLOOR up, above its underside's hollow) */
   free?: { whole: Man; merge: Man }[];
+  /** (the ballast printed apart, alone) room each side round the track in its seat, mm: what's laid by hand is the track's, and has its room here */
+  seatTol?: number;
   /** with them: where every track's sleepers lie, in plan (its band): a bit of one off every band that touches a part is that part's */
   bands?: CS;
   /** and where the tracks' own running rails are (each 4 mm either side of its line): what's laid by hand gives way there,
@@ -1813,6 +1859,8 @@ function withFree(b: PieceBuild, m: Man): Man {
   if (!b.free?.length) return m;
   const bb = m.boundingBox(), grow = 0.5, near = b.free.filter(({ whole: f }) => { const q = f.boundingBox(); return q.max[0] > bb.min[0] - grow && q.min[0] < bb.max[0] + grow && q.max[1] > bb.min[1] - grow && q.min[1] < bb.max[1] + grow; });
   if (!near.length) return m;
+  // (the ballast printed apart: laid on the track, which has it; here a seat for it, as for the track. It was built into both)
+  if (b.seatTol !== undefined) return b.scad.difference(m, [trackSeat(b.scad, b.scad.union(near.map((f) => f.whole)), b.seatTol)]);
   const outline = m.project(), prism = (cs: CS) => b.scad.extrude(cs, 200).translate([0, 0, -50]);
   // (over the part: its share, above the underside's hollow)
   const share = near.map((f) => b.scad.intersection(f.merge, prism(outline))).filter((x) => x.volume() > 0.01);
@@ -2125,8 +2173,9 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
   if (hc) {
     const at = (q: number[]) => `${+(q[0] / 8).toFixed(1)}, ${+(q[1] / 8).toFixed(1)}`;
     for (const c of hc.lost) b.bedWarnings.add(`the hand cut at ${at(c.at)} (studs) on ${c.name} isn't made: it is in points (cut before or after them)`);
-    for (const bl of plan.blocked) b.bedWarnings.add(`the hand cut at ${at(routePose(all[bl.route], bl.s))} (studs) isn't made: ${bl.why === 'laid' ? 'a rail or sleeper laid by hand lies across it there (move the cut, or what\'s laid, 2 studs clear)' : bl.why === 'points' ? 'it is in points or a crossing (cut before or after them)' : 'the track is one part with the track beside it there'}`);
+    for (const bl of plan.blocked) b.bedWarnings.add(`the hand cut at ${at(routePose(all[bl.route], bl.s))} (studs) isn't made: ${bl.why === 'laid' ? 'a rail or sleeper laid by hand lies across it there (move the cut, or what\'s laid, 2 studs clear)' : bl.why === 'rails' ? 'a guard rail\'s tapered end or a check rail added by hand is there (move the cut, or the rail)' : bl.why === 'points' ? 'it is in points or a crossing (cut before or after them)' : 'the track is one part with the track beside it there'}`);
   }
+  if (hc) for (const g of plan.gapped) b.bedWarnings.add(`the hand cut at ${routePose(all[g.route], g.s).slice(0, 2).map((v) => +(v / 8).toFixed(1)).join(', ')} (studs) isn't made: a gap in a rail is there (move one of them 2 studs)`);
   // (where the track's cut across into pieces: for the plan)
   (b.overlay.joints ??= []).push(...plan.pieces.flatMap(([i, a]) => (a > 0 ? [[routePose(all[i], a)[0], routePose(all[i], a)[1]] as [number, number]] : [])));
   for (const sm of plan.seams) b.bedWarnings.add(sm.kind === 'blocked' ? `a table's seam crosses points or a crossing at ${st(sm.at)} (studs): the track isn't cut there (move the table's edge)`
@@ -3008,6 +3057,13 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
   const bufOnSwitch = bufs.length > 0 && pc.switches.some((sw) => sw.covers.some(([ri, a, b]) => [a, b].some((sv) => {
     const q = routePose(routes[ri], sv); return bufs.some((bq) => Math.hypot(bq[0] - q[0], bq[1] - q[1]) < 0.5);
   })));
+  // (a switch whose bed, or whose lever's arm, runs into another switch or other track: a network piece, whose levers are put
+  // clear of the track about. Each built on its own, with rigid blades say (sprung ones at an angle to the grid are a
+  // network anyway), one's arm stood 375 mm3 in the other's base)
+  const bedHalf = ((design.gaugeStuds + 1) * 8 + 24 + (o.ballast === 'buddy' ? 32 : o.ballast === 'ballast' ? 16 : 0)) / 2;
+  const reachOf = pc.switches.map((sw) => ({ beds: sw.covers.map(([ri, a, b2]): [Route, number, number] => [routes[ri], a, b2]), arms: armPoints(sw) }));
+  const meets = (A: typeof reachOf[number], beds: [Route, number, number][]) => beds.some(([rt, a, b2]) => A.beds.some(([ra, a2, b3]) => bedsMeet(ra, a2, b3, rt, a, b2, bedHalf)) || A.arms.some((q) => inBed(q, rt, a, b2, bedHalf)));
+  const switchesMeet = reachOf.some((A, k) => meets(A, pc.rest.map((rt): [Route, number, number] => [rt, 0, routeLength(rt)])) || reachOf.some((B, k2) => k2 !== k && meets(A, B.beds)));
   // (guard rails or a third rail on a switch's routes: built as a network piece too, so their ends meet the switch's in
   // one piece; a switch built on its own has none, and the track's connector there had extra rail ends that met nothing)
   const extraOnSwitch = pc.switches.some((sw) => sw.covers.some(([ri]) => !!routes[ri].extra));
@@ -3019,7 +3075,7 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
   const offOnSwitch = studsOff.length > 0 && pc.switches.some((sw) => sw.covers.some(([ri, a, b2]) => Array.from({ length: Math.max(2, Math.ceil((b2 - a) / 8)) + 1 }, (_, k) => routePose(routes[ri], a + ((b2 - a) * k) / Math.max(2, Math.ceil((b2 - a) / 8)))).some((q) => studsOff.some((r) => q[0] > r[0] - 64 && q[0] < r[2] + 64 && q[1] > r[1] - 64 && q[1] < r[3] + 64))));
   const ownGaugeSwitch = sol.splits.some((sp) => sp.routes.some((ri) => routes[ri].gauge !== undefined));
   const network = sol.splits.length > 0 && (sol.splits.some((sp) => sp.merge) || pc.warnings.some((w2) => !/print bed/.test(w2))
-    || sol.crossings.some((c) => groupOf(c.a.route) !== groupOf(c.b.route)) || bufOnSwitch || extraOnSwitch || ownGaugeSwitch || handOnSwitch || offOnSwitch || grooveKeeps.length > 0
+    || sol.crossings.some((c) => groupOf(c.a.route) !== groupOf(c.b.route)) || bufOnSwitch || switchesMeet || extraOnSwitch || ownGaugeSwitch || handOnSwitch || offOnSwitch || grooveKeeps.length > 0
     // (expert, stage 5c: a points set with its own blade shape or moving blades: a network piece, which plans each set with its own)
     || Object.values(tw.points ?? {}).some((e) => !!(e.bladeStyle || e.blades || (e.mech && e.mech !== (params.mechStyle ?? 'plates')))));
   const bedWarnings = new Set<string>();
@@ -3119,12 +3175,14 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
   if (jointCutList.length) overlay.jointCuts = jointCutList.map((c) => ({ at: c.at, pts: c.pts, made: true }));
   const sleepered = o.sleepers === 'sleepers' && o.ballast === 'none';
   // (expert: the sleepers edited by hand that can't be made as they're asked for: said)
-  for (const wn of sleeperWarnings(design, o)) bedWarnings.add(wn);
+  // (the ballast printed apart: the track over it is on sleepers, its edits made there and in the seat)
+  for (const wn of sleeperWarnings(design, alone ? { ...o, ballast: 'none' } : o)) bedWarnings.add(wn);
   for (const wn of railWarnings(design)) bedWarnings.add(wn);
   // (expert, stage 6: square rail ends asked for where they can't be: said, built with tongues there)
   for (const wn of squareWarnings(design, designJoints(design))) bedWarnings.add(wn);
   const labelOn = o.ballast !== 'none' && o.bottomStyle === 'float' && !!o.labelText?.trim();
   const b: PieceBuild = { w, scad, o, gaugeStuds: design.gaugeStuds, track, cut, prog, pieces: [], volume: 0, bedWarnings, overlay, job,
+    ...(alone && { seatTol: o.trackFitTol ?? 0.2 }),
     ...(design.expert?.free?.length && { free: freeSolids(scad, design.expert.free, o.sleeperWidthStuds ?? 2), bands: trackBands(scad, routes, track.c.sleeperLen), railLines: railLines(scad, routes, track.c.railOffset) }),
     labelOn, ...(o.ballast !== 'none' && o.bottomStyle === 'float' && design.expert?.labels?.length && { labels: design.expert.labels }), ...(opts.mark && { mark: opts.mark, markBoth: opts.markBoth }), num: { part: 0, sec: 0 }, alongTrack, gridPose, sleepered, bufs, grooveCuts, grooveKeeps, grooveEdits: tw.groove, dropInner, tables: design.tables ?? [], boughtSw: bought, trackRoutes: routes, ...(handCuts && { handCuts }), ...(cutPaths?.cut.length && inLengths && { cutPaths: cutPaths.cut }), ...(jointCutList.length > 0 && { jointCuts: jointCutList, jointGroups: { routes: jointRoutes, group: trackGroups(jointRoutes, jointHalves) } }) };
   if (network) {

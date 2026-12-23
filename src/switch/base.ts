@@ -294,8 +294,13 @@ function fdbLayout(v: SetLike, p: BaseParams, rails: [Route, number, number][], 
   for (const [rt, o, s0] of rails) {
     let run: Pt[] = [];
     const L = routeLength(rt), flush = () => { if (run.length > 1) keep.push(run); run = []; };
+    // (how far the rail goes at most for each mm of its track's middle: further out on a curve. A point well outside the
+    // points' room has none of the ones after it inside till the rail's gone that far: passed over, not worked out. A
+    // yard's every rail was walked from end to end for each place its levers were tried)
+    const gain = rt.segments.reduce((m, sg) => (sg.kind === 'arc' ? Math.max(m, 1 + Math.abs(o) / sg.radius) : m), 1);
     for (let s = Math.max(0, s0); s <= L + 1e-9; s += 0.5) {
-      const q = railPoint(rt, s, o);
+      const q = railPoint(rt, s, o), out = Math.max(y0 - q[1], q[1] - y1, Math.abs(q[0]) - (3 * G + 40));
+      if (out > 1) { flush(); for (let k = Math.floor(out / (0.5 * gain)) - 1; k > 0; k--) s += 0.5; continue; }
       if (q[1] < y0 || q[1] > y1 || Math.abs(q[0]) > 3 * G + 40 || own.some((r) => [-G, G].some((oo) => Math.abs(routeLat(r, q) - oo) < 0.6))) { flush(); continue; }
       run.push(q);
     }
@@ -816,14 +821,19 @@ export function switchPlan(routes: Route[], specs: SetSpec[], p: BaseParams = BA
     // (turned on the bed any way, as every part's fit is judged: geom/bedfit.ts)
     return rectFits(w, h, p.printBedX, p.printBedY);
   };
-  const cutTies = () => tieYs().filter((t) => Math.min(...frogs.map((f) => Math.abs(t - f.pt[1]))) > p.checkRailLen / 2 + 12 && t < baseY1 - 48);
+  // (and not by a shorter route's end: its end connector, its rails' tongues on past it, and the last of it before that,
+  // which the long ties no longer reach under (longTieSpan): its half of the joint there stood on nothing)
+  const throughEnd = (t: number) => routes.some((rt) => { const L = routeLength(rt), at = (s0: number) => [-sleeperLen / 2, sleeperLen / 2].map((o) => railPoint(rt, Math.max(0, s0), o)[1]); return t > railPoint(rt, Math.max(0, L - 8 - 2 * STUD - sleeperW / 2), 0)[1] && t < Math.max(...at(L)) + 8; });
+  const cutTies = () => tieYs().filter((t) => Math.min(...frogs.map((f) => Math.abs(t - f.pt[1]))) > p.checkRailLen / 2 + 12 && t < baseY1 - 48 && (scadParity() || !throughEnd(t)));
   const cutsFor = (n: number) => {
     const ts = cutTies();
     if (n <= 1 || ts.length === 0) return [];
-    return Array.from({ length: n - 1 }, (_, k) => {
+    // (each tie cut once: two of these nearest the same tie made it twice, and between the two a part that was nothing but
+    // the joint's tongues and pegs, both ways round, in the parts either side of it)
+    return [...new Set(Array.from({ length: n - 1 }, (_, k) => {
       const target = baseY0 + ((baseY1 - baseY0) * (k + 1)) / n, d = ts.map((t) => Math.abs(t - target));
       return ts[d.indexOf(Math.min(...d))];
-    });
+    }))];
   };
   const planOk = (cs: number[]) => { const b = [baseY0, ...cs, baseY1]; return b.slice(0, -1).every((y, k) => fits(y - 4, b[k + 1] + 4)); };
   let baseCuts: number[] = [];
@@ -1451,7 +1461,8 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
       const spots = scadParity() ? dedupe(fill, grid) : grid;
       // (with ballast, kept within its top layer: the ends don't stick out over the step below)
       const tie = cube([xr - xl, sleeperW, PLATE_H], [xl, y - sleeperW / 2, 0]);
-      out.push(s.difference(g.ballast ? s.intersection(tie, s.union(routes.map((rt) => sweep(sq([g.ballastTopW, PLATE_H + 2], [-g.ballastTopW / 2, -1]), rt)))) : tie,
+      // (but the ballast printed apart: its seat is for the track as printed on its own, its ties whole)
+      out.push(s.difference(g.ballast && p.ballastOnly === undefined ? s.intersection(tie, s.union(routes.map((rt) => sweep(sq([g.ballastTopW, PLATE_H + 2], [-g.ballastTopW / 2, -1]), rt)))) : tie,
         [endKeepout()]));
       for (const q of spots) if (claimStud(q, 'turnout')) out.push(T(t.stud(tc.postD, tc.postH), [q[0], q[1], PLATE_H - 0.2]));
     }
@@ -2558,11 +2569,14 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   /** (throwBt) In the way of the stand's slider: it goes in from beside the ballast, over its step (r: the stud's reach). */
   const inBtWay = (q: Pt, r: number) => sets.some((v) => v.bt && Math.abs(q[1] - v.throwY) < BT_TAB.eyeD / 2 + c + r
     && btEyes(v, G).some((e) => Math.sign(e[0]) * (q[0] - e[0]) > -r && Math.abs(q[0] - e[0]) < 40));
+  /** (the ballast printed apart) its seat's outline, from above: no stud of the step it's cut down to (the bed's bottom) in it, or in part. */
+  let seatCS: CS | undefined;
+  const inSeat = (q: Pt, z: number) => !!seatCS && z + p.studH > 0.01 && seatCS.intersect(W.CrossSection.circle(studD / 2 + 0.05, 24).translate(q)).area() > 0.01;
   const stepStuds = (o: number, z: number, hwUp: number) => {
     const last = nRoutes - 1;
     const pts = dedupe([...routeRowPts(0, +o, hwUp), ...routeRowPts(last, -o, hwUp),
       ...routes.flatMap((_, i) => (i === 0 ? [-1] : i === last ? [+1] : [-1, +1]).flatMap((sd) => routeRowPts(i, sd * o, hwUp)))], [], gap);
-    return s.union(pts.filter((q) => !inBtWay(q, studD / 2)).map((q) => T(t.stud(), [q[0], q[1], z - 0.01])));
+    return s.union(pts.filter((q) => !inBtWay(q, studD / 2) && !inSeat(q, z)).map((q) => T(t.stud(), [q[0], q[1], z - 0.01])));
   };
   const nearLever = (q: Pt, r: number) => {
     const earHw = leverT() / 2 + c + g.leverEarT, wf = leverT() / 2 + c;
@@ -2713,13 +2727,17 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   };
   if (parts) Object.assign(parts, named, { throwArms: s.union(sets.map(throwArm)), throwChannels: s.union(sets.map(throwChannel)) });
   if (g.ballast) {
-    // on ballast: the ballast (less the points' pockets) under the track, the anti-stud bottom or a flat one
-    const bal = s.difference(s.union([switchBallast(), ...sets.flatMap((_, k) => throwSteps(k))]), sets.map(pointsPockets));
-    const ast = g.antistud ? antistudParts() : undefined;
     // (the ballast alone, printed apart from the track: everything over the track's outline (its connectors with the peg
     // and clip, its throw arms) from the bed up taken out, the seat a little bigger all round; no supports)
     const alone = p.ballastOnly !== undefined;
-    const seat = alone ? trackSeat(s, s.union([...Object.values(named), connectors(true), ...sets.map(throwArm)]), p.ballastOnly ?? 0) : undefined;
+    // (sprung blades: the track on its own has its arm a stud wider and up to half a stud along, its slider between the
+    // baseplate's stud rows (sprungLow): room for that arm too, a stud either way)
+    const armRoom = alone && fdbSprung(p) ? sets.flatMap((v) => [-STUD, STUD].map((dy) => T(throwArm(v), [0, dy, 0]))) : [];
+    const seat = alone ? trackSeat(s, s.union([...Object.values(named), connectors(true), ...sets.map(throwArm), ...armRoom]), p.ballastOnly ?? 0) : undefined;
+    seatCS = seat?.project();
+    // on ballast: the ballast (less the points' pockets) under the track, the anti-stud bottom or a flat one
+    const bal = s.difference(s.union([switchBallast(), ...sets.flatMap((_, k) => throwSteps(k))]), sets.map(pointsPockets));
+    const ast = g.antistud ? antistudParts() : undefined;
     const bodyB = s.difference(s.union([bal, ...Object.values(named), ...sets.map(throwArm)]), [...sets.map(throwChannel), ...(ast ? [ast.under] : []), seat]);
     const supportZ = pieceBottomZ - 0.02;
     return s.union([
@@ -2761,13 +2779,20 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   // crossing a cut gets interlocking rail-end tongues (the track
   // connectors'), turned to the rail's heading, and the tie halves snap pegs
   // and C-clips, as LEGO track pieces join.
-  const cutRails = (yc: number) => routes.flatMap((rt) => [-G, G].map((o) => { const cr = plan.railCross(rt, o, yc); return [cr[0], cr[1], Math.sign(o)] as const; }));
+  // (the routes that reach the cut: past a branch's end there's only the straight. Cut there too, the branch's rails' line
+  // on past its end had tongues, a peg and a clip of its own, loose in the air)
+  const reach = (yc: number) => (scadParity() ? routes : routes.filter((rt) => railPoint(rt, routeLength(rt), 0)[1] > yc));
+  const cutRails = (yc: number) => reach(yc).flatMap((rt) => [-G, G].map((o) => { const cr = plan.railCross(rt, o, yc); return [cr[0], cr[1], Math.sign(o)] as const; }));
   // (the rails that get tongues: every one, or (tongueRails 'square', as plate-style large switches are split) only those
   // crossing the cut within 12° of square; the others cut flat)
   const tongueRails = (yc: number) => cutRails(yc).filter((r) => (p as { tongueRails?: string }).tongueRails !== 'square' || Math.abs(r[1]) <= 12);
   const couplerXs = (yc: number) => {
-    const rs = cutRails(yc), rL = routes[nRoutes - 1], rR = routes[0];
-    const xl = railPoint(rL, routeSOf(rL, [0, yc], 0, -1, 26), -G)[0] - 12 + 5, xr = railPoint(rR, routeSOf(rR, [0, yc], 0, -1, 26), +G)[0] + 12 - 5;
+    const rs = cutRails(yc), live = reach(yc), rL = live[live.length - 1], rR = live[0];
+    if (!live.length) return [];
+    let xl = railPoint(rL, routeSOf(rL, [0, yc], 0, -1, 26), -G)[0] - 12 + 5, xr = railPoint(rR, routeSOf(rR, [0, yc], 0, -1, 26), +G)[0] + 12 - 5;
+    // (past a shorter track's end: the rest as they cross the cut. The nearest place on a branch turned well away from the
+    // straight is not where it crosses: the pegs stood beside its tie)
+    if (live.length < nRoutes) { xl = plan.railCross(rL, -G, yc)[0] - 12 + 5; xr = plan.railCross(rR, +G, yc)[0] + 12 - 5; }
     const ok: number[] = [];
     for (let x = xl; x <= xr + 1e-9; x += 0.5) if (Math.min(...rs.map((r) => Math.abs(x - r[0]))) >= 9) ok.push(x);
     const mid = (xl + xr) / 2, got: number[] = [];
@@ -2802,12 +2827,13 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   const basePieces = (): Man[] => {
     const cuts = plan.baseCuts, whole = base();
     if (!cuts.length) return [whole];
-    const cutBase = s.difference(whole, cuts.map(cutRemovals));
+    // (the ballast alone, printed apart: cut straight. It has no rails to end in tongues, and pegs would stand in its seat)
+    const plain = p.ballastOnly !== undefined, cutBase = plain ? whole : s.difference(whole, cuts.map(cutRemovals));
     const b = [-1e4, ...cuts, 1e4];
     return b.slice(0, -1).map((y0, k) => s.union([
       s.intersection(cutBase, cube([2e4, b[k + 1] - y0, 200], [-1e4, y0, -100])),
-      k > 0 && cutJoint(cuts[k - 1], +1),
-      k < cuts.length && cutJoint(cuts[k], -1),
+      !plain && k > 0 && cutJoint(cuts[k - 1], +1),
+      !plain && k < cuts.length && cutJoint(cuts[k], -1),
     ]));
   };
 
