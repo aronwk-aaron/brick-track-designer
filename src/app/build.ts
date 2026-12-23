@@ -2214,14 +2214,14 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
       for (let c2 = cMid + 8; c2 <= hi[ac] + 16; c2 += 8) pts.push([c2, a0 + 8 * n]);
       return pts.map(([c2, a2]): [number, number] => (ac === 0 ? [c2, a2] : [a2, c2]));
     };
-    // (not through a lever's housing: a yard's was cut through its second switch's lever, one ear and a corner of the
-    // housing a part of their own, 879 mm3. Else straight across at the row nearest the middle that's clear of all the
-    // points' parts, as every other cut is, within 6 studs; else not this way)
+    // (not through a lever, its two ears either side of the cut: a yard's was cut through its second switch's, one ear and
+    // a corner of the housing a part of their own, 879 mm3. Through the edge of a housing is fine: a double slip's levers
+    // stand 10 mm off its middle. Else straight across at the row nearest the middle that's clear of all the points' parts,
+    // as every other cut is, within 6 studs; else not this way)
     const clearOf = (p2: [number, number][], ks: Keep[]) => ks.every((q) => p2.every((e, k) => k === 0 || segDist([q[0], q[1]], p2[k - 1], e) >= (q[2] ?? 22)));
-    const arms = b.overlay.items.filter((it) => it.kind === 'throw').map((it) => new w.CrossSection([it.pts], 'NonZero').offset(-1, 'Miter', 2));
-    const offArms = (p2: [number, number][]) => arms.every((arm) => p2.every((e, k) => k === 0 || arm.intersect(w.CrossSection.square([Math.abs(e[0] - p2[k - 1][0]) + 0.2, Math.abs(e[1] - p2[k - 1][1]) + 0.2]).translate([Math.min(e[0], p2[k - 1][0]) - 0.1, Math.min(e[1], p2[k - 1][1]) - 0.1])).isEmpty()));
+    const ears = b.overlay.items.filter((it) => it.kind === 'throw').map((it): Keep => [it.at[0], it.at[1], 8]);
     const usual = pathAt(j0, j1), row = Math.round(aMid / 8) * 8;
-    const path = offArms(usual) ? usual : [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6].map((k) => pathAt(row + 8 * k, row + 8 * k)).find((p2) => clearOf(p2, cx.pointsAvoid) && clearOf(p2, keeps));
+    const path = clearOf(usual, ears) ? usual : [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6].map((k) => pathAt(row + 8 * k, row + 8 * k)).find((p2) => clearOf(p2, cx.pointsAvoid) && clearOf(p2, keeps));
     if (!path) return undefined;
     // (each straight run of the path, for the bed kept across it)
     const bedAt: { p: [number, number]; d: [number, number]; len: number }[] = [];
