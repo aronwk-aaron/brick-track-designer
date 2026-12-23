@@ -254,6 +254,8 @@ every 16 studs: a beam across under the track, on two pillars beside it, each on
 beam has a 2 x 2 of studs on top that go up into the track's underside. Print the pillar parts, press their feet
 onto the baseplate, and set the track on the beams. The parts print as they stand: the beam is a bridge from pillar
 to pillar, the feet slope at 45 degrees. Or choose LEGO bricks: stacks of 2 x 8 bricks and plates, in the parts list.
+(Track less than a brick up is on those with printed pillars too.) LEGO goes up in whole plates, so on a grade that
+doesn't climb whole plates every 16 studs a stack is up to 1.6 mm higher or lower than an even grade: the build says so.
 
 ## Monorail
 
