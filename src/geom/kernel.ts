@@ -1,6 +1,7 @@
 // The manifold-3d kernel, loaded once (WASM). Works in Node and in a Web
 // Worker.
 import Module from 'manifold-3d';
+import { unfold } from './folds';
 
 export type Wasm = Awaited<ReturnType<typeof Module>>;
 let loaded: Promise<Wasm> | undefined;
@@ -194,10 +195,28 @@ export function bodyCount(m: { getMesh(): { triVerts: Uint32Array; numVert?: num
   for (let t = 0; t < tv.length; t += 3) roots.add(find(tv[t]));
   return roots.size;
 }
+/** (mm3) A copy (flat) more than this smaller or bigger than what it's a copy of isn't one. */
+const COPY_SLACK = 0.05;
+/** (tests) Every flat copy's volume less its original's, listed here while it's set. */
+let copyCheck: number[] | undefined;
+export function setCopyCheck(list: typeof copyCheck) { copyCheck = list; }
 export function flat<M>(w: Wasm, m: M, supports = true): M {
-  const g = (m as unknown as { getMesh(): { numProp: number; vertProperties: Float32Array; triVerts: Uint32Array; mergeFromVert: Uint32Array; mergeToVert: Uint32Array } }).getMesh();
-  const mesh = new w.Mesh({ numProp: g.numProp, vertProperties: g.vertProperties, triVerts: g.triVerts, mergeFromVert: g.mergeFromVert, mergeToVert: g.mergeToVert });
-  const out = made(new w.Manifold(mesh));
+  const solid = m as unknown as Solid, g = solid.getMesh(), v0 = solid.volume();
+  const read = (vertProperties: Float32Array, triVerts: Uint32Array) => made(new w.Manifold(new w.Mesh({ numProp: g.numProp, vertProperties, triVerts, mergeFromVert: g.mergeFromVert, mergeToVert: g.mergeToVert })));
+  const off = (x: Solid) => Math.abs(x.volume() - v0);
+  let out = read(g.vertProperties, g.triVerts);
+  // (the kernel can take a wedge off a part as it reads its mesh in, where skins of it lie back to back: folds.ts. Then
+  // read in again with those taken out; and if that's not it either, the kernel's own copy, its record gone, which is
+  // never read in, sheets and all)
+  if (off(out) > COPY_SLACK && g.numProp === 3) {
+    const far = g.vertProperties.reduce((d, x) => Math.max(d, Math.abs(x)), 0), eps = far * 2.4e-7; // (twice what the kernel takes for flat)
+    let tris: Uint32Array | undefined;
+    for (let k = 0; k < 4; k++) { const t = unfold(g.vertProperties, tris ?? g.triVerts, eps, w.triangulate as Parameters<typeof unfold>[3]); if (!t) break; tris = t; }
+    // (not read: a side drawn anew where there's one already)
+    if (tris) try { const u = read(g.vertProperties, tris); if (off(u) < off(out)) out = u; } catch { /* as it was */ }
+    if (off(out) > COPY_SLACK) { const u = made(solid.asOriginal() as Solid); sups.delete(u); if (off(u) < off(out)) out = u; }
+  }
+  copyCheck?.push(out.volume() - v0);
   // (its supports with it, flat too; supports false: the part alone)
   const sp = supports ? supportsOf(m as unknown as Solid) : undefined;
   if (sp) sups.set(out, flat(w, sp));
