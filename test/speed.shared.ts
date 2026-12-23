@@ -1,15 +1,15 @@
 // How long a build takes, told so that it says something of the build and not of the machine: the processor's time this
 // test used, not the clock's (which runs on while a busy machine does something else), and how much slower than usual the
-// machine is just now, from the same small piece of the kernel's work done each time. GitHub's runners differ by half as
-// much again and more: a build near its limit failed on a slow one and passed on the next with nothing changed.
+// machine is just now, from the same small piece of the kernel's work done each time. GitHub's runners differ by more than
+// twice (179 to 434 ms for it in one CI run): a build near its limit failed on a slow one and passed on the next with nothing changed.
 import type { Wasm } from '../src/geom/kernel';
 
 type Cpu = { user: number; system: number };
 /** The processor time this test's thread has used, ms. */
 export const cpuMs = (): number => { const p = process as unknown as { threadCpuUsage?: () => Cpu; cpuUsage: () => Cpu }, u = p.threadCpuUsage?.() ?? p.cpuUsage(); return (u.user + u.system) / 1000; };
 
-/** What the piece of work below takes on CI's usual runner, ms (TEMPLATE-TIME lines, work_ms: the middle one of a whole run). */
-export const USUAL_WORK = 100;
+/** What the piece of work below takes on CI's usual runner, ms (TEMPLATE-TIME lines, work_ms: the middle one of a whole run, 450 templates). */
+export const USUAL_WORK = 295;
 /** A plate of studs, hollowed under each: joined, cut and read back, as a build's parts are. */
 function work(w: Wasm): number {
   const t0 = cpuMs(), all: { delete: () => void }[] = [], keep = <T extends { delete: () => void }>(m: T) => { all.push(m); return m; };
