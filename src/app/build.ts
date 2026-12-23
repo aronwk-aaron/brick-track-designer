@@ -2055,11 +2055,14 @@ const CUT_OFF = 1000;
 /**
  * Has a part a cut left a bit that small on its own, or is it one? Two lengths of track in it that don't touch are no
  * fault: they're parts of their own later. (Looked at apart from cutContext's bodies, which notes a part as in one body,
- * and rehome then passes its loose chips over.)
+ * and rehome then passes its loose chips over.) at: only a bit by one of these ends (endKeep's points) counts. One
+ * anywhere else is there however the ends are kept clear of, and rehome puts it with the part it's from: a narrow-gauge
+ * crossing's, 129 mm3 and 30 mm from any end, had its part cut twice for nothing, an eighth of its whole build's time.
  */
-function cutOff(b: PieceBuild, m: Man): boolean {
-  if (bodyCount(m) < 2) return m.volume() < CUT_OFF;
-  return arena(b.w, () => flat(b.w, m).decompose().some((x) => { const v = x.volume(); return v > 5 && v < CUT_OFF; }), () => []);
+function cutOff(b: PieceBuild, m: Man, at?: Keep[]): boolean {
+  const by = (x: Man) => { if (!at) return true; const { min, max } = x.boundingBox(); return at.some((q) => Math.hypot(Math.max(0, min[0] - q[0], q[0] - max[0]), Math.max(0, min[1] - q[1], q[1] - max[1])) < 2 * STUD); };
+  if (bodyCount(m) < 2) return m.volume() < CUT_OFF && by(m);
+  return arena(b.w, () => flat(b.w, m).decompose().some((x) => { const v = x.volume(); return v > 5 && v < CUT_OFF && by(x); }), () => []);
 }
 
 /** rebuild: (sleepers) the piece built again with the bed kept across the cut lines (crossing.ts bedAt). */
@@ -2093,8 +2096,10 @@ function addTrack(b: PieceBuild, name: string, world0: Man, pieceRoutes: Route[]
   // (a part left that's no more than a track's end connector, or loose: cut again clear of the ends of tracks inside it, if
   // that fits the bed and leaves none: endsInside)
   let done = cutUp([]);
-  if (b.sleepered && done.all.some((m) => cutOff(b, m))) {
-    const ends = endsInside(b, pieceRoutes, r), better = ends.length ? cutUp(ends) : done;
+  const ends = b.sleepered ? endsInside(b, pieceRoutes, r) : [];
+  if (ends.length && done.all.some((m) => cutOff(b, m))) {
+    const near = done.all.some((m) => cutOff(b, m, ends)), better = cutUp(ends);
+    recutLog(`piece near=${near} used=${better.all.every((m) => cx.fitsBed(m) && !cutOff(b, m))}`);
     if (better.all.every((m) => cx.fitsBed(m) && !cutOff(b, m))) done = better;
   }
   const { plan, all } = done;
@@ -2419,8 +2424,10 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
     const bedCutHere = (m: Man, tk: [number, number][], after: [number, number][]): Man[] => {
       const had = [...tk], got = cx.bedCut(m, rts, tk, endKeeps(m, true), after), keep = b.sleepered ? endKeeps(m) : [];
       if (!keep.length || !got.some((p) => cutOff(b, p))) return got;
+      const near = got.some((p) => cutOff(b, p, keep));
       const tk2 = [...had], better = cx.bedCut(m, rts, tk2, keep, after);
-      if (better.some((p) => !fitsBed(p) || cutOff(b, p))) return got;
+      const no = better.some((p) => !fitsBed(p) || cutOff(b, p)); recutLog(`section near=${near} used=${!no}`);
+      if (no) return got;
       tk.splice(0, tk.length, ...tk2);
       return better;
     };
@@ -3471,3 +3478,5 @@ export function switchSize(rts: Route[]): string | undefined {
   const kind = rts.length > 2 ? '3-WAY' : ts.every((t) => Math.abs(t) > 0.5) && ts[0] * ts[1] < 0 ? 'WYE' : turn(branch) > 0 ? 'LEFT' : 'RIGHT';
   return `${kind} R${num2(arc.radius / 8)} ${num2(ang)}°`;
 }
+
+function recutLog(t: string) { (globalThis as unknown as { process: { stdout: { write: (x: string) => void } } }).process.stdout.write(`RECUT\t${t}\n`); }
