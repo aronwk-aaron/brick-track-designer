@@ -15,8 +15,6 @@ describe('a switch with one track longer than the other', { timeout: 600000 }, (
   const cases: [string, number, Design['routes'][number]['segs'], Partial<PieceOptions>][] = [
     ['the straight on to 96 studs', 96, LEGO, {}], ['the same on ballast', 96, LEGO, { ballast: 'ballast' }],
     ['the branch 48 studs longer', 32, [...LEGO, { kind: 'straight', studs: 48 }], {}],
-    // (cut to fit the bed 16 mm before the straight's end: its end connector a part of its own, in two pieces, 1379 and 625 mm3)
-    ['the R56 switch with its turnout curve', 32, [{ kind: 'curve', radius: 56, angle: 31.891 }, { kind: 'curve', radius: 56, angle: 58.109 }], {}],
     ['the branch a quarter circle', 40, [{ kind: 'curve', radius: 72, angle: 90 }], {}],
   ];
   for (const [name, studs, branch, more] of cases) it(`${name}: every part one solid, none in another, and they go together`, async () => {
@@ -38,14 +36,15 @@ describe('a switch with one track longer than the other', { timeout: 600000 }, (
   });
 });
 
-// (the same in a section, a set of tracks built together: one connector of the set was two parts of its own, 821 mm3 and
-// less, held to the rest by its rails' tongues alone)
+// (cut to fit the bed 16 mm before the straight's end: its end connector a part of its own, in two pieces, 1379 and 625 mm3;
+// and in a section, a set of tracks built together, a connector a part of its own, 901 mm3, held to the rest by its rails'
+// tongues alone)
 describe('a set of tracks cut to fit the bed', { timeout: 600000 }, () => {
-  it('Compact corner R56 left: no part a sliver, none loose', async () => {
+  for (const name of ['Switch R56 left with its turnout curve', 'Compact corner R56 left']) it(`${name}: no part a sliver, none loose`, async () => {
     const saved = { ...OPTION_DEFAULTS };
     Object.assign(OPTION_DEFAULTS, APP);
     try {
-      const w = await kernel(), d = structuredClone(TEMPLATES['Compact corner R56 left']), o = { ...APP, ...d.options };
+      const w = await kernel(), d = structuredClone(TEMPLATES[name]), o = { ...APP, ...d.options };
       clearBuildCache();
       const track = buildDesign(w, d).pieces.filter((p) => /^track|-base/.test(p.name));
       clearBuildCache();
