@@ -31,4 +31,15 @@ describe('no split studs', { timeout: 120000 }, () => {
     const whole = (st: (typeof studs)[number]) => fixed.filter((p) => p.slice(st.mid).intersect(s.w.CrossSection.circle(r + 0.05, 32).translate(st.c)).area() >= 0.97 * Math.PI * r * r).length;
     for (const st of studs) expect(whole(st)).toBe(1);
   });
+  // (found where a rail's joint at a cut is beside a stud: a flat 0.25 mm deep on its side, on the compact R56 corner)
+  it('a stud a cut nicked goes whole; a whole one stays', async () => {
+    const s = new Scad(await kernel()), r = 2.49, h = 1.8;
+    const bed = s.w.Manifold.cube([24, 16, PLATE_H]), stud = (x: number) => s.w.Manifold.cylinder(h, r, r, 32).translate([x, 8, PLATE_H]);
+    const body = s.w.Manifold.union([bed, stud(6), stud(18)]), studs = findStuds(s, body, r, h, PLATE_H, PLATE_H);
+    expect(studs).toHaveLength(2);
+    const nicked = body.subtract(s.w.Manifold.cube([4, 16, 10]).translate([18 + r - 0.25, 0, PLATE_H]));
+    const out = wholeStuds(s, studs, [nicked], r, h)[0].slice(PLATE_H + h / 2).decompose();
+    expect(out).toHaveLength(1);
+    expect(out[0].bounds().min[0]).toBeCloseTo(6 - r, 1);
+  });
 });

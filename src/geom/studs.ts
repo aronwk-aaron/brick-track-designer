@@ -95,6 +95,10 @@ export function findStuds(s: Scad, m: Man, r: number, h: number, top: number, pl
 export function wholeStuds(s: Scad, studs: Stud[], parts: Man[], r: number, h: number, giveBack = false, fits?: (m: Man) => boolean): Man[] {
   if (!studs.length) return parts;
   const full = Math.PI * r * r;
+  // (how much of its circle a whole stud has: the kernel's 32-sided one is 0.989. A rail's joint at a cut took a nick 0.25 mm
+  // deep out of the stud beside it, 0.975 to 0.978 left: at 0.97 it stayed, a stud with a flat on its side. Given back, a
+  // stud with a sliver of it on the next part has no room to be: those as they were)
+  const whole = giveBack ? 0.97 : 0.98;
   const at = (c: Pt, z: number, rr: number, hh: number) => T(s.cylinder(hh, rr, rr, 32), [c[0], c[1], z]);
   // (first each part less the studs it has only part of; the ones whose middle it has noted, to give back whole)
   const mine: { c: Pt; z: number }[][] = parts.map(() => []);
@@ -138,10 +142,10 @@ export function wholeStuds(s: Scad, studs: Stud[], parts: Man[], r: number, h: n
         if (pl.every((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) <= inner)) own += pl.reduce((t, q, j) => { const n = pl[(j + 1) % pl.length]; return t + q[0] * n[1] - n[0] * q[1]; }, 0) / 2;
         else { other = true; break; }
       }
-      if (!other && (own <= 0.02 * full || own >= 0.97 * full)) continue;
+      if (!other && (own <= 0.02 * full || own >= whole * full)) continue;
       const circ = s.w.CrossSection.circle(reach, 32).translate(c), x = sl.intersect(circ), a = x.area();
       circ.delete(); x.delete();
-      if (a <= 0.02 * full || a >= 0.97 * full) continue;
+      if (a <= 0.02 * full || a >= whole * full) continue;
       cut.push(at(st.c, st.mid - h / 2, r + 0.1, h + 1));
       if (sl.intersect(s.w.CrossSection.circle(0.4, 16).translate(st.c)).area() > 0.25) mine[i].push({ c: st.c, z: st.mid - h / 2 });
     }
