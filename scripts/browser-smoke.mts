@@ -50,6 +50,7 @@ try {
   await page.click('#templates-open');
   check(await page.locator('#tpl-dlg').evaluate((d: HTMLDialogElement) => d.open), 'the template browser opens');
   check((await page.locator('#tpl-body .tcard').count()) > 50, 'it lists the templates');
+  check(await page.locator('#tpl-body .tstar').first().evaluate((el) => { el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el; }), 'a card\'s star lies over its picture, where it can be seen and clicked');
   // (My templates kept by an older version in localStorage move into IndexedDB on the next open, and are listed)
   await page.evaluate(() => localStorage.setItem('btd-my-templates', JSON.stringify([{ v: 1, id: 'old1', name: 'Kept before', at: 1, design: { version: 1, gaugeStuds: 4, routes: [{ name: 'A', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 8 }] }] } }])));
   await page.click('#tpl-close'); await page.reload(); await page.waitForTimeout(500); await page.click('#templates-open');
