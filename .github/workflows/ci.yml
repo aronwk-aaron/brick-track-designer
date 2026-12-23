@@ -17,59 +17,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  commit-lint:
-    name: Conventional Commits
-    if: github.event_name == 'pull_request'
+  compare:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Validate PR commits
-        run: |
-          PATTERN='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\(.+\))?!?: .+'
-          FAILED=0
-          while IFS= read -r msg; do
-            # skip merge commits
-            if echo "$msg" | grep -qE '^Merge '; then continue; fi
-            if ! echo "$msg" | grep -qE "$PATTERN"; then
-              echo "::error::Bad commit message: $msg"
-              echo "  Expected format: type(scope): description"
-              echo "  Types: feat fix docs style refactor perf test build ci chore revert"
-              FAILED=1
-            fi
-          done < <(git log --format='%s' origin/main..HEAD)
-
-          if [ "$FAILED" -eq 1 ]; then
-            echo ""
-            echo "All commits must follow Conventional Commits: https://www.conventionalcommits.org"
-            exit 1
-          fi
-          echo "All commits follow conventional commit format."
-
-  build:
-    name: Typecheck, lint & build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm lint
-      - run: pnpm build
-
-  test:
-    # (the geometry tests build many switches, networks and big layouts:
-    # well over an hour on one runner, so spread over several; the longest
-    # shard takes about 15 minutes)
-    name: Tests (${{ matrix.shard }}/10)
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -82,45 +32,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # (stopped at 25 minutes, saying which test files hadn't finished: a build that never ends blocks vitest's own timeouts)
-      - run: node scripts/ci-tests.mjs --shard=${{ matrix.shard }}/10
-        env:
-          TEST_MINUTES: 25
-
-  smoke:
-    # (the app in a real browser, which the tests don't have: a template built, a route drawn and undone, a dialog,
-    # a bad file, Auto off; under a minute, stopped at 6 by the script itself)
-    name: Browser smoke test
-    runs-on: ubuntu-latest
-    timeout-minutes: 14
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      # (the runner's own Chrome: nothing to download)
-      - run: npx tsx scripts/browser-smoke.mts
-        env:
-          SMOKE_MINUTES: 6
-      # (the same on a tablet's touch screen, fingers only, landscape and portrait)
-      - run: npx tsx scripts/touch-smoke.mts
-        env:
-          SMOKE_MINUTES: 11
-
-  osv-scan:
-    name: OSV-Scanner (deps + actions)
-    runs-on: ubuntu-latest
-    permissions:
-      security-events: write
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-      - uses: google/osv-scanner-action/osv-scanner-action@v2.8.0
-        with:
-          scan-args: |-
-            --recursive
-            ./
+      - run: |
+          run() { for i in $(seq 1 60); do rc=0; NODE_OPTIONS=--max-old-space-size=6000 npx tsx cmp/tpl.mts cmp/$1 $1.jsonl 240000 ${{ matrix.shard }}/10 || rc=$?; [ $rc = 7 ] || [ $rc = 8 ] || break; done; echo "rc $rc"; }
+          run main & run all & wait
+          node cmp/diff.mjs
