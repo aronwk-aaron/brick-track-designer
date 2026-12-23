@@ -1,31 +1,69 @@
 <!doctype html><html><body style="margin:0;background:transparent"><script type="module">
-// (scripts/option-pictures.mts's renderer: the STLs in ?stl= (comma separated; each part its own colour), the camera at
-// ?dir= (x,y,z from the target), ?dist= (times the parts' size), looking at ?at= (else their middle); ?col=, each part's
-// colour (hex, comma separated), if given; ?clip=, a plane to cut the view at)
+// (scripts/option-pictures.mts's renderer, a picture at a time: await shoot(cfg) draws one into the page's canvas.
+// cfg.parts: each { url, col, line } (an STL, its colour, and whether its edges are drawn in); cfg.w, cfg.h; the camera at cfg.dir
+// (x, y, z from the target), cfg.r mm off or cfg.dist times cfg.box's size, looking at cfg.at (else the box's middle);
+// cfg.cut: the plane { n, d } a view's cut at, whose faces are drawn lighter, as a drawing's section; cfg.zs: heights
+// stretched; cfg.heat: [low, high], heights coloured between; cfg.mark: the other choice's parts: what isn't the same there
+// is painted orange; cfg.nearer: only what stands in front of the other's (what's been added, not what's behind a gap); cfg.deeper: only what's
+// behind it (what's been cut out)); cfg.engraved: what's cut a little way into the underside orange)
 import * as THREE from 'three';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
-const q = new URLSearchParams(location.search), W = Number(q.get('w') ?? 960), H = Number(q.get('h') ?? 640);
-const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.localClippingEnabled = true; r.setClearColor(0x000000, 0); document.body.append(r.domElement);
-// (a clear background: the pictures sit on the page's own, light or dark)
-const sc = new THREE.Scene();
-sc.add(new THREE.HemisphereLight(0xffffff, 0x666677, 1.7)); const dl = new THREE.DirectionalLight(0xffffff, 1.5); dl.position.set(-1, -2, 3); sc.add(dl);
-const cols = q.get('col') ? q.get('col').split(',').map((h) => parseInt(h, 16)) : [0x6f7780, 0x8a5a44, 0x4f6f8f, 0x7a7f4f, 0x6f4f7f];
-// (?clip=x,y,z,nx,ny,nz: cut away what's on the normal's side of the plane through x,y,z, to see inside: a hole's depth)
-const cq = q.get('clip')?.split(',').map(Number), clip = cq ? [new THREE.Plane(new THREE.Vector3(-cq[3], -cq[4], -cq[5]).normalize(), 0)] : [];
-if (cq) clip[0].constant = -clip[0].normal.dot(new THREE.Vector3(cq[0], cq[1], cq[2]));
-// (?zs=: heights stretched this many times, to see a rise of a few mm along a long track)
-const zs = Number(q.get('zs') ?? 1);
-const box = new THREE.Box3();
-let k = 0;
-for (const url of q.get('stl').split(',')) {
-  const g = new STLLoader().parse(await (await fetch(url)).arrayBuffer()); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: cols[k++ % cols.length], roughness: 0.6, flatShading: true, side: THREE.DoubleSide, clippingPlanes: clip })); m.scale.z = zs; sc.add(m); box.union(new THREE.Box3().setFromObject(m));
+const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setClearColor(0x000000, 0); r.setPixelRatio(1);
+const out = document.createElement('canvas'); out.style.display = 'block'; document.body.append(out);
+const MARK = [255, 122, 0], EPS = 0.04;
+const kept = new Map();
+const load = async (url) => { let g = kept.get(url); if (!g) { g = new STLLoader().parse(await (await fetch(url)).arrayBuffer()); g.computeVertexNormals(); kept.set(url, g); if (kept.size > 80) kept.delete(kept.keys().next().value); } return g; };
+const posMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: 'varying vec3 p; void main() { vec4 w = modelMatrix * vec4(position, 1.0); p = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: 'varying vec3 p; void main() { gl_FragColor = vec4(p, 1.0); }' });
+/** The parts as a scene. */
+async function scene(parts, cfg) {
+  const sc = new THREE.Scene(), up = cfg.dir[2] < 0 ? -1 : 1;
+  sc.add(new THREE.HemisphereLight(0xffffff, up > 0 ? 0x8a8f9c : 0xffffff, 1.9)); const dl = new THREE.DirectionalLight(0xffffff, 1.7); dl.position.set(-1, -2, 3 * up); if (cfg.cut) sc.add(new THREE.AmbientLight(0xffffff, 0.8)); sc.add(dl);
+  for (const { url, col, line, at } of parts) {
+    const g = (await load(url)).clone(), P = g.attributes.position, C = new Float32Array(P.count * 3), base = new THREE.Color(parseInt(col, 16)), cutC = base.clone().lerp(new THREE.Color(0xffffff), 0.25), c = new THREE.Color(); g.computeBoundingBox(); const z0 = g.boundingBox.min.z;
+    for (let i = 0; i < P.count; i += 3) {
+      const on = cfg.cut && [0, 1, 2].every((k) => Math.abs(P.getX(i + k) * cfg.cut.n[0] + P.getY(i + k) * cfg.cut.n[1] + P.getZ(i + k) * cfg.cut.n[2] - cfg.cut.d) < 0.01);
+      for (let k = 0; k < 3; k++) {
+        c.copy(on ? cutC : base);
+        // (from below: what's further up, a hollow's roof, darker, or tubes and hollow are all one grey)
+        if (cfg.engraved && !on && [0, 1, 2].some((j) => P.getZ(i + j) > z0 + 0.05 && P.getZ(i + j) < z0 + 2)) c.setHex(0xf07800);
+        else if (cfg.dir[2] < -0.8 && !on) c.multiplyScalar(1 - 0.62 * Math.min(1, Math.max(0, (P.getZ(i + k) - z0 - 0.05) / 3.2)));
+        if (cfg.heat && line) { const t = (P.getZ(i + k) - cfg.heat[0]) / (cfg.heat[1] - cfg.heat[0]); if (t > 0) c.setHSL(0.6 - 0.6 * Math.min(1, t), 0.75, 0.5); }
+        c.toArray(C, (i + k) * 3);
+      }
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+    const o = new THREE.Group(), m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+    o.add(m); if (line) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(g, 28), new THREE.LineBasicMaterial({ color: 0x20262e, transparent: true, opacity: 0.55 })); o.add(e); }
+    o.scale.z = cfg.zs ?? 1; if (at) o.position.set(at[0], at[1], at[2]); sc.add(o);
+  }
+  return sc;
 }
-const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length();
-const [ax, ay, az] = (q.get('dir') ?? '1,-1,0.8').split(',').map(Number), f = Number(q.get('dist') ?? 1.1);
-if (az < 0) dl.position.set(-1, -2, -3); // (an underside view: the light from below too, so the underside's shapes show)
-const cam = new THREE.PerspectiveCamera(32, W / H, 1, 5000); cam.up.set(0, 0, 1);
-const tgt = q.get('at') ? new THREE.Vector3(...q.get('at').split(',').map(Number)) : c;
-cam.position.copy(tgt).add(new THREE.Vector3(ax, ay, az).normalize().multiplyScalar(Number(q.get('r') ?? size * f))); cam.lookAt(tgt);
-r.render(sc, cam); document.title = 'done'; console.log('cam', cam.position.distanceTo(tgt).toFixed(1), tgt.toArray().map((v) => v.toFixed(1)).join(','), size.toFixed(0));
+const positions = (sc, cam, W, H) => {
+  const t = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), lines = [];
+  sc.traverse((o) => { if (o.isLineSegments) { o.visible = false; lines.push(o); } });
+  sc.overrideMaterial = posMat; r.setRenderTarget(t); r.clear(); r.render(sc, cam); const b = new Float32Array(W * H * 4); r.readRenderTargetPixels(t, 0, 0, W, H, b);
+  r.setRenderTarget(null); sc.overrideMaterial = null; for (const o of lines) o.visible = true; t.dispose(); return b;
+};
+window.shoot = async (cfg) => {
+  const { w: W, h: H } = cfg; r.setSize(W, H, false); out.width = W; out.height = H;
+  const b = cfg.box, tgt = new THREE.Vector3(...(cfg.at ?? [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2 * (cfg.zs ?? 1)])), size = Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]), far = cfg.r ?? size * (cfg.dist ?? 1);
+  const cam = new THREE.PerspectiveCamera(32, W / H, Math.max(1, far / 50), far * 6 + size); cam.up.set(0, 0, 1);
+  cam.position.copy(tgt).add(new THREE.Vector3(...cfg.dir).normalize().multiplyScalar(far)); cam.lookAt(tgt); cam.updateMatrixWorld();
+  const sc = await scene(cfg.parts, cfg); r.render(sc, cam);
+  const x = out.getContext('2d', { willReadFrequently: true }); x.clearRect(0, 0, W, H); x.drawImage(r.domElement, 0, 0);
+  if (cfg.mark) {
+    const A = positions(sc, cam, W, H), sc2 = await scene(cfg.mark, cfg), B = positions(sc2, cam, W, H), im = x.getImageData(0, 0, W, H), d = im.data, e = cam.position, away = (P, i) => Math.hypot(P[i] - e.x, P[i + 1] - e.y, P[i + 2] - e.z);
+    for (let y = 0; y < H; y++) for (let q = 0; q < W; q++) {
+      const i = ((H - 1 - y) * W + q) * 4, j = (y * W + q) * 4;
+      if (!A[i + 3]) continue;
+      const other = !B[i + 3] || Math.hypot(A[i] - B[i], A[i + 1] - B[i + 1], A[i + 2] - B[i + 2]) > EPS;
+      if (!other || (cfg.nearer && B[i + 3] && away(A, i) > away(B, i)) || (cfg.deeper && (!B[i + 3] || away(A, i) < away(B, i)))) continue;
+      const lum = (d[j] * 0.3 + d[j + 1] * 0.6 + d[j + 2] * 0.1) / 175;
+      for (let k = 0; k < 3; k++) d[j + k] = Math.min(255, 0.12 * d[j + k] + 0.88 * MARK[k] * Math.min(1.25, 0.35 + 0.65 * lum));
+    }
+    x.putImageData(im, 0, 0); sc2.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+  }
+  sc.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+};
+document.title = 'ready';
 </script></body></html>
