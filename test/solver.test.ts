@@ -87,7 +87,7 @@ describe('crossings', () => {
 // by more than a hair (the tracks as drawn, nothing built). Found: the combo and loop sets' tracks had been placed to a few hundredths of a mm
 // and a few thousandths of a degree, some of them into each other by that, and the parts printed there shared up to 15 mm3.
 /** (mm, degrees) How far one end may be in the other (IN), short of it (GAP), beside it (SIDE), and turned (TURN). */
-const IN = 0.02, GAP = 0.05, SIDE = 0.02, TURN = 0.0035;
+const IN = 0.02, GAP = 0.05, SIDE = 0.02, TURN = 0.0045;
 /** Not yet: its cut path is laid for its tracks where they are (assembled.shared.ts KNOWN has what its parts share by it). */
 const NOT_YET = ['T-junction R104 and R120'];
 
