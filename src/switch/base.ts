@@ -872,9 +872,16 @@ export function switchPlan(routes: Route[], specs: SetSpec[], p: BaseParams = BA
   };
   const clearOfCuts = (rt: Route, ss: number[]) => ss.filter((s) => Math.min(1e9, ...baseCuts.map((c) => Math.abs(railPoint(rt, s, 0)[1] - c))) >= sleeperW + 2 * STUD);
   const tieCornersY = (i: number, s: number) => [-sleeperW / 2, sleeperW / 2].flatMap((ds) => routeTieSpan(i, s).map((o) => railPoint(routes[i], s + ds, o)[1]));
+  /**
+   * Is a long tie at y all past route i's end, its end connector's far corner too? By where the route's nearest to (0, y) a
+   * branch turned well away looked still under way there: an R104 branch of 33.75 degrees, its end 42 mm before the tie,
+   * had the tie made long enough to reach under it, out into the track beside (481 mm3 of it in the next switch's part).
+   */
+  const endTopY = routes.map((rt) => Math.max(...[-sleeperLen / 2, 0, sleeperLen / 2].map((o) => railPoint(rt, routeLength(rt), o)[1])));
+  const pastEnd = (i: number, y: number) => !scadParity() && y - sleeperW / 2 > endTopY[i];
   /** (a long tie's reach at y under every route that hasn't come to its end connector there: longTieSpan's, with each route's own ties cut short) */
   const longSpanOf = (y: number): [number, number] | undefined => {
-    const open = routes.map((_, i) => i).filter((i) => sOf(routes[i], [0, y]) <= routeLength(routes[i]) - 8 - 2 * STUD - sleeperW / 2);
+    const open = routes.map((_, i) => i).filter((i) => !pastEnd(i, y) && sOf(routes[i], [0, y]) <= routeLength(routes[i]) - 8 - 2 * STUD - sleeperW / 2);
     if (!open.length) return undefined;
     const dys = [-sleeperW / 2, sleeperW / 2];
     return [Math.min(...open.flatMap((i) => dys.map((dy) => railCross(routes[i], -G, y + dy)[0]))) - 12, Math.max(...open.flatMap((i) => dys.map((dy) => railCross(routes[i], +G, y + dy)[0]))) + 12];
@@ -890,7 +897,7 @@ export function switchPlan(routes: Route[], specs: SetSpec[], p: BaseParams = BA
     // it, where the rails are still too close. Each route's own start as soon after the last of those as they clear it
     // (half a stud, at the corner nearest it: square to a route that has turned, they can't keep the full gap), and
     // keep clear of a long tie kept further on at a cut)
-    longTieYs = tieYs().filter((y) => baseCuts.some((c) => Math.abs(c - y) < 0.01) || routes.some((rt, i) => ownReach(i, sOf(rt, [0, y])) === undefined && sOf(rt, [0, y]) <= routeLength(rt) - 8 - 2 * STUD - sleeperW / 2));
+    longTieYs = tieYs().filter((y) => baseCuts.some((c) => Math.abs(c - y) < 0.01) || routes.some((rt, i) => !pastEnd(i, y) && ownReach(i, sOf(rt, [0, y])) === undefined && sOf(rt, [0, y]) <= routeLength(rt) - 8 - 2 * STUD - sleeperW / 2));
     // (clear of each long tie as it lies, by half a stud: the tie's outline and the long tie's corners, each off the other)
     const gap = STUD / 2 - 0.01, spans = longTieYs.map((y) => [y, ...(longSpanOf(y) ?? [0, 0])]);
     const clearOfLong = (i: number, s: number) => {
@@ -906,6 +913,7 @@ export function switchPlan(routes: Route[], specs: SetSpec[], p: BaseParams = BA
     // real turnout's do; the routes' own sleepers start after them: stopping them at the first route's own sleeper
     // left the other route bare there, a gap of several sleepers)
     const ownOk = (i: number, y: number) => {
+      if (pastEnd(i, y)) return true;
       const rt = routes[i], sp = sOf(rt, [0, y]), inner = i === 0 ? [-1] : i === nRoutes - 1 ? [+1] : [-1, +1];
       const ends = inner.flatMap((sd) => [-sleeperW / 2, sleeperW / 2].map((ds) => railPoint(rt, sp + ds, sd * (G + 3.9 + 1))));
       return Math.min(...ends.map((e) => latOthers(i, e))) >= sleeperLen / 2 + 1;
@@ -917,7 +925,7 @@ export function switchPlan(routes: Route[], specs: SetSpec[], p: BaseParams = BA
   const routeServed = (i: number, y: number) => {
     const rt = routes[i], sp = sOf(rt, [0, y]), L = routeLength(rt);
     // (each route's own ties cut short: they come nearer the long ties, which still reach under every route)
-    return sp > L - 8 - 2 * STUD - sleeperW / 2 || (!perRoute && routeTieList[i].some((s) => Math.abs(sp - s) < sleeperW + 2 * STUD));
+    return pastEnd(i, y) || sp > L - 8 - 2 * STUD - sleeperW / 2 || (!perRoute && routeTieList[i].some((s) => Math.abs(sp - s) < sleeperW + 2 * STUD));
   };
   const longTieSpan = (y: number): [number, number] | undefined => {
     const open = routes.map((_, i) => i).filter((i) => !routeServed(i, y));
