@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { kernel } from '../src/geom/kernel';
 import { buildDesign } from '../src/app/build';
 import { TEMPLATES } from '../src/app/design';
+import { cpuMs } from './speed.shared';
 
 const BIG_BED = { printBedX: 500, printBedY: 500 }; // (whole pieces: splitting is tested on its own)
 
@@ -77,8 +78,8 @@ describe('designs into pieces', { timeout: 60000 }, () => {
   });
   it('a straight on a bed narrower than the track: in 20 lengths, said, and not every count before that built to find out (21 s once)', async () => {
     const line = (bed: number) => ({ version: 1 as const, gaugeStuds: 4, options: { printBedX: bed, printBedY: bed }, routes: [{ name: 'A', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight' as const, studs: 64 }] }] });
-    const w = await kernel(), t0 = performance.now(), b = buildDesign(w, line(40));
-    expect((performance.now() - t0) / 1000).toBeLessThan(8);
+    const w = await kernel(), t0 = cpuMs(), b = buildDesign(w, line(40));
+    expect((cpuMs() - t0) / 1000).toBeLessThan(8);
     expect(b.pieces.map((p) => p.name)).toEqual(Array.from({ length: 20 }, (_, k) => `track${k + 1}`));
     expect(b.info.warnings).toEqual(['the track doesn\'t fit the 40 x 40 print bed however short it\'s cut: the bed is narrower than the track']);
     // (a bed it fits: as few lengths as fit, nothing said)

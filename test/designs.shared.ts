@@ -9,6 +9,7 @@ import { expect, it } from 'vitest';
 import { kernel } from '../src/geom/kernel';
 import { buildDesign, clearBuildCache } from '../src/app/build';
 import { OPTION_DEFAULTS, type PieceOptions, readDesign } from '../src/app/design';
+import { cpuMs } from './speed.shared';
 import { goesTogether, type Known } from './assembled.shared';
 
 const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
@@ -59,7 +60,7 @@ export function savedSuite(files: string[]) {
       try {
         const w = await kernel();
         clearBuildCache();
-        const t0 = performance.now(), b = buildDesign(w, saved(file)), s = (performance.now() - t0) / 1000;
+        const t0 = cpuMs(), b = buildDesign(w, saved(file)), s = (cpuMs() - t0) / 1000;
         expect(s, `${file}: built in ${s.toFixed(1)} s`).toBeLessThan(SAVED[file].budget);
         expect(b.pieces.length).toBeGreaterThan(0);
         const allowed = k?.warnings ?? [];

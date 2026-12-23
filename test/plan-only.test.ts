@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { buildDesign, clearBuildCache, PLAN_ONLY } from '../src/app/build';
 import { OPTION_DEFAULTS, type PieceOptions, TEMPLATES } from '../src/app/design';
 import { kernel, type Wasm } from '../src/geom/kernel';
+import { cpuMs } from './speed.shared';
 
 const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
 /** The solids the kernel makes while f runs (each of the Manifold class's own calls: cube, extrude, hull, union, …). */
@@ -25,11 +26,11 @@ function solidsMade(w: Wasm, f: () => void) {
 /** The plan's trackwork, as early gets it (a copy: the full build adds to it after): planOnly, or a full build's. */
 function plan(w: Wasm, name: string, planOnly: boolean) {
   let ov: Record<string, unknown> | undefined, thrown: unknown;
-  const t0 = performance.now();
+  const t0 = cpuMs();
   const solids = solidsMade(w, () => {
     try { buildDesign(w, structuredClone(TEMPLATES[name]), undefined, (o) => { ov = JSON.parse(JSON.stringify(o)); }, { planOnly }); } catch (e) { thrown = e; }
   });
-  return { ov: ov!, thrown, solids, ms: performance.now() - t0 };
+  return { ov: ov!, thrown, solids, ms: cpuMs() - t0 };
 }
 const same = (ov: Record<string, unknown>) => JSON.stringify({ items: ov.items, splits: ov.splits, crossings: ov.crossings, checkRails: ov.checkRails, monoPoints: ov.monoPoints });
 
