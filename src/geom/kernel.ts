@@ -1,7 +1,7 @@
 // The manifold-3d kernel, loaded once (WASM). Works in Node and in a Web
 // Worker.
 import Module from 'manifold-3d';
-import { unfold } from './folds';
+import { blunt, unfold, unneedle } from './folds';
 
 export type Wasm = Awaited<ReturnType<typeof Module>>;
 let loaded: Promise<Wasm> | undefined;
@@ -200,22 +200,42 @@ const COPY_SLACK = 0.05;
 /** (tests) Every flat copy's volume less its original's, listed here while it's set. */
 let copyCheck: number[] | undefined;
 export function setCopyCheck(list: typeof copyCheck) { copyCheck = list; }
+/**
+ * A part's copy where the kernel took a wedge off it (or put one on) as it read its mesh in, as it does where skins of
+ * it lie back to back (folds.ts): read in again with those taken out of the mesh, then with any left
+ * opened, then with its needles gone too, then with near enough back to back taken for it. The first that's the part, or the
+ * nearest to it, never one further off than bad.
+ */
+function mended(w: Wasm, m: Solid, mesh: { v: Float32Array<ArrayBuffer>; tris: Uint32Array }, bad: Solid): Solid {
+  const v0 = m.volume(), off = (x: Solid) => Math.abs(x.volume() - v0), bb = partBox(m);
+  // (about the part's own middle: how near two things are for the kernel to take them for one goes by how far out they are)
+  const mid = [0, 1, 2].map((k) => Math.round((bb.min[k] + bb.max[k]) / 2)) as [number, number, number], v = mesh.v.map((x, i) => x - mid[i % 3]);
+  const eps = Math.max(2.4e-7 * v.reduce((d, x) => Math.max(d, Math.abs(x)), 0), 1.2e-7 * mesh.v.reduce((d, x) => Math.max(d, Math.abs(x)), 0));
+  let best = bad;
+  /** read in: is that it? */
+  const is = (q: typeof mesh) => {
+    // (not a solid so, by the kernel: not that one then)
+    try { const x = made(made(new w.Manifold(new w.Mesh({ numProp: 3, vertProperties: q.v, triVerts: q.tris }))).translate(mid) as Solid); if (off(x) < off(best)) best = x; } catch { /* */ }
+    return off(best) <= COPY_SLACK;
+  };
+  const flattened = (q: typeof mesh, e: number) => { for (let k = 0; k < 4; k++) { const tris = unfold(q.v, q.tris, e, w.triangulate as Parameters<typeof unfold>[3]); if (!tris) break; q = { v: q.v, tris }; } return q; };
+  const opened = (q: typeof mesh, e: number) => { for (let k = 0; k < 2; k++) { const b = blunt(q.v, q.tris, e); if (!b) return false; q = b; if (is(q)) return true; } return false; };
+  const a = flattened({ v, tris: mesh.tris }, eps);
+  if (is(a) || opened(a, eps)) return best;
+  const b = flattened(unneedle(a.v, a.tris, 1.5 * eps), eps);
+  if (is(b) || opened(b, eps)) return best;
+  const c = flattened({ v, tris: mesh.tris }, NEAR_FLAT);
+  if (is(c) || opened(c, NEAR_FLAT)) return best;
+  return best;
+}
+/** (mm) Skins this near one plane are taken for back to back when nothing nearer mends a copy (mended). */
+const NEAR_FLAT = 3e-4;
 export function flat<M>(w: Wasm, m: M, supports = true): M {
   const solid = m as unknown as Solid, g = solid.getMesh(), v0 = solid.volume();
   const read = (vertProperties: Float32Array, triVerts: Uint32Array) => made(new w.Manifold(new w.Mesh({ numProp: g.numProp, vertProperties, triVerts, mergeFromVert: g.mergeFromVert, mergeToVert: g.mergeToVert })));
   const off = (x: Solid) => Math.abs(x.volume() - v0);
   let out = read(g.vertProperties, g.triVerts);
-  // (the kernel can take a wedge off a part as it reads its mesh in, where skins of it lie back to back: folds.ts. Then
-  // read in again with those taken out; and if that's not it either, the kernel's own copy, its record gone, which is
-  // never read in, sheets and all)
-  if (off(out) > COPY_SLACK && g.numProp === 3) {
-    const far = g.vertProperties.reduce((d, x) => Math.max(d, Math.abs(x)), 0), eps = far * 2.4e-7; // (twice what the kernel takes for flat)
-    let tris: Uint32Array | undefined;
-    for (let k = 0; k < 4; k++) { const t = unfold(g.vertProperties, tris ?? g.triVerts, eps, w.triangulate as Parameters<typeof unfold>[3]); if (!t) break; tris = t; }
-    // (not read: a side drawn anew where there's one already)
-    if (tris) try { const u = read(g.vertProperties, tris); if (off(u) < off(out)) out = u; } catch { /* as it was */ }
-    if (off(out) > COPY_SLACK) { const u = made(solid.asOriginal() as Solid); sups.delete(u); if (off(u) < off(out)) out = u; }
-  }
+  if (off(out) > COPY_SLACK && g.numProp === 3 && !g.mergeFromVert.length) out = mended(w, solid, { v: g.vertProperties as Float32Array<ArrayBuffer>, tris: g.triVerts }, out);
   copyCheck?.push(out.volume() - v0);
   // (its supports with it, flat too; supports false: the part alone)
   const sp = supports ? supportsOf(m as unknown as Solid) : undefined;
