@@ -107,6 +107,9 @@ function inFlangeway(rt: Route, p: Pt, o: SolverOptions, g: number, within = -1e
   return lat <= g - o.headHw - within && lat >= g - o.headHw - o.flangeway + within;
 }
 
+/** (mm) A route's end this near another route is on it: points, with nothing to force. */
+const ON_IT = 0.01;
+
 export function solve(routes: Route[], opts: Partial<SolverOptions> = {}, edits: SplitEdits = {}): Solution {
   const o = { ...SOLVER_DEFAULTS, ...opts };
   // (each route's rails' offset: its own gauge's where it has one, mixed gauges, else the design's)
@@ -217,13 +220,15 @@ export function solve(routes: Route[], opts: Partial<SolverOptions> = {}, edits:
       const off = Math.hypot(pa[0] - st[0], pa[1] - st[1]), dh = Math.abs(((pa[2] - b.start[2] + 540) % 360) - 180);
       if (off > NEAR_LAT) continue;
       if (sa > routeLength(a) - 0.6) continue; // (starting where the other ends: a join, not points)
-      const exact = off <= 0.01 && dh <= SPLIT_ANGLE;
+      const exact = off <= ON_IT && dh <= SPLIT_ANGLE;
       const forcing = !exact;
       // (routes of different gauges: no points between them, nor a near miss to force)
       if (gs[i] !== gs[j] && forcing) continue;
       if (oneEnd(i, j, 'start')) continue;
       if (forcing && !nearMiss(i, j, 'start', sa, pa, off, dh)) continue;
-      if (sa < (forcing ? 0.6 : 1e-6) && !mainOf(i, j, 'start')) continue;  // both start together: once
+      // (both start together, as near as counts as exact: once. A track placed to six decimals of a stud started 0.000004 mm
+      // along the other, each was taken to leave the other, and both sets of points were built, one in the other)
+      if ((forcing ? sa < 0.6 : sa <= ON_IT) && !mainOf(i, j, 'start')) continue;
       let t = 0;
       const L = Math.min(routeLength(b), routeLength(a) - sa);
       while (t < L) {
@@ -247,7 +252,7 @@ export function solve(routes: Route[], opts: Partial<SolverOptions> = {}, edits:
       const off = Math.hypot(pa[0] - e[0], pa[1] - e[1]), dh = Math.abs(((pa[2] - e[2] + 540) % 360) - 180);
       if (off > NEAR_LAT) continue;
       if (se < 0.6) continue; // (ending where the other starts: a join, not points)
-      const exact = off <= 0.01 && dh <= SPLIT_ANGLE;
+      const exact = off <= ON_IT && dh <= SPLIT_ANGLE;
       const forcing = !exact;
       if (gs[i] !== gs[j] && forcing) continue;
       if (oneEnd(i, j, 'end')) continue;
