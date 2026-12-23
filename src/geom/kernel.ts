@@ -247,7 +247,11 @@ function mended(w: Wasm, m: Solid, mesh: { v: Float32Array<ArrayBuffer>; tris: U
     const flatten = () => { for (let k = 0; k < 4; k++) { const tris = unfold(q.v, q.tris, eps, w.triangulate as Parameters<typeof unfold>[3]); if (!tris) break; q = { v: q.v, tris }; } };
     flatten();
     if (thin) { q = unneedle(q.v, q.tris, 1.5 * eps0); flatten(); }
-    for (let k = 0; k < 3; k++) {
+    // (as it is, then with its folds undone, once more if that left any; a big part takes a fifth of a second to read in, so
+    // without its needles it's only read in with its folds undone too)
+    let folded = thin ? blunt(q.v, q.tris, eps) : undefined;
+    if (folded) q = folded;
+    for (let k = 0; k < 2; k++) {
       // (not a solid so, by the kernel: not that one then. And each that isn't kept let go at once: a big part's copies
       // filled the kernel's memory)
       try {
@@ -257,9 +261,8 @@ function mended(w: Wasm, m: Solid, mesh: { v: Float32Array<ArrayBuffer>; tris: U
         if (d < bestOff) { if (best !== bad) best.delete(); best = x; bestOff = d; } else x.delete();
       } catch { /* */ }
       if (bestOff <= COPY_SLACK) { mendedBefore.unshift({ ...mesh, q, at }); mendedBefore.length = Math.min(mendedBefore.length, 6); return best; }
-      const b = blunt(q.v, q.tris, eps);
-      if (!b) break;
-      q = b;
+      if (k || !(folded = blunt(q.v, q.tris, eps))) break;
+      q = folded;
     }
   }
   return best;
