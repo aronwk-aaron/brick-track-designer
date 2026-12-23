@@ -40,7 +40,7 @@ import { sleeperWarnings } from './sleeperedits';
 import { railWarnings } from './railedits';
 import { accepted } from './accept';
 import { ANTISTUD_FIT, BOTTOM_WALL, edgeGrip, rowUnderside, TUBE_ID, TUBE_OD } from '../geom/underside';
-import { cutOnKerfs, cutOnPaths, type HandPath, type HandPathDone, type KerfCut, pathSplit, splitOnPath, type Keep } from '../geom/pathsplit';
+import { cutOnKerfs, cutOnPaths, type HandPath, type HandPathDone, type KerfCut, pathSplit, segDist, splitOnPath, type Keep } from '../geom/pathsplit';
 import { findStuds, wholeStuds, studsLeft, type Stud } from '../geom/studs';
 import { dualEndMismatches } from './routeedits';
 import { dualBranches } from './dualbranch';
@@ -2205,13 +2205,22 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
       .filter((jp) => jp[al] > lo[al] + 48 && jp[al] < hi[al] - 48 && jp[ac] > lo[ac] - 8 && jp[ac] < hi[ac] + 8 && !keeps.some((q) => Math.abs(q[al] - jp[al]) <= (q[3] ?? 0)));
     const nearest = (side: number) => joints.filter((jp) => Math.sign(jp[ac] - cMid) === side).map((jp) => jp[al]).sort((u, v) => Math.abs(u - aMid) - Math.abs(v - aMid))[0];
     const j0 = nearest(-1) ?? nearest(1) ?? Math.round(aMid / 8) * 8, j1 = nearest(1) ?? j0;
-    // (the path in (across, along), a stud a step: from beyond one side at j0 to the middle, along to j1, on beyond the other)
-    const pts: [number, number][] = [];
-    for (let c2 = cMid - Math.ceil((cMid - lo[ac] + 16) / 8) * 8; c2 < cMid; c2 += 8) pts.push([c2, j0]);
-    const n = Math.round((j1 - j0) / 8);
-    for (let k = 0; k <= Math.abs(n); k++) pts.push([cMid, j0 + Math.sign(n) * 8 * k]);
-    for (let c2 = cMid + 8; c2 <= hi[ac] + 16; c2 += 8) pts.push([c2, j0 + 8 * n]);
-    const path = pts.map(([c2, a2]): [number, number] => (ac === 0 ? [c2, a2] : [a2, c2]));
+    // (the path in (across, along), a stud a step: from beyond one side at a0 to the middle, along to a1, on beyond the other)
+    const pathAt = (a0: number, a1: number) => {
+      const pts: [number, number][] = [];
+      for (let c2 = cMid - Math.ceil((cMid - lo[ac] + 16) / 8) * 8; c2 < cMid; c2 += 8) pts.push([c2, a0]);
+      const n = Math.round((a1 - a0) / 8);
+      for (let k = 0; k <= Math.abs(n); k++) pts.push([cMid, a0 + Math.sign(n) * 8 * k]);
+      for (let c2 = cMid + 8; c2 <= hi[ac] + 16; c2 += 8) pts.push([c2, a0 + 8 * n]);
+      return pts.map(([c2, a2]): [number, number] => (ac === 0 ? [c2, a2] : [a2, c2]));
+    };
+    // (clear of the points' parts, as every other cut is: a yard's was cut through its second switch's lever, one ear and
+    // a corner of its housing a part of their own, 879 mm3. Else straight across at the nearest row to the middle that
+    // is, within 6 studs; else not this way)
+    const clearOf = (p2: [number, number][], ks: Keep[]) => ks.every((q) => p2.every((e, k) => k === 0 || segDist([q[0], q[1]], p2[k - 1], e) >= (q[2] ?? 22)));
+    const row = Math.round(aMid / 8) * 8, tries = [[j0, j1], ...[0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6].map((k) => [row + 8 * k, row + 8 * k])];
+    const path = tries.map(([a0, a1]) => pathAt(a0, a1)).find((p2, k) => clearOf(p2, cx.pointsAvoid) && (k === 0 || clearOf(p2, keeps)));
+    if (!path) return undefined;
     // (each straight run of the path, for the bed kept across it)
     const bedAt: { p: [number, number]; d: [number, number]; len: number }[] = [];
     for (let k = 1; k < path.length; k++) {
