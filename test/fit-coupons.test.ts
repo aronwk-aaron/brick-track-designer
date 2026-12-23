@@ -12,6 +12,7 @@ import { designFacts, groupView } from '../src/app/settingsgroups';
 import { COUPON_L, COUPON_TAB, COUPON_TAB_WALL, COUPON_TEXT_H, COUPON_W } from '../src/geom/coupon';
 import { arena } from '../src/geom/kernel';
 import { BOTTOM_WALL, CELL } from '../src/geom/underside';
+import { cpuMs } from './speed.shared';
 import { solid } from './assembled.shared';
 import { HANG, lookAt } from './printable.shared';
 import { studFaults, studsOf } from './studs-apart.shared';
@@ -93,7 +94,7 @@ describe('fit coupons (Test print 11)', { timeout: 300000 }, () => {
 
   it('builds: a coupon for each rung, one body, small, its studs, tubes and pins at its own fits; named and listed by them; nothing hangs or floats', async () => {
     await asApp((w) => {
-      const d = structuredClone(TEMPLATES[NAME]), t0 = performance.now(), b = buildDesign(w, d), ms = performance.now() - t0, kit = d.kit!;
+      const d = structuredClone(TEMPLATES[NAME]), t0 = cpuMs(), b = buildDesign(w, d), ms = cpuMs() - t0, kit = d.kit!;
       process.stdout.write(`FIT-COUPONS\tbuilt in ${ms.toFixed(0)} ms\n`);
       expect(ms).toBeLessThan(5000);
       expect(b.info.warnings).toEqual([]);
