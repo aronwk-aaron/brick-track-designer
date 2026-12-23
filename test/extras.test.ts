@@ -9,6 +9,7 @@ import { BUFFER_DEFAULTS, bufferStop, LEGO_BUFFER } from '../src/geom/extras';
 import { Scad } from '../src/geom/scad';
 import { DEFAULTS, Track } from '../src/geom/track';
 import { type Design, type DRoute, type PieceOptions, TEMPLATES, toRoutes } from '../src/app/design';
+import { solid } from './assembled.shared';
 
 const BED = { printBedX: 600, printBedY: 600 };
 const straight = (studs: number, more: Partial<DRoute> = {}, options: Partial<PieceOptions> = {}): Design =>
@@ -100,6 +101,18 @@ describe('the OpenSCAD extras', { timeout: 120000 }, () => {
     const sleptTrack = buildDesign(w, straight(16, {}, { sleepers: 'sleepers' }));
     expect(slept.info.volume - sleptTrack.info.volume).toBeGreaterThan(ballast + 1000);
   });
+  it('the track and ballast printed apart, on sleepers: the track drops into its seat (a curve\'s sleepers, a bend cut in pieces): nothing of the one in the other', async () => {
+    const w = await kernel(), route = (segs: DRoute['segs']): Design => ({ version: 1, gaugeStuds: 4, options: { sleepers: 'sleepers', legoTrack: 'print', splitTrack: 'lengths', ballast: 'ballast', trackBallast: 'apart' }, routes: [{ name: 'A', x: 0, y: 0, heading: 0, segs }] });
+    // (a curve's seat had three pockets for sleepers where its track has two: 1421 mm3 of track in the ballast)
+    for (const segs of [[{ kind: 'curve', radius: 40, angle: 22.5 }], [{ kind: 'straight', studs: 11 }, { kind: 'curve', radius: 56, angle: 30 }, { kind: 'straight', studs: 7 }]] as DRoute['segs'][]) {
+      const b = buildDesign(w, route(segs)), of = (re: RegExp) => b.pieces.filter((p) => re.test(p.name)).map((p) => ({ name: p.name, m: solid(w, p.positions)! }));
+      const track = of(/-track$/), ballast = of(/-ballast$/);
+      expect(track.length).toBeGreaterThan(0);
+      expect(ballast.length).toBeGreaterThan(0);
+      // (as it sits, and lifted out)
+      for (const t of track) for (const q of ballast) for (const dz of [0, 1, 3]) expect(t.m.translate([0, 0, dz]).intersect(q.m).volume(), `${t.name} in ${q.name}, ${dz} mm up`).toBeLessThan(0.5);
+    }
+  });
   it('labels under a flat underside: none by default, engraved with text', async () => {
     const w = await kernel();
     const flat = buildDesign(w, straight(16, {}, { ballast: 'buddy', bottomStyle: 'float' }));
@@ -112,6 +125,20 @@ describe('the OpenSCAD extras', { timeout: 120000 }, () => {
     const curve = (o: Partial<PieceOptions>) => buildDesign(w, { version: 1, gaugeStuds: 4, options: { ...BED, ballast: 'buddy', bottomStyle: 'float', ...o }, routes: [{ name: 'C', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 22.5 }] }] });
     expect(vol(curve({ labelText: 'ARON-TRACKS' }))).toBeLessThan(vol(curve({})) - 20);
   });
+  it('the track and ballast printed apart, cut for the bed: the ballast\'s cuts have no rail tongues and no pegs in its seat', async () => {
+    const w = await kernel();
+    // (a long straight's two ballast parts, and the LEGO switch's, had the rails' tongues and a peg and clip at their cut, loose in the seat: 178 mm3 each)
+    for (const d of [straight(32, {}, { ballast: 'ballast', trackBallast: 'apart', legoTrack: 'print', splitTrack: 'bed', printBedX: 180, printBedY: 180 }),
+      { ...TEMPLATES['Left switch (LEGO)'], options: { ballast: 'ballast', trackBallast: 'apart', legoTrack: 'print', printBedX: 256, printBedY: 256 } } as Design]) {
+      const b = buildDesign(w, d), of = (re: RegExp) => b.pieces.filter((p) => re.test(p.name)).map((p) => ({ name: p.name, m: solid(w, p.positions)! })), ballast = of(/-ballast$/);
+      expect(ballast.length).toBeGreaterThan(1);
+      for (const q of ballast) {
+        expect(q.m.decompose().filter((x) => x.volume() > 1).length, `${q.name}'s bodies`).toBe(1);
+        // (the straight's; a switch's long ties and the step's studs are another matter)
+        if (d.routes.length === 1) for (const t of of(/-track$/)) expect(t.m.intersect(q.m).volume(), `${t.name} in ${q.name}`).toBeLessThan(0.5);
+      }
+    }
+  });
   it('the labels\' size line', () => {
     const d = (segs: DRoute['segs']) => toRoutes({ version: 1, gaugeStuds: 4, routes: [{ name: 'A', x: 0, y: 0, heading: 0, segs }] });
     expect(sizeOf(d([{ kind: 'straight', studs: 16 }]))).toBe('S16');
@@ -119,6 +146,18 @@ describe('the OpenSCAD extras', { timeout: 120000 }, () => {
     expect(sizeOf(toRoutes(TEMPLATES['90° crossing']))).toBe('X 90°');
     expect(switchSize(toRoutes(TEMPLATES['Left switch (LEGO)']))).toBe('LEFT R40 22.5°');
     expect(switchSize(toRoutes(TEMPLATES['Wye switch']))).toBe('WYE R40 22.5°');
+  });
+  it('a switch\'s ballast printed apart: its seat takes the track\'s long ties whole, and none of the step\'s studs stands in them', async () => {
+    const w = await kernel();
+    // (the ties' corners past the branch's sleepers stood on the step's studs beside it: 9 bits of up to 16 mm3, 1.8 mm high)
+    // (sprung blades: the track's own arm is a stud wider than on ballast, and stood on a stud too)
+    for (const [ballast, bladeStyle] of [['ballast', 'simple'], ['ballast', 'sprung'], ['buddy', 'sprung']] as const) {
+      const b = buildDesign(w, { ...TEMPLATES['Left switch (LEGO)'], options: { ...BED, legoTrack: 'print', ballast, bladeStyle, trackBallast: 'apart' } });
+      const one = (re: RegExp) => { const ps = b.pieces.filter((p) => re.test(p.name)); expect(ps.length).toBe(1); return solid(w, ps[0].positions)!; };
+      const track = one(/-track$/), under = one(/-ballast$/);
+      for (const dz of [0, 1, 3]) expect(track.translate([0, 0, dz]).intersect(under).volume(), `${ballast}, ${bladeStyle} blades, ${dz} mm up`).toBeLessThan(0.5);
+      expect(under.decompose().filter((q) => q.volume() > 1).length).toBe(1);
+    }
   });
   it('a switch: the ballast round the lever (throw_ballast), and the tines\' pivot disc (blade_disc_d)', async () => {
     const w = await kernel();

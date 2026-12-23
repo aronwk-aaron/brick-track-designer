@@ -543,10 +543,6 @@ export interface Known { problems: RegExp[]; warning?: RegExp; why: string }
 export const KNOWN: Record<string, Known> = {
   'Modular triple crossover R40': { problems: [/^track[12] is 3\d\d x 2\d\d at its tightest: over the 256 x 256 print bed/], warning: /sections don't fit the 256 x 256 print bed/,
     why: 'cut across only, its two sections three tracks wide (352 and 368 mm). Cut paths (expert) as the three-track R104 crossover has them don\'t fit it yet: between its frogs (14.4 and 19.4 studs along) only the line at 17 studs is 2 studs clear of both, and that line goes through three studs on the branches\' slanted sleepers that the stud finder misses (geom/studs.ts findStuds takes a stud\'s middle as the mean of its outline\'s points: two extra points on one side put it 0.1 mm off, over its 0.08 mm; docs/expert-mode.md, State, has the way to see it), found by the check that no stud is cut (cutpaths.shared.ts); and across alone leaves it 320 and 352 mm wide' },
-  'Monorail ramp (as LEGO\'s)': { problems: [/^monorail-Low\+Ramp\+High-[123]'s file holds \d+ bodies: its part is 1 and the build made 0 supports/],
-    why: 'each ramp part\'s file (the part tilted, as it prints) holds 29 to 38 small loose bodies that the part as it\'s shown doesn\'t have (and 1.7 to 2.7 mm3 a thousand more volume): found by the supports check (9) when it first compared a file\'s bodies with its piece\'s, not looked into; it has no supports' },
-  'Monorail ramp, 5 bricks up': { problems: [/^monorail-Ramp-[12]'s file holds \d+ bodies: its part is 1 and the build made 0 supports/],
-    why: 'as the ramp as LEGO\'s: its two ramp parts\' files hold 19 and 31 bodies, the 18 and 30 besides the part 80 to 99 mm3 each; main\'s files are the same (found by the supports check (9), not looked into)' },
   'Straight, 1 stud': { problems: [/^track is in 3 pieces/],
     why: 'a straight one stud long is shorter than its own end joints: the peg and the clip at its two ends take the bed between them, and the part comes out in three bodies (on sleepers and on a solid bed alike)' },
 };

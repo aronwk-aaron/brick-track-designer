@@ -77,6 +77,19 @@ describe('rails and sleepers laid by hand, built', { timeout: 600000 }, () => {
     expect(loose(w, b)).toEqual([]);
   });
 
+  it('with the ballast printed apart: what\'s laid by hand is the track\'s, and has its room in the ballast', async () => {
+    const w = await kernel();
+    // (a rail along the middle and one across it, and a sleeper: they were in the track and in the ballast both, 4038 mm3)
+    const d = one([{ id: 'f1', kind: 'rail', a: [0, 6], b: [0, 26] }, { id: 'f2', kind: 'rail', a: [-6, 16], b: [6, 16] }, { id: 'f3', kind: 'sleeper', at: [0, 22], heading: 0, len: 10 }]);
+    d.options = { ...d.options, ballast: 'ballast', trackBallast: 'apart' };
+    const b = buildDesign(w, d), ps = b.pieces.map((p) => ({ name: p.name, m: solid(w, p.positions)! })), ballast = ps.filter((p) => /-ballast/.test(p.name)), rest = ps.filter((p) => !/-ballast/.test(p.name));
+    expect(ballast.length).toBeGreaterThan(0);
+    for (const q of ballast) for (const t of rest) for (const dz of [0, 1, 3]) expect(t.m.translate([0, 0, dz]).intersect(q.m).volume(), `${t.name} in ${q.name}, ${dz} mm up`).toBeLessThan(0.5);
+    // (the rail's there still)
+    expect(solidAt(b, 0.37, 10 * 8 + 0.37, HEAD)).toBe(true);
+    expect(solidAt(b, 5 * 8 + 0.37, 16 * 8 + 0.37, HEAD)).toBe(true);
+  });
+
   it('a hand cut where a rail is laid across the track: not made, and said; one part, never two in each other', async () => {
     const w = await kernel();
     const d = one([{ id: 'f1', kind: 'rail', a: [-7, 16], b: [7, 16] }]);

@@ -7,6 +7,8 @@ import { buildDesign } from '../src/app/build';
 import { type Design, TEMPLATES, toRoutes } from '../src/app/design';
 import { subRoute } from '../src/switch/pieces';
 import { reversedRoute } from '../src/switch/reverse';
+import { railPoint, routeLength } from '../src/route/route';
+import { solid } from './assembled.shared';
 
 const straight = (studs: number): Design => ({ version: 1, gaugeStuds: 4, routes: [{ name: 'A', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs }] }] });
 const SLEEPERS = { ...CROSSING_DEFAULTS, sleepers: 'sleepers' as const, sleeperGapStuds: 2 };
@@ -27,6 +29,21 @@ describe('sleepers', { timeout: 120000 }, () => {
     const w = await kernel(), s = new Scad(w), [rt] = toRoutes(straight(4));
     const m = crossingPiece(s, [rt], { ...SLEEPERS, supports: false });
     expect(m.decompose().filter((b) => b.volume() > 1)).toHaveLength(1);
+  });
+  it('a curve on its own: its sleepers spread evenly end to end, as the plan draws them, no long bare stretch at one end', async () => {
+    const w = await kernel(), d: Design = { version: 1, gaugeStuds: 4, options: { sleepers: 'sleepers', legoTrack: 'print', splitTrack: 'lengths' }, routes: [{ name: 'C', x: 0, y: 0, heading: 0, segs: [{ kind: 'curve', radius: 40, angle: 22.5 }] }] };
+    const b = buildDesign(w, d), [rt] = toRoutes(d), L = routeLength(rt);
+    expect(b.pieces.length).toBe(1);
+    // (along a line just outside a rail, at the sleepers' tops: where there's bed, each run's middle)
+    const sl = solid(w, b.pieces[0].positions)!.slice(2.8), mids: number[] = [];
+    let from = -1;
+    for (let v = 0.5; v < L; v += 0.5) {
+      const on = sl.intersect(w.CrossSection.square([0.3, 0.3], true).translate(railPoint(rt, v, -28))).area() > 0.04;
+      if (on && from < 0) from = v; else if (!on && from >= 0) { mids.push((from + v) / 2); from = -1; }
+    }
+    // (between the two connectors: it had two sleepers, at 40 and 72 of its 126 mm)
+    expect(mids.slice(1).length).toBe(3);
+    mids.slice(1).forEach((v, k) => expect(Math.abs(v - ((k + 1) * L) / 4)).toBeLessThan(1));
   });
   it('a stretch of a route, or the route turned round, keeps the whole route\'s sleepers', () => {
     const [rt] = toRoutes(straight(32)), full = { ...rt, sleeperFrame: { s0: 0, L: 256, in0: false, in1: true } };
