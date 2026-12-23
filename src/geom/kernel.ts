@@ -221,18 +221,20 @@ function offBy(m: { v: Float32Array; tris: Uint32Array }, mid: number[], half: n
   const was = of(m.v, 3, m.tris);
   return (x) => { const g = x.getMesh(), is = of(g.vertProperties, g.numProp, g.triVerts); return Math.max(...is.map((q, k) => Math.abs(q - was[k]) / (k ? half : 1))); };
 }
+/** A mesh's corners (x y z each) and its triangles. */
+type Mesh3 = { v: Float32Array<ArrayBuffer>; tris: Uint32Array };
 /** The last few parts mended, by their meshes: the mesh that was the part, and where it was read in about. */
 const mendedBefore: { v: Float32Array; tris: Uint32Array; q: { v: Float32Array<ArrayBuffer>; tris: Uint32Array }; at: [number, number, number] }[] = [];
 const sameNumbers = (a: ArrayLike<number>, b: ArrayLike<number>) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
 /**
  * A part's copy where the kernel took a wedge off it (or put one on) as it read its mesh in, as it does where skins of
- * it lie back to back (folds.ts): read in again with those taken out of the mesh and its needles gone, and any left undone; then
- * with its needles, but about its own middle, not where it lies (how near two things are for the kernel to take them for
+ * it lie back to back (folds.ts): read in again with those taken out of the mesh, then with any left undone; the same
+ * where it lies, not about its own middle, with its needles gone too (how near two things are for the kernel to take them for
  * one goes by how far out they are: what one of the two gets wrong the other mostly doesn't); then with near enough back
  * to back taken for it; and last about its middle without its needles. The first that's the part, or the nearest to it, never one
  * further off than bad.
  */
-function mended(w: Wasm, m: Solid, mesh: { v: Float32Array<ArrayBuffer>; tris: Uint32Array }, bad: Solid): Solid {
+function mended(w: Wasm, m: Solid, mesh: Mesh3, bad: Solid): Solid {
   // (a part's copied again at each step that looks at it: about half of them one that's just been mended)
   const had = mendedBefore.find((e) => sameNumbers(e.tris, mesh.tris) && sameNumbers(e.v, mesh.v));
   if (had) { const raw = new w.Manifold(new w.Mesh({ numProp: 3, vertProperties: had.q.v, triVerts: had.q.tris })), x = raw.translate(had.at) as Solid; x.numTri(); raw.delete(); return x; }
@@ -241,17 +243,12 @@ function mended(w: Wasm, m: Solid, mesh: { v: Float32Array<ArrayBuffer>; tris: U
   const size = Math.hypot(...[0, 1, 2].map((k) => bb.max[k] - bb.min[k])), off = offBy(mesh, middle, size / 2);
   let best = bad, bestOff = off(bad);
   if (bestOff <= COPY_SLACK) return bad; // (its skin alone: a sheet gone as it was read in)
-  for (const [at, near, thin] of [[[0, 0, 0], 0, true], [middle, 0, false], [[0, 0, 0], NEAR_FLAT, true], [middle, 0, true]] as [[number, number, number], number, boolean][]) {
-    const v = mesh.v.map((x, i) => x - at[i % 3]), eps0 = Math.max(2.4e-7 * far(v), 1.2e-7 * far(mesh.v)), eps = near || eps0;
-    let q = { v, tris: mesh.tris };
-    const flatten = () => { for (let k = 0; k < 4; k++) { const tris = unfold(q.v, q.tris, eps, w.triangulate as Parameters<typeof unfold>[3]); if (!tris) break; q = { v: q.v, tris }; } };
-    flatten();
-    if (thin) { q = unneedle(q.v, q.tris, 1.5 * eps0); flatten(); }
-    // (as it is, then with its folds undone; a big part takes a fifth of a second to read in, so
-    // without its needles it's only read in with its folds undone too)
-    let folded = thin ? blunt(q.v, q.tris, eps) : undefined;
-    if (folded) q = folded;
-    for (let k = 0; k < 2; k++) {
+  const flatten = (v: Float32Array<ArrayBuffer>, tris: Uint32Array, eps: number) => { for (let k = 0; k < 3; k++) { const t = unfold(v, tris, eps, w.triangulate as Parameters<typeof unfold>[3]); if (!t) break; tris = t; } return { v, tris }; };
+  const about = (v: Float32Array<ArrayBuffer>, at: number[]) => v.map((x, i) => x - at[i % 3]), eps0 = 1.2e-7 * far(mesh.v);
+  /** Read in about at, its folds undone (as it is first, with plain): is that it? */
+  const is = (q: Mesh3, at: [number, number, number], eps: number, plain = false) => {
+    for (let k = plain ? 0 : 1; k < 3; k++) {
+      if (k) { const b = blunt(q.v, q.tris, eps); if (b) q = b; else if (k > 1) return false; }
       // (not a solid so, by the kernel: not that one then. And each that isn't kept let go at once: a big part's copies
       // filled the kernel's memory)
       try {
@@ -260,11 +257,16 @@ function mended(w: Wasm, m: Solid, mesh: { v: Float32Array<ArrayBuffer>; tris: U
         raw.delete();
         if (d < bestOff) { if (best !== bad) best.delete(); best = x; bestOff = d; } else x.delete();
       } catch { /* */ }
-      if (bestOff <= COPY_SLACK) { mendedBefore.unshift({ ...mesh, q, at }); mendedBefore.length = Math.min(mendedBefore.length, 6); return best; }
-      if (k || !(folded = blunt(q.v, q.tris, eps))) break;
-      q = folded;
+      if (bestOff <= COPY_SLACK) { mendedBefore.unshift({ ...mesh, q, at }); mendedBefore.length = Math.min(mendedBefore.length, 6); return true; }
+      if (plain && k === 1) return false;
     }
-  }
+    return false;
+  };
+  const near = about(mesh.v, middle), epsMid = Math.max(2.4e-7 * far(near), eps0), epsHere = 2.4e-7 * far(mesh.v), here: [number, number, number] = [0, 0, 0];
+  if (is(flatten(near, mesh.tris, epsMid), middle, epsMid, true)) return best;
+  const flat1 = flatten(mesh.v, mesh.tris, epsHere), bare = unneedle(flat1.v, flat1.tris, 1.5 * epsHere), thin = flatten(bare.v, bare.tris, epsHere);
+  if (is(thin, here, epsHere) || is(flatten(thin.v, thin.tris, NEAR_FLAT), here, NEAR_FLAT)) return best;
+  is({ v: about(thin.v, middle), tris: thin.tris }, middle, epsMid);
   return best;
 }
 export function flat<M>(w: Wasm, m: M, supports = true): M {
