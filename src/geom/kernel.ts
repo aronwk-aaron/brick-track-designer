@@ -226,8 +226,8 @@ const mendedBefore: { v: Float32Array; tris: Uint32Array; q: { v: Float32Array<A
 const sameNumbers = (a: ArrayLike<number>, b: ArrayLike<number>) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
 /**
  * A part's copy where the kernel took a wedge off it (or put one on) as it read its mesh in, as it does where skins of
- * it lie back to back (folds.ts): read in again with those taken out of the mesh, then with any left undone; the same
- * where it lies, not about its own middle, with its needles gone too (how near two things are for the kernel to take them for
+ * it lie back to back (folds.ts): read in again with those taken out of the mesh and its needles gone, and any left undone; then
+ * with its needles, but about its own middle, not where it lies (how near two things are for the kernel to take them for
  * one goes by how far out they are: what one of the two gets wrong the other mostly doesn't); then with near enough back
  * to back taken for it; and last about its middle without its needles. The first that's the part, or the nearest to it, never one
  * further off than bad.
@@ -241,13 +241,13 @@ function mended(w: Wasm, m: Solid, mesh: { v: Float32Array<ArrayBuffer>; tris: U
   const size = Math.hypot(...[0, 1, 2].map((k) => bb.max[k] - bb.min[k])), off = offBy(mesh, middle, size / 2);
   let best = bad, bestOff = off(bad);
   if (bestOff <= COPY_SLACK) return bad; // (its skin alone: a sheet gone as it was read in)
-  for (const [at, near, thin] of [[middle, 0, false], [[0, 0, 0], 0, true], [[0, 0, 0], NEAR_FLAT, true], [middle, 0, true]] as [[number, number, number], number, boolean][]) {
+  for (const [at, near, thin] of [[[0, 0, 0], 0, true], [middle, 0, false], [[0, 0, 0], NEAR_FLAT, true], [middle, 0, true]] as [[number, number, number], number, boolean][]) {
     const v = mesh.v.map((x, i) => x - at[i % 3]), eps0 = Math.max(2.4e-7 * far(v), 1.2e-7 * far(mesh.v)), eps = near || eps0;
     let q = { v, tris: mesh.tris };
     const flatten = () => { for (let k = 0; k < 4; k++) { const tris = unfold(q.v, q.tris, eps, w.triangulate as Parameters<typeof unfold>[3]); if (!tris) break; q = { v: q.v, tris }; } };
     flatten();
     if (thin) { q = unneedle(q.v, q.tris, 1.5 * eps0); flatten(); }
-    // (as it is, then with its folds undone, once more if that left any; a big part takes a fifth of a second to read in, so
+    // (as it is, then with its folds undone; a big part takes a fifth of a second to read in, so
     // without its needles it's only read in with its folds undone too)
     let folded = thin ? blunt(q.v, q.tris, eps) : undefined;
     if (folded) q = folded;
