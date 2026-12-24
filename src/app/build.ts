@@ -3025,7 +3025,10 @@ function buildSwitches(b: PieceBuild, switches: ReturnType<typeof planPieces>['s
     const gm = cached(`sw:${JSON.stringify({ routes: sw.routes, sets: sw.sets, params, cl, tw: b.grooveEdits, grid })}`, () => {
       const g = switchGeometry(scad, grid ? { ...sw.plan, p: { ...sw.plan.p, grid } } : sw.plan, frameCuts);
       const own = joinedAsSet(b, sw.plan, g, params);
-      return { bases: cx.rehome(own?.parts ?? g.basePieces()), whole: own?.whole ?? g.base(), grips: g.grips, sets: sw.sets.map((_, k) => ({ thr: g.throwPart(k), thrPrint: g.throwPrint(k), thp: g.throwPostsPart(k), thpPrint: g.throwPostsPrint(k), rod: g.throwRodPart(k), rodPrint: g.throwRodPrint(k), pp: g.pointsParts(k), print: g.leverPrint(k), lever: g.leverPart(k), bracket: params.throwModule ? g.bracketPart(k) : undefined,
+      const bases = cx.rehome(own?.parts ?? g.basePieces());
+      // (pieces of one that don't touch, each a part of its own, as a section's: past where a wye's branches part, on
+      // ballast, one file held both. Not where they don't all fit: the whole of it's cut another way then, addTrack)
+      return { bases: bases.every(cx.fitsBed) ? bases.flatMap((m) => cx.bodies(m, 600)) : bases, whole: own?.whole ?? g.base(), grips: g.grips, sets: sw.sets.map((_, k) => ({ thr: g.throwPart(k), thrPrint: g.throwPrint(k), thp: g.throwPostsPart(k), thpPrint: g.throwPostsPrint(k), rod: g.throwRodPart(k), rodPrint: g.throwRodPrint(k), pp: g.pointsParts(k), print: g.leverPrint(k), lever: g.leverPart(k), bracket: params.throwModule ? g.bracketPart(k) : undefined,
         spring: g.springPart(k), springPrint: g.springPrint(k), turns: g.pointsTurns(k), move: g.throwMove(k) })), nail: sw.sets.map((_, k) => g.isNail(k)) };
     });
     const bases = gm.bases;
