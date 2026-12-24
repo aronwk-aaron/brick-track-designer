@@ -544,7 +544,7 @@ export const KNOWN: Record<string, Known> = {
   'Modular triple crossover R40': { problems: [/^track[12] is 3\d\d x 2\d\d at its tightest: over the 256 x 256 print bed/], warning: /sections don't fit the 256 x 256 print bed/,
     why: 'cut across only, its two sections three tracks wide (352 and 368 mm). Cut paths (expert) as the three-track R104 crossover has them don\'t fit it yet: between its frogs (14.4 and 19.4 studs along) only the line at 17 studs is 2 studs clear of both, and that line goes through three studs on the branches\' slanted sleepers that the stud finder misses (geom/studs.ts findStuds takes a stud\'s middle as the mean of its outline\'s points: two extra points on one side put it 0.1 mm off, over its 0.08 mm; docs/expert-mode.md, State, has the way to see it), found by the check that no stud is cut (cutpaths.shared.ts); and across alone leaves it 320 and 352 mm wide' },
   // (the combo and loop sets, first checked 2026-12-23)
-  'Double dome crossing R104 and R120': { problems: [/^track15 and track19 overlap: 0\.51 mm3/, /^track15 and track20 overlap: 0\.73 mm3/, /^track\d+ and track\d+ overlap: 1\.28 mm3/],
+  'Double dome crossing R104 and R120': { problems: [/^track13 and track17 overlap: 0\.51 mm3/, /^track13 and track18 overlap: 0\.73 mm3/, /^track\d+ and track\d+ overlap: 1\.28 mm3/],
     why: 'the loops close to 0.016 mm: at three joints one end is in the other, or beside it, by that. Placed exactly, as the other sets are, one of its cut paths leaves a part in two' },
   'T-junction R104 and R120': { problems: [/^track\d+ and track\d+ overlap: 2\.30 mm3/, /^track\d+ and track\d+ overlap: 3\.36 mm3/, /^track\d+ and track\d+ overlap: 2\.35 mm3/],
     why: 'its loop closes to 0.035 mm: at three joints one end is in the other, or beside it, by that. Placed exactly, its cut path shaves two studs by 0.03 mm' },
@@ -657,11 +657,11 @@ export const EDGES_FEW = 4;
 // 0.05 mm into its end connectors, branch `bed-rooting`), parked: it shifts the underside's posts and walls in some 70
 // other designs, each still to be traced. docs/expert-mode.md, Not templates (1))
 Object.assign(EDGES, { 'Switch R104 base, left': 13, 'Switch R104 base, right': 10 });
-// (the combo and loop sets, first checked 2026-12-23. sliver: an end connector cut off as a part of its own, 821 mm3 (901 in the
-// R56 corner): no cut clear of it was found that fits the bed (app/build.ts bedCutHere). check: 24.x and 25 mm of check rail
-// between two sleepers, just over the 24.)
+// (the combo and loop sets, first checked 2026-12-23. sliver: an end connector cut off as a part of its own, in the R56
+// corner 901 mm3; in the R104 and R120 sets, 821, no more: the track's end stays on the part it's from (app/build.ts
+// bedCutHere). check: 24.x and 25 mm of check rail between two sleepers, just over the 24.)
 Object.assign(RAIL_KNOWN, {
-  'Dome crossing R104 and R120': ['sliver', 'check'], 'Double dome crossing R104 and R120': ['sliver', 'check'], 'T-junction R104 and R120': ['sliver'], 'Double turnout R104 and R120, right': ['sliver'],
+  'Dome crossing R104 and R120': ['check'], 'Double dome crossing R104 and R120': ['check'],
   'Double pass-through turnout R72 and R40, right': ['check'], 'Double turnout R72 and R56, right': ['check'], 'Pass-through turnout R72 left': ['check'], 'Pass-through turnout R72 right': ['check'],
   'Compact corner R56 left': ['sliver'] });
 // (the combo and loop sets, first counted 2026-12-23: what's found and a tenth, 2 at least, none looked into yet. As the
