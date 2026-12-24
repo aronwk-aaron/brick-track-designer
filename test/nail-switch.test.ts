@@ -43,6 +43,22 @@ describe('nail switches (Throw: Nail switch), as the reference double slips\' in
     });
 });
 
+// (narrow gauge: both blades on one plate from rail to rail, or one blade's own on dual-gauge track, lay where the spring
+// would: 41 mm3 of the spring was in it. No spring then, as the snap clamp's left out there: a nail switch stays by
+// friction, as a three-way's blades do, and with Points kept set by: Over-centre spring the lever clicks; said, either way)
+describe('narrow gauge\'s points: no room for the over-centre spring', { timeout: 600000 }, () => {
+  for (const name of ['Narrow-gauge switch R36 left', 'Narrow-gauge switch R84 right', 'Narrow-gauge wye R36', 'Dual gauge switch R36, narrow gauge branch, left', 'Dual gauge switch R36, narrow gauge branch, right'])
+    for (const [how, more, said] of [['as a nail switch', { throwStyle: 'nail' }, /no room for the over-centre spring.*the nail switch stays set by friction/], ['kept set by an over-centre spring', { throwAction: 'overcentre' }, /no room for the over-centre spring.*they click on the lever instead/]] as [string, Partial<PieceOptions>, RegExp][])
+      it(`${name} ${how} goes together, with no spring, and it's said`, async () => {
+        const d = structuredClone(TEMPLATES[name]);
+        d.options = { ...d.options, ...more };
+        const b = buildDesign(await kernel(), d);
+        expect(b.pieces.filter((p) => /-spring$/.test(p.name))).toEqual([]);
+        expect(b.info.warnings.filter((x) => said.test(x))).toHaveLength(1);
+        await goesTogether(name, d);
+      });
+});
+
 // (the spring: printed flat and straight, squeezed between two pins on the bed, its middle ring on a post on the slider)
 describe('a nail switch\'s over-centre spring', { timeout: 600000 }, () => {
   const A: Route = { id: 'A', start: [0, 0, 0], segments: [{ kind: 'straight', length: 256 }] };
