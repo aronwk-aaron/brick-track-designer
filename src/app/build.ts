@@ -3844,7 +3844,16 @@ export function sizeOf(rts: Route[]): string | undefined {
 }
 /** A switch's size, for its label (switch.scad's "LEFT R40 22.5°"): its kind, the branch's radius and how far it turns off. */
 export function switchSize(rts: Route[]): string | undefined {
-  const turn = (rt: Route) => ((((routePose(rt, routeLength(rt))[2] - rt.start[2]) % 360) + 540) % 360) - 180;
+  // (how far a route turns off: by where it ends; and one that ends the way it began, a branch that curves back to run beside
+  // the straight (a yard's), the most it turned on the way. By its end alone no route turned there, the straight was taken
+  // for the branch, and there's no curve in it to read a radius from: the build stopped)
+  const turn = (rt: Route) => {
+    const end = ((((routePose(rt, routeLength(rt))[2] - rt.start[2]) % 360) + 540) % 360) - 180;
+    if (Math.abs(end) > 0.5) return end;
+    let h = 0, most = 0;
+    for (const sg of rt.segments) if (sg.kind === 'arc') { h += sg.angle; if (Math.abs(h) > Math.abs(most)) most = h; }
+    return most;
+  };
   const arcs = rts.map((rt) => rt.segments.find((sg) => sg.kind === 'arc')).filter((sg): sg is Extract<Route['segments'][number], { kind: 'arc' }> => !!sg);
   if (!arcs.length) return undefined;
   const ts = rts.map(turn), branch = rts[ts.reduce((bi, t, k) => (Math.abs(t) > Math.abs(ts[bi]) ? k : bi), 0)];
