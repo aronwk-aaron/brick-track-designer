@@ -866,7 +866,8 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
     return out;
   };
   const PILLAR_X = 44, PILLAR = 16 - 0.2, BEAM_T = 6.4, TRAIN_HW = 28;
-  let skipped = 0;
+  let skipped = 0, wide = 0;
+  const issues: Overlay['issues'] = [];
   /** A place put on pillars already there (near enough along, the same way or back along it): true if it is. */
   const onTower = (sp: Spot) => {
     const t = towers.find((tw) => Math.hypot(tw.q[0] - sp.q[0], tw.q[1] - sp.q[1]) < SNAP && (turnDiff(tw.q[2], sp.q[2]) < 10 || turnDiff(tw.q[2], sp.q[2]) > 170));
@@ -925,11 +926,18 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
     const pos = sp.positions.slice(), a = (q[2] * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
     for (let i = 0; i < pos.length; i += 3) { const x = pos[i], y = pos[i + 1]; pos[i] = q[0] + x * c - y * sn; pos[i + 1] = q[1] + x * sn + y * c; }
     pieces.push({ name: `track-support${++n}`, color: 0x5a6470, positions: pos, stl: sp.stl.slice() });
+    // (too big for the bed, however it's turned: said, and ringed where it stands, as any other part is)
+    if (!bedFit(sp.positions, o.printBedX, o.printBedY, 3).fits) {
+      const [l, d] = tightBox(sp.positions, 3).size, text = tooBig(l, d, o);
+      issues.push({ at: [q[0], q[1]], r: Math.hypot(l, d) / 2, text, area: true });
+      wide++;
+    }
   }
   if (skipped) warnings.push(`${skipped} of the places a raised track crosses over other track: nothing's put there to hold it up (its pillars would stand in the lower track's way): cross where the track below runs alongside, or carry it on a bridge`);
   if (stacksOff) warnings.push(`${stacksOff} of the ${stacksUp} LEGO stacks under raised track ${stacksOff === 1 ? 'is' : 'are'} up to ${worstOff.toFixed(1)} mm higher or lower than the track is drawn there (LEGO goes up in whole plates, 3.2 mm): the track climbs in steps over them, not evenly. It's even where it climbs whole plates every 16 studs${o.raisedOn === 'lego' ? ', or on printed pillars a brick or more up' : ''}`);
   if (unseated) warnings.push(`${unseated} of the beams under raised bought track ${unseated === 1 ? 'isn\'t' : 'aren\'t'} under one of its sleepers (the track shares the pillars of the track below it): put tiles on the beam there, so the track rests on it`);
   if (risers.length) pieces.push({ name: 'risers-bought', color: LEGO_COLOR, positions: Float32Array.from(stacks), stl: new Uint8Array(0), lego: risers });
+  if (wide) warnings.push(`${wide === n ? 'the' : `${wide} of the ${n}`} printed pillars under raised track don't fit the ${o.printBedX} x ${o.printBedY} print bed: they aren't cut (Raised track stands on: LEGO bricks needs none printed)`);
   // (the size as it stands, lifted, with what it stands on; the printed pillars' volume with the track's)
   const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
   let supVol = 0;
@@ -941,7 +949,7 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
       supVol += (v[i] * (v[i + 4] * v[i + 8] - v[i + 5] * v[i + 7]) - v[i + 1] * (v[i + 3] * v[i + 8] - v[i + 5] * v[i + 6]) + v[i + 2] * (v[i + 3] * v[i + 7] - v[i + 4] * v[i + 6])) / 6;
   }
   const size = mn[0] < Infinity ? [0, 1, 2].map((k) => mx[k] - mn[k]) : res.info.size;
-  return { ...res, pieces, info: { ...res.info, warnings, size, volume: res.info.volume + Math.abs(supVol), pieces: pieces.length } };
+  return { ...res, overlay: { ...res.overlay, issues: [...res.overlay.issues, ...issues] }, pieces, info: { ...res.info, warnings, size, volume: res.info.volume + Math.abs(supVol), pieces: pieces.length } };
 }
 
 /**
@@ -1763,11 +1771,13 @@ interface PieceBuild {
   railLines?: CS;
 }
 
+/** What's said of a part l by w mm at its tightest, too big for the bed. */
+const tooBig = (l: number, w: number, o: { printBedX: number; printBedY: number }) => `A part ${l.toFixed(0)} x ${w.toFixed(0)} mm: too big for the ${o.printBedX} x ${o.printBedY} print bed, however it's turned`;
 /** A part too big for the bed: ringed where it is. */
 /** tight: its tightest box, turned any way (the longer side first): its size as said. */
 function bedIssue(b: PieceBuild, bb: { min: number[]; max: number[] }, tight: number[] = [bb.max[0] - bb.min[0], bb.max[1] - bb.min[1]]) {
   b.overlay.issues.push({ at: [(bb.min[0] + bb.max[0]) / 2, (bb.min[1] + bb.max[1]) / 2],
-    r: Math.hypot(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1]) / 2, text: `A part ${tight[0].toFixed(0)} x ${tight[1].toFixed(0)} mm: too big for the ${b.o.printBedX} x ${b.o.printBedY} print bed, however it's turned`, area: true });
+    r: Math.hypot(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1]) / 2, text: tooBig(tight[0], tight[1], b.o), area: true });
 }
 
 /**

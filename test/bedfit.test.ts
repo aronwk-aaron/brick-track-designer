@@ -1,7 +1,10 @@
 // Whether a part fits the print bed, turned any way (geom/bedfit.ts): the one working the build, the full circle's note,
 // the monorail and the assembly checks all use.
 import { describe, expect, it } from 'vitest';
+import { buildDesign, clearBuildCache } from '../src/app/build';
+import type { Design, PieceOptions } from '../src/app/design';
 import { bedFit, boxAt, hullOf, longestFit, type Pt, rectFits, tightBox } from '../src/geom/bedfit';
+import { kernel } from '../src/geom/kernel';
 
 const rect = (l: number, w: number, deg = 0, at: Pt = [0, 0]): Pt[] => {
   const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180);
@@ -109,5 +112,39 @@ describe('the tightest box and the longest strip', () => {
     expect(longestFit(40, 250, 210)).toBeGreaterThan(250);
     // (what it says fits does, and a little longer doesn't)
     for (const w of [20, 64, 96, 150, 220]) { const l = longestFit(w, 250, 210); expect(rectFits(l - 0.5, w, 250, 210), `${w}`).toBe(true); expect(rectFits(l + 1.5, w, 250, 210), `${w}`).toBe(false); }
+  });
+});
+
+// Raised track's printed pillars too big for the print bed are said, as any other part is (build.ts graded). Found: a
+// pillar is 120 x 32 mm (two feet either side of the track, a beam across), and on a 100 mm bed nothing said it didn't fit.
+const raised = async (printBedX: number, printBedY: number, options: Partial<PieceOptions> = {}) => {
+  clearBuildCache();
+  const b = buildDesign(await kernel(), { version: 1, gaugeStuds: 4, options: { printBedX, printBedY, ...options },
+    routes: [{ name: 'A', x: 0, y: 0, heading: 30, monoHeight: 9, monoHeightEnd: 9, segs: [{ kind: 'straight', studs: 32 }] }] } as Design);
+  clearBuildCache();
+  return { pillars: b.pieces.filter((p) => /^track-support/.test(p.name)), said: b.info.warnings.filter((w) => /pillars/.test(w)), issues: b.overlay.issues.filter((q) => /too big/.test(q.text)) };
+};
+
+describe('raised track\'s pillars on a small print bed', { timeout: 120000 }, () => {
+  for (const [x, y] of [[100, 100], [107, 107], [119, 60]]) it(`${x} x ${y}: said, each ringed where it stands`, async () => {
+    const { pillars, said, issues } = await raised(x, y);
+    expect(pillars).toHaveLength(3);
+    expect(said).toEqual([`the printed pillars under raised track don't fit the ${x} x ${y} print bed: they aren't cut (Raised track stands on: LEGO bricks needs none printed)`]);
+    const ringed = issues.filter((q) => /^A part 120 x 32 mm/.test(q.text));
+    expect(ringed.map((q) => q.at.map((v) => Math.round(v) + 0))).toEqual([[0, 0], [-64, 111], [-128, 222]]);
+  });
+  it('nothing said where they fit: as they are, or corner to corner (108 mm), or with none printed', async () => {
+    for (const [x, y] of [[256, 256], [120, 40], [40, 120], [108, 108]]) {
+      const { pillars, said, issues } = await raised(x, y);
+      expect(pillars.every((p) => bedFit(p.positions, x, y, 3).fits)).toBe(true);
+      expect([said, issues.filter((q) => /120 x 32/.test(q.text))]).toEqual([[], []]);
+    }
+    const lego = await raised(100, 100, { raisedOn: 'lego' });
+    expect([lego.pillars, lego.said]).toEqual([[], []]);
+  });
+  it('whole tracks (Cut into print parts: No): each said once, by name', async () => {
+    const { said, issues } = await raised(100, 100, { cutParts: 'no' });
+    expect(said).toEqual([]);
+    expect(issues.filter((q) => /^track-support/.test(q.text))).toHaveLength(3);
   });
 });
