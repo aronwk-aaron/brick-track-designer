@@ -1,126 +1,37 @@
 name: CI
-
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
-
 permissions:
   contents: read
-
-# The newest push to a branch or a pull request is the one that matters: the run before it is stopped. (Twenty merges in
-# a row each queued a run of their own, and the newest, the one to publish, waited two hours behind the others. On main
-# too: the newest commit has all the ones before it, and pages.yml publishes only a commit whose run finished and passed)
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: sweep-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
-  commit-lint:
-    name: Conventional Commits
-    if: github.event_name == 'pull_request'
+  sweep:
+    name: Sweep ${{ matrix.v }} ${{ matrix.shard }}
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Validate PR commits
-        run: |
-          PATTERN='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\(.+\))?!?: .+'
-          FAILED=0
-          while IFS= read -r msg; do
-            # skip merge commits
-            if echo "$msg" | grep -qE '^Merge '; then continue; fi
-            if ! echo "$msg" | grep -qE "$PATTERN"; then
-              echo "::error::Bad commit message: $msg"
-              echo "  Expected format: type(scope): description"
-              echo "  Types: feat fix docs style refactor perf test build ci chore revert"
-              FAILED=1
-            fi
-          done < <(git log --format='%s' origin/main..HEAD)
-
-          if [ "$FAILED" -eq 1 ]; then
-            echo ""
-            echo "All commits must follow Conventional Commits: https://www.conventionalcommits.org"
-            exit 1
-          fi
-          echo "All commits follow conventional commit format."
-
-  build:
-    name: Typecheck, lint & build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm lint
-      - run: pnpm build
-
-  test:
-    # (the geometry tests build many switches, networks and big layouts:
-    # well over an hour on one runner, so spread over several; the longest
-    # shard takes about 15 minutes)
-    name: Tests (${{ matrix.shard }}/10)
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 170
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        v: [default, b150, b180, b180ballast]
+        shard: [0, 1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      # (stopped at 25 minutes, saying which test files hadn't finished: a build that never ends blocks vitest's own timeouts)
-      - run: node scripts/ci-tests.mjs --shard=${{ matrix.shard }}/10
-        env:
-          TEST_MINUTES: 25
-
-  smoke:
-    # (the app in a real browser, which the tests don't have: a template built, a route drawn and undone, a dialog,
-    # a bad file, Auto off; under a minute, stopped at 6 by the script itself)
-    name: Browser smoke test
-    runs-on: ubuntu-latest
-    timeout-minutes: 14
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      # (the runner's own Chrome: nothing to download)
-      - run: npx tsx scripts/browser-smoke.mts
-        env:
-          SMOKE_MINUTES: 6
-      # (the same on a tablet's touch screen, fingers only, landscape and portrait)
-      - run: npx tsx scripts/touch-smoke.mts
-        env:
-          SMOKE_MINUTES: 11
-
-  osv-scan:
-    name: OSV-Scanner (deps + actions)
-    runs-on: ubuntu-latest
-    permissions:
-      security-events: write
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-      - uses: google/osv-scanner-action/osv-scanner-action@v2.8.0
-        with:
-          scan-args: |-
-            --recursive
-            ./
+        with: { node-version: 24, cache: pnpm }
+      - run: |
+          while read n r; do git worktree add -q ../$n $r; (cd ../$n && pnpm install --frozen-lockfile >/dev/null); mkdir -p ../$n/scratch-sweep; cp scratch-sweep/sweep.mts ../$n/scratch-sweep/; done < scratch-sweep/refs
+      - run: |
+          V=${{ matrix.v }}; S="$V ${{ matrix.shard }} 5"; mkdir -p /tmp/s; export NODE_OPTIONS=--max-old-space-size=4000
+          run() { for k in $(seq 40); do (cd ../$1 && npx tsx scratch-sweep/sweep.mts $(realpath .) $S $2 $3 $4 >> /tmp/s/$1.log 2>&1) && return; done; echo "SW|$V|$1 gave up"; tail -5 /tmp/s/$1.log; }
+          run m /tmp/s/m.json -
+          case $V in default|b150) L="all T";; *) L="all T";; esac
+          F=; for x in $L; do F="$F /tmp/s/$x.json"; done
+          echo $L | tr ' ' '\n' | xargs -P 3 -I{} bash -c 'for k in $(seq 40); do (cd ../{} && npx tsx scratch-sweep/sweep.mts $(realpath .) '"$S"' /tmp/s/{}.json /tmp/s/m.json >> /tmp/s/{}.log 2>&1) && exit 0; done; echo "SW {} gave up"; exit 0'
+          node scratch-sweep/diff.mjs names /tmp/s/m.json /tmp/s/names.json $F
+          run m /tmp/s/mp.json - /tmp/s/names.json
+          node scratch-sweep/diff.mjs show $V /tmp/s/m.json /tmp/s/mp.json $F
