@@ -165,6 +165,14 @@ describe('the OpenSCAD extras', { timeout: 120000 }, () => {
     expect(sizeOf(toRoutes(TEMPLATES['90° crossing']))).toBe('X 90°');
     expect(switchSize(toRoutes(TEMPLATES['Left switch (LEGO)']))).toBe('LEFT R40 22.5°');
     expect(switchSize(toRoutes(TEMPLATES['Wye switch']))).toBe('WYE R40 22.5°');
+    // (a branch that curves back to run beside the straight: by how far it turned off, not where it ends; it was taken for no branch and stopped the build)
+    for (const [hand, says] of [['left', 'LEFT'], ['right', 'RIGHT']]) expect(switchSize(toRoutes(TEMPLATES[`Yard R40, two tracks, ${hand}`]))).toBe(`${says} R40 33.75°`);
+  });
+  it('a switch whose branch comes back beside the straight builds cut to fit a small bed (its size is worked out for its label)', async () => {
+    const w = await kernel(), d = TEMPLATES['Yard R40, two tracks, left'];
+    clearBuildCache();
+    expect(buildDesign(w, { ...d, options: { ...APP, ...d.options, printBedX: 150, printBedY: 150 } }).pieces.length).toBeGreaterThan(5);
+    clearBuildCache();
   });
   it('a switch\'s ballast printed apart: its seat takes the track\'s long ties whole, and none of the step\'s studs stands in them', async () => {
     const w = await kernel();
