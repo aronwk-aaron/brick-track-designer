@@ -258,7 +258,7 @@ const SPLIT = { pegD: 1.4, past: 0.4, minLen: 6, pegY: 0.2 };
 function fdbSplit(v: SetLike, p: BaseParams) {
   const c = p.pointClearance, rodW = sprungLow(p) ? SPRUNG_SLIDER.rodW : FDB.rodW, posts = fdbPostsOf(v, p);
   // (Peco's spring's post, between where both blades' would be, on it too)
-  const oc = p.throwAction === 'overcentre' && !v.three && !v.stand ? fdbPostsOf(v, p, true) : [];
+  const oc = p.throwAction === 'overcentre' && !v.three && !v.stand && !v.joined ? fdbPostsOf(v, p, true) : [];
   // (and the snap clamp's)
   const xs = [...posts, ...(oc.length ? [[(oc[0][0] + oc[1][0]) / 2, 0] as Pt] : []), ...(v.snap ? [[v.snap.kx, 0] as Pt] : [])].map((q) => q[0]), r = FDB.postD / 2 + SPLIT.past;
   let a = Math.min(...xs) - r, b = Math.max(...xs) + r;
@@ -963,6 +963,11 @@ export function switchPlan(routes: Route[], specs: SetSpec[], p: BaseParams = BA
       notes.push("a three-way's blades with a lever each click on their levers: the over-centre spring and the snap clamp are left out");
     if (p.throwAction === 'overcentre' && p.throwStand)
       notes.push("a switch stand locks the points at each end, so a train can't push them over: the over-centre spring is left out");
+    // (joinedPoints: the plate across from blade to blade lies where the spring would: 41 mm3 of it was in the plate)
+    if ((sets as SetLike[]).some((v) => v.joined && !v.three)) {
+      if (p.throwNail) { if (!p.throwBt && !p.nailNoSpring) notes.push("narrow-gauge points have both blades on one plate, with no room for the over-centre spring between them: it's left out, and the nail switch stays set by friction"); }
+      else if (p.throwAction === 'overcentre' && !p.throwStand) notes.push("narrow-gauge points have both blades on one plate, with no room for the over-centre spring between them: it's left out (they click on the lever instead)");
+    }
     if (p.throwStand && one3)
       notes.push("a switch stand locks at its two ends: a three-way's middle (straight) position is with the handle upright, not locked");
     if (p.throwAction === 'snap' && one3)
@@ -1650,7 +1655,7 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
    */
   const leverT = () => (scadParity() ? g.leverBossLen : Math.max(g.leverBossLen, g.leverTipD, ...(fdb ? [FDB.rodW + 2 * c] : [])));
   /** The lever clicks into dimples in its ear (not with Peco's spring: that holds the points instead). */
-  const leverDetent = (v: SetV) => !v.stand && !(fdb && !v.three && (p.throwAction === 'overcentre' || snapOn(v)));
+  const leverDetent = (v: SetV) => !v.stand && !(fdb && !v.three && ((p.throwAction === 'overcentre' && !v.joined) || snapOn(v)));
   const throwChannel = (v: SetV) => {
     if (fdb) return fdbChannel(v);
     const w = g.throwRodW + 1 + 2 * c;
@@ -2252,7 +2257,8 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   // their pins than it's squeezed, and squeezed harder its own bending and the rings' friction would outdo its push
   // (switch/snap.ts). Left as it is, loose and harmless, for the designs that chose it and for nail switches; the
   // settings say so.)
-  const ocOn = (v: SetV) => fdb && (p.throwAction === 'overcentre' || (v.nail && !p.nailNoSpring && !v.bt)) && !v.three && !v.stand && !v.snap;
+  // (nor with both blades on one plate (joinedPoints, narrow gauge): the plate lies right across where it would be, wherever they swing)
+  const ocOn = (v: SetV) => fdb && (p.throwAction === 'overcentre' || (v.nail && !p.nailNoSpring && !v.bt)) && !v.three && !v.stand && !v.snap && !v.joined;
   /** (a nail switch) where along the throw its slider has things on it: its posts, and the over-centre spring's. */
   const nailXs = (v: SetV) => [...fdbPostAt(v).map((q) => q[0]), ...(ocOn(v) ? [ocGeo(v).P[0]] : []), ...snapXs(v)];
   /** The post's hole in the middle ring: round its teardrop, which turns a little in it. */
