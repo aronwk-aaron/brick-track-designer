@@ -1688,6 +1688,9 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
   const rehome = (ps: Man[], dropLoose = false): Man[] => {
     if (ps.length < 2) return ps;
     const bodiesOf = (x: Man) => flat(w, x).decompose().filter((y) => y.volume() > 0.01).sort((p2, q2) => q2.volume() - p2.volume());
+    // (how many bodies a part is, counted once till it takes a bit; each try let go of as it's done: kept till the end, a
+    // hundred bits tried on five big parts were all the memory the kernel has)
+    const count = (x: Man) => arena(w, () => bodiesOf(x).length, () => []), counts = new Map<number, number>();
     const out = [...ps], loose: { from: number; chip: Man }[] = [];
     out.forEach((p2, i) => {
       // (looked at from its mesh first: decomposing every part, most of them one body, moved every file's triangles)
@@ -1704,8 +1707,9 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
       let to = -1;
       for (let i = 0; i < out.length && to < 0; i++) {
         if (i === from || !near(out[i], cb)) continue;
-        const u = scad.union([out[i], chip]);
-        if (bodiesOf(u).length === bodiesOf(out[i]).length) { out[i] = u; to = i; }
+        if (!counts.has(i)) counts.set(i, count(out[i]));
+        const u = arena(w, () => { const u2 = scad.union([out[i], chip]); return count(u2) === counts.get(i) ? u2 : undefined; }, (r) => (r ? [r] : []));
+        if (u) { out[i] = u; to = i; }
       }
       // (one no part takes, a cut's gap between them (a stepped path's 0.1 mm), is left out: the bed's a hair short
       // there. Bridged across the gap, the part's file had 31 edges more shared by more than two triangles)
