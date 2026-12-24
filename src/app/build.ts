@@ -2575,6 +2575,8 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
   // (its sections' numbers: on from the ones before it)
   const base = b.num.sec;
   b.num.sec += plan.sections.length;
+  // (middleCut's last: did it go by the way the track runs in the section, not where its route starts; and asked to go by that instead)
+  const way = { turned: false, asStarts: false };
   /**
    * Where to cut a section of two tracks side by side (a crossover) across its middle: on each track at the joint of
    * the plain track beside it nearest the middle, stepping along between the tracks where those two aren't level
@@ -2582,8 +2584,14 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
    * tracks square to the grid; undefined when it's not two tracks wide.
    */
   const middleCut = (m: Man, sec: number[], keeps: Keep[] = []) => {
-    const h = routePose(all[sec.length ? plan.pieces[sec[0]][0] : 0], 0)[2], q = ((h % 90) + 90) % 90;
+    way.turned = false;
+    const h0 = routePose(all[sec.length ? plan.pieces[sec[0]][0] : 0], 0)[2], q = ((h0 % 90) + 90) % 90;
     if (Math.min(q, 90 - q) > 0.5) return undefined;
+    // (the way the track runs in the section, not where its route starts, a corner away: the R56 corner's switches were
+    // cut along their tracks, then across, into four parts, an end connector one of them)
+    const [pi0, a0, b0] = sec.length ? plan.pieces[sec[0]] : [0, 0, 0], here = sec.length ? routePose(all[pi0], (a0 + b0) / 2)[2] : h0;
+    way.turned = !way.asStarts && Math.abs(Math.cos(((here - h0) * Math.PI) / 180)) < Math.SQRT1_2;
+    const h = way.turned ? h0 + 90 : h0;
     // (along: the axis the tracks run on; the cut runs across them, along the other)
     const al = Math.round(Math.abs(Math.sin((h * Math.PI) / 180))) === 1 ? 0 : 1, ac = 1 - al, axis = al === 1 ? 1 : 0;
     const bb = m.boundingBox(), lo = [bb.min[0], bb.min[1]], hi = [bb.max[0], bb.max[1]];
@@ -2934,6 +2942,15 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
         if (got.across && over(parts2)) {
           const had = { grips: [...grips], after: [...after] }, without = cutUp(halved(body, buildBody, step, false));
           if (over(without) < over(parts2)) parts2 = without;
+          else { grips.splice(0, grips.length, ...had.grips); after.splice(0, after.length, ...had.after); }
+        }
+        // (cut across its tracks (middleCut), a part of it doesn't fit: cut the other way, if fewer don't then)
+        if (way.turned && over(parts2)) {
+          const had = { grips: [...grips], after: [...after] };
+          way.asStarts = true;
+          const along = cutUp(halved(body, buildBody, step));
+          way.asStarts = false;
+          if (over(along) < over(parts2)) parts2 = along;
           else { grips.splice(0, grips.length, ...had.grips); after.splice(0, after.length, ...had.after); }
         }
       } else if (parts2.some((m) => !fitsBed(m))) {

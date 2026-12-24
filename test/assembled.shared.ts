@@ -661,10 +661,10 @@ Object.assign(EDGES, { 'Switch R104 base, left': 13, 'Switch R104 base, right': 
 Object.assign(RAIL_KNOWN, {
   'Dome crossing R104 and R120': ['check'], 'Double dome crossing R104 and R120': ['check'],
   'Double pass-through turnout R72 and R40, right': ['check'], 'Double turnout R72 and R56, right': ['check'], 'Pass-through turnout R72 left': ['check'], 'Pass-through turnout R72 right': ['check'],
-  'Compact corner R56 left': ['sliver'] });
+});
 // (the combo and loop sets, first counted 2026-12-23: what's found and a tenth, 2 at least, none looked into yet. As the
 // others', they come and go between a set's two hands: 58 in the left R40 yards, 8 and none in the right)
-Object.assign(EDGES, { 'Compact corner R56 left': 32, 'Compact corner R104, four tracks, right': 9, 'Compact corner R104, three tracks, right': 7, 'Compact corner R56 right': 12, 'Dome crossing R104 and R120': 46, 'Double dome crossing R104 and R120': 141, 'Double pass-through crossover R40, left': 40, 'Double pass-through crossover R40, right': 16,
+Object.assign(EDGES, { 'Compact corner R104, four tracks, right': 9, 'Compact corner R104, three tracks, right': 7, 'Compact corner R56 right': 8, 'Dome crossing R104 and R120': 46, 'Double dome crossing R104 and R120': 141, 'Double pass-through crossover R40, left': 40, 'Double pass-through crossover R40, right': 16,
   'Double pass-through turnout R72 and R40, left': 7, 'Double pass-through turnout R72 left': 17, 'Double turnout R72 and R56, right': 20, 'Narrow-gauge crossing 45° left over one standard track': 7, 'Narrow-gauge crossing 45° left over two standard tracks': 16, 'Narrow-gauge crossing 45° right over two standard tracks': 51, 'Narrow-gauge rhombus crossing 45° left over two standard tracks': 12,
   'Narrow-gauge rhombus crossing 45° right over two standard tracks': 15, 'Pass-through turnout R72 right': 16, 'Single pass-through crossover R40, left': 55, 'T-junction R104 and R120': 17, 'Wide switched parallel curve section with three ends': 31, 'Wide switched triple parallel curve section': 55, 'Yard R104, four tracks, left': 7,
   'Yard R104, four tracks, right': 9, 'Yard R104, three tracks, right': 9, 'Yard R148, four tracks, left': 12, 'Yard R148, four tracks, right': 30, 'Yard R148, three tracks, right': 26, 'Yard R40, four tracks, left': 64, 'Yard R40, four tracks, right': 10,
