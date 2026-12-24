@@ -544,10 +544,8 @@ export const KNOWN: Record<string, Known> = {
   'Modular triple crossover R40': { problems: [/^track[12] is 3\d\d x 2\d\d at its tightest: over the 256 x 256 print bed/], warning: /sections don't fit the 256 x 256 print bed/,
     why: 'cut across only, its two sections three tracks wide (352 and 368 mm). Cut paths (expert) as the three-track R104 crossover has them don\'t fit it yet: between its frogs (14.4 and 19.4 studs along) only the line at 17 studs is 2 studs clear of both, and that line goes through three studs on the branches\' slanted sleepers that the stud finder misses (geom/studs.ts findStuds takes a stud\'s middle as the mean of its outline\'s points: two extra points on one side put it 0.1 mm off, over its 0.08 mm; docs/expert-mode.md, State, has the way to see it), found by the check that no stud is cut (cutpaths.shared.ts); and across alone leaves it 320 and 352 mm wide' },
   // (the combo and loop sets, first checked 2026-12-23)
-  'Double dome crossing R104 and R120': { problems: [/^track15 and track19 overlap: 0\.51 mm3/, /^track15 and track20 overlap: 0\.73 mm3/, /^track\d+ and track\d+ overlap: 1\.28 mm3/],
-    why: 'the loops close to 0.016 mm: at three joints one end is in the other, or beside it, by that. Placed exactly, as the other sets are, one of its cut paths leaves a part in two' },
   'T-junction R104 and R120': { problems: [/^track\d+ and track\d+ overlap: 2\.30 mm3/, /^track\d+ and track\d+ overlap: 3\.36 mm3/, /^track\d+ and track\d+ overlap: 2\.35 mm3/],
-    why: 'its loop closes to 0.035 mm: at three joints one end is in the other, or beside it, by that. Placed exactly, its cut path shaves two studs by 0.03 mm' },
+    why: 'its loop closes to 0.035 mm: at three joints one end is in the other, or beside it, by that. Placed exactly, a check rail of it is 24.6 mm between two sleepers, over the 24, as in the other R104 and R120 sets (RAIL_KNOWN): to be placed so once that\'s put right' },
 };
 
 /**
