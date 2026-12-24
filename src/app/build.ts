@@ -582,6 +582,8 @@ function buildUncut(w: Wasm, design: Design, report: (what: string, frac: number
   }
   return warnings.length ? { ...r, info: { ...r.info, warnings: [...r.info.warnings, ...warnings] } } : r;
 }
+/** (mm3) A bit this small, of a rail or sleeper laid by hand that's mostly in the parts, isn't printed: less than a stud's length of rail (some 280). */
+const SCRAP = 200;
 /**
  * (expert, stage 4) What of the rails and sleepers laid by hand lies off every part (in plan, outside all their
  * outlines): a part of its own each piece of it, lying on the bed as it prints (Aaron's D4: one that touches nothing
@@ -605,7 +607,8 @@ function freeLeftovers<R extends { pieces: Piece[]; info?: { volume?: number } }
         return m.status() === 'NoError' ? [m.project()] : [];
       });
       const rest = outlines.length ? scad.difference(f.whole, [scad.extrude(w.CrossSection.union(outlines), 200).translate([0, 0, -50])]) : f.whole;
-      const bits = rest.decompose().filter((m) => m.volume() > 1);
+      // (and what's left of one beside a joint, a strip by a rail's tongue or the width of a cut, is no part: left out)
+      const all = f.whole.volume(), bits = rest.decompose().filter((m) => m.volume() > SCRAP || (m.volume() > 1 && m.volume() > 0.9 * all));
       bits.forEach((m, k) => {
         const lo = m.boundingBox().min[2], local = m.translate([0, 0, -lo]);
         r.pieces.push({ name: `free-${f.id}${bits.length > 1 ? `-${k + 1}` : ''}`, color: TRACK_COLOR, positions: meshPositions(m.getMesh()), stl: stlBytes(local.getMesh(), true) });
@@ -1876,6 +1879,8 @@ interface PieceBuild {
   /** and where the tracks' own running rails are (each 4 mm either side of its line): what's laid by hand gives way there,
    * the track's rail being there already (and a cut's rail-end tongue made of it at a joint) */
   railLines?: CS;
+  /** the same, FOOT_IN either side: as near as what's laid in a gap between sleepers comes to a running rail's foot */
+  railFeet?: CS;
 }
 
 /** What's said of a part l by w mm at its tightest, too big for the bed. */
@@ -1959,6 +1964,8 @@ export function freeSolids(scad: Scad, items: readonly FreeItem[], sleeperWStuds
     return { id: f.id, whole, merge: scad.intersection(whole, above) };
   });
 }
+/** (mm) How near a running rail's line what's laid in a gap between sleepers comes, low down: 0.3 into the rail's foot (track.ts railFootHalfW). */
+const FOOT_IN = 3.6;
 /** Where every track's sleepers lie, in plan: each route's band, its sleepers' length wide. */
 function trackBands(scad: Scad, routes: Route[], sleeperLen: number): CS {
   const bands = routes.filter((rt) => rt.segments.length).map((rt) => {
@@ -1968,14 +1975,49 @@ function trackBands(scad: Scad, routes: Route[], sleeperLen: number): CS {
   });
   return scad.w.CrossSection.union(bands);
 }
-/** Where every track's running rails are, in plan: 4 mm either side of each one's line. */
-function railLines(scad: Scad, routes: Route[], railOffset: number): CS {
+/** Where every track's running rails are, in plan: 4 mm (half) either side of each one's line. */
+function railLines(scad: Scad, routes: Route[], railOffset: number, half = 4): CS {
   const out = routes.filter((rt) => rt.segments.length).flatMap((rt) => {
     const L = routeLength(rt), n = Math.max(2, Math.ceil(L / 4)), g = railOffsetOf(rt, railOffset);
     const side = (off: number) => Array.from({ length: n + 1 }, (_, k) => railPoint(rt, (L * k) / n, off));
-    return [-1, 1].map((sd) => scad.polygon([...side(sd * g - 4), ...side(sd * g + 4).reverse()] as [number, number][]));
+    return [-1, 1].map((sd) => scad.polygon([...side(sd * g - half), ...side(sd * g + half).reverse()] as [number, number][]));
   });
   return scad.w.CrossSection.union(out);
+}
+/** (mm) How far short of a part's ends its own band stops (ownBand): its rails' tongues reach 4 into the next part. */
+const OWN_END = 4.5;
+/**
+ * (track on sleepers) Where a part has track, in plan, the gaps between its sleepers too: each route's band along every
+ * stretch the part has both rails of. What's laid by hand over a gap there is that part's, not another track's.
+ */
+function ownBand(b: PieceBuild, outline: CS): CS | undefined {
+  const { w, scad, track } = b, near = clipNear(w, outline, 2), has = (q: [number, number]) => near(q).intersect(w.CrossSection.square([0.2, 0.2], true).translate(q)).area() > 0.02;
+  const bands = b.trackRoutes.flatMap((rt) => {
+    const L = routeLength(rt), n = Math.max(1, Math.ceil(L / 2)), g = railOffsetOf(rt, track.c.railOffset), hw = sleeperLenOf(rt, track.c.sleeperLen) / 2, out: CS[] = [];
+    const bb = outline.bounds(), on = (k: number) => [-1, 1].every((sd) => { const q = railPoint(rt, (L * k) / n, sd * g) as [number, number]; return q[0] > bb.min[0] && q[0] < bb.max[0] && q[1] > bb.min[1] && q[1] < bb.max[1] && has(q); });
+    for (let k = 0; k <= n; k++) {
+      if (!on(k)) continue;
+      const k0 = k;
+      while (k < n && on(k + 1)) k++;
+      const s0 = (L * k0) / n + OWN_END, s1 = (L * k) / n - OWN_END, m = Math.ceil((s1 - s0) / 4);
+      if (s1 - s0 < 1) continue;
+      const side = (off: number) => Array.from({ length: m + 1 }, (_, j) => railPoint(rt, s0 + ((s1 - s0) * j) / m, off));
+      out.push(scad.polygon([...side(-hw), ...side(hw).reverse()] as [number, number][]));
+    }
+    return out;
+  });
+  return bands.length ? w.CrossSection.union(bands) : undefined;
+}
+/** The baseplate's studs in a box (x0, y0, x1, y1), as the underside is lined up: on the baseplate's grid, or along each track. */
+function studsUnder(b: PieceBuild, box: number[]): [number, number][] {
+  const inBox = (q: [number, number]) => q[0] > box[0] - 3 && q[0] < box[2] + 3 && q[1] > box[1] - 3 && q[1] < box[3] + 3, out: [number, number][] = [];
+  if (b.o.undersideGrid === 'track') {
+    for (const rt of b.trackRoutes) for (let s2 = STUD / 2; s2 < routeLength(rt); s2 += STUD) for (let x = -sleeperLenOf(rt, b.track.c.sleeperLen) / 2 + STUD / 2; x < sleeperLenOf(rt, b.track.c.sleeperLen) / 2; x += STUD) { const q = railPoint(rt, s2, x) as [number, number]; if (inBox(q)) out.push(q); }
+    return out;
+  }
+  const c = [[box[0], box[1]], [box[2], box[1]], [box[0], box[3]], [box[2], box[3]]].map((q) => worldToPose(b.gridPose, [q[0], q[1]])), lo = [0, 1].map((k) => Math.floor(Math.min(...c.map((q) => q[k])) / STUD) - 1), hi = [0, 1].map((k) => Math.ceil(Math.max(...c.map((q) => q[k])) / STUD) + 1);
+  for (let i = lo[0]; i <= hi[0]; i++) for (let j = lo[1]; j <= hi[1]; j++) { const q = poseToWorld(b.gridPose, [(i + 0.5) * STUD, (j + 0.5) * STUD]); if (inBox([q[0], q[1]])) out.push([q[0], q[1]]); }
+  return out;
 }
 /** A part with its share of the rails and sleepers laid by hand that lie over it (in plan, inside its outline), and what of one lies off every track and touches it. */
 function withFree(b: PieceBuild, m: Man): Man {
@@ -1990,7 +2032,10 @@ function withFree(b: PieceBuild, m: Man): Man {
   // (off every track's band, touching this part: the whole height, standing on the bed as the part does (no supports), run
   // 0.3 mm into the part so the two are one solid, not two faces flush; a bit that touches another track's band too is
   // left to print on its own, freeLeftovers, rather than be two parts')
-  const others = b.bands ? b.bands.subtract(outline.offset(0.5)) : undefined, inner = outline.offset(-0.3);
+  // (the gaps between this part's own sleepers aren't another track's: a rail laid along the track was left out over each,
+  // cut up into bits 16 mm long that printed on their own)
+  const own = b.sleepered ? ownBand(b, outline) : undefined, off0 = own ? outline.offset(0.5).add(own) : outline.offset(0.5);
+  const others = b.bands ? b.bands.subtract(off0) : undefined, inner = outline.offset(-0.3);
   const ends = near.flatMap((f) => {
     const off = b.scad.difference(f.whole, [prism(others ? others.add(inner) : inner)]);
     return off.decompose().filter((q) => {
@@ -2001,7 +2046,16 @@ function withFree(b: PieceBuild, m: Man): Man {
     });
   });
   // (where it crosses a track's own running rail, that rail's there already: it gives way, so a joint's rail tongue cut there is the track's alone)
-  const add2 = [...share, ...ends].map((q) => (b.railLines ? b.scad.difference(q, [prism(b.railLines)]) : q)).filter((q) => q.volume() > 0.01);
+  const giveWay = (q: Man) => (b.railLines ? b.scad.difference(q, [prism(b.railLines)]) : q);
+  // (in a gap between the part's sleepers it stands on the baseplate as the track's own rails do there, with room for the
+  // studs under it; and it runs a hair into those rails' feet, which are all there is beside it)
+  const gaps = own?.subtract(outline), inGap = (q: Man) => {
+    if (!gaps || q.project().intersect(gaps).area() < 0.5) return giveWay(q);
+    const bb2 = q.boundingBox(), rooms = studsUnder(b, [bb2.min[0], bb2.min[1], bb2.max[0], bb2.max[1]]).map((c) => b.scad.cylinder(b.track.o.studH + 0.2 + 1, b.track.c.rowW / 2).translate([c[0], c[1], -1]));
+    const q2 = rooms.length ? b.scad.difference(q, rooms) : q, low = b.scad.extrude(own!, PLATE_H - 0.3 + 1).translate([0, 0, -1]);
+    return b.railFeet ? b.scad.union([giveWay(q2), b.scad.difference(b.scad.intersection(q2, low), [prism(b.railFeet)])]) : giveWay(q2);
+  };
+  const add2 = [...share.map(giveWay), ...ends.map(inGap)].filter((q) => q.volume() > 0.01);
   if (!add2.length) return m;
   // (the part's studs that what's added would run into: taken off whole, never cut through; a stud there is under the rail)
   const r = b.track.c.postD / 2, foot = b.scad.w.CrossSection.union(add2.map((q) => q.project())).offset(r + 0.3, 'Round', 2, 24);
@@ -3590,7 +3644,7 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
   const b: PieceBuild = { w, scad, o, gaugeStuds: design.gaugeStuds, track, cut, prog, pieces: [], volume: 0, bedWarnings, overlay, job,
     ...(alone && { seatTol: o.trackFitTol ?? 0.2 }), ...(opts.beds && { beds: opts.beds }),
     ...(opts.trackKept && { trackKept: { ...opts.trackKept, key: JSON.stringify([opts.trackKept.joint, netKey, design.tables, handCuts, cutPaths?.cut, jointCutList]) } }),
-    ...(design.expert?.free?.length && { free: freeSolids(scad, design.expert.free, o.sleeperWidthStuds ?? 2), bands: trackBands(scad, routes, track.c.sleeperLen), railLines: railLines(scad, routes, track.c.railOffset) }),
+    ...(design.expert?.free?.length && { free: freeSolids(scad, design.expert.free, o.sleeperWidthStuds ?? 2), bands: trackBands(scad, routes, track.c.sleeperLen), railLines: railLines(scad, routes, track.c.railOffset), railFeet: railLines(scad, routes, track.c.railOffset, FOOT_IN) }),
     labelOn, ...(o.ballast !== 'none' && o.bottomStyle === 'float' && design.expert?.labels?.length && { labels: design.expert.labels }), ...(opts.mark && { mark: opts.mark, markBoth: opts.markBoth }), num: { part: 0, sec: 0 }, alongTrack, gridPose, sleepered, bufs, grooveCuts, grooveKeeps, grooveEdits: tw.groove, dropInner, tables: design.tables ?? [], boughtSw: bought, trackRoutes: routes, ...(handCuts && { handCuts }), ...(cutPaths?.cut.length && inLengths && { cutPaths: cutPaths.cut }), ...(jointCutList.length > 0 && { jointCuts: jointCutList, jointGroups: { routes: jointRoutes, group: trackGroups(jointRoutes, jointHalves) } }) };
   if (network) {
     net ??= netOf();
