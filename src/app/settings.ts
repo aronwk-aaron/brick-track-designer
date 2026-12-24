@@ -260,7 +260,6 @@ export function optionForm(d: () => Design): { form: OptSection[] } {
     { title: 'Joints', fields: [
       { key: 'joint', label: 'Parts join with', help: 'How parts cut for the print bed or at baseplate edges join. With Long track cut into: Track pieces, plain track joins with its own end connectors; this is for the switches and crossings too big for the bed.', choices: [
         { v: 'lego', t: 'Rail tongues + peg and clip', tip: 'Like LEGO track ends.' },
-        { v: 'dovetail', t: 'Rail tongues + dovetails', tip: 'Stronger. Slides together from above.', con: 'Most switches cut to fit the print bed get a peg and clip instead.' },
         { v: 'butt', t: 'Straight cuts', tip: 'Nothing joins them; the baseplate holds them in line.' },
         { v: 'flataxle', t: 'Straight cuts + LEGO axles', tip: 'Cut straight, rails and all (no tongues), pinned with LEGO cross axles across each cut (Axle length).', no: (c) => (c.ballast ? undefined : 'needs ballast (track alone is too thin): straight cuts with nothing joining them') },
         { v: 'axle', t: 'Rail tongues + LEGO axles', tip: 'A cross-axle hole across each cut (Axle length).', no: (c) => (c.ballast ? undefined : 'needs ballast (track alone is too thin): peg and clip is used instead') }] },

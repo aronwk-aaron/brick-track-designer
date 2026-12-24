@@ -537,7 +537,7 @@ function renderCutPaths() {
   if ((design.options?.cutParts ?? OPTION_DEFAULTS.cutParts) === 'no') { if (ps.length) body.append(small('Not made now: Cut into print parts is No (Settings › Cutting and joints).', true)); }
   else if ((design.options?.splitTrack ?? OPTION_DEFAULTS.splitTrack) !== 'lengths' && ps.length) body.append(small('Cut paths are made only with Long track cut into: Track pieces (Settings › Cutting and joints).', true));
   // (named as Settings › Cutting and joints › Parts join with names them)
-  const jointNames: Record<PathJoint, string> = { lego: 'Rail tongues + peg and clip', dovetail: 'Rail tongues + dovetails', axle: 'Rail tongues + LEGO axles', flataxle: 'Straight cuts + LEGO axles', butt: 'Straight cuts' };
+  const jointNames: Record<PathJoint, string> = { lego: 'Rail tongues + peg and clip', axle: 'Rail tongues + LEGO axles', flataxle: 'Straight cuts + LEGO axles', butt: 'Straight cuts' };
   ps.forEach((p, k) => {
     const row = document.createElement('div'); row.className = 'cprow'; row.style.cssText = 'border-top:1px solid var(--line);padding:6px 0';
     const a = p.pts[0], z = p.pts[p.pts.length - 1], head = document.createElement('button'); head.type = 'button'; head.className = 'rreset';

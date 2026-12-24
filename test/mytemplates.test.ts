@@ -15,6 +15,11 @@ describe('saving templates', () => {
     expect(l.entries[0].design?.options).toEqual({ ballast: 'ballast' });
     expect(usedText(l)).toMatch(/^1 template, \d+ KB$/);
   });
+  it('one saved with dovetails, no longer offered, or imported: a peg and clip', () => {
+    const old = d('Old', { options: { joint: 'dovetail' as 'lego' } }), st = fake();
+    saveMine(st, 'Old', old, 1); importMine(st, JSON.stringify(old), 'old.btd.json', 2);
+    expect(listMine(st).entries.map((e) => e.design?.options)).toEqual([{ joint: 'lego' }, { joint: 'lego' }]);
+  });
   it('makes names unique: "name 2"', () => {
     const st = fake();
     saveMine(st, 'Loop', d(), 1); saveMine(st, 'loop', d(), 2); saveMine(st, 'Loop', d(), 3);

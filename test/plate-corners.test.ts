@@ -17,7 +17,7 @@ describe('baseplate cuts that cross', { timeout: 600000 }, () => {
   // (long track in parts that fill the bed: cut at every baseplate edge it crosses, and along the one it lies on)
   const cases: [string, Design['routes'], Partial<PieceOptions>][] = [
     ['a straight along a baseplate\'s edge, on ballast', [straight], { ballast: 'ballast' }], ['the same, with the buddy layer and axles', [straight], { ballast: 'buddy', joint: 'axle' }],
-    ['the same, dovetails', [straight], { ballast: 'ballast', joint: 'dovetail' }], ['a curve off the edge, on ballast', [curve], { ballast: 'ballast' }], ['the switch on ballast', TEMPLATES['Left switch (LEGO)'].routes, { ballast: 'ballast' }],
+    ['a curve off the edge, on ballast', [curve], { ballast: 'ballast' }], ['the switch on ballast', TEMPLATES['Left switch (LEGO)'].routes, { ballast: 'ballast' }],
   ];
   for (const [name, routes, more] of cases) it(`${name}: no part in another, and they go together`, async () => {
     const saved = { ...OPTION_DEFAULTS };

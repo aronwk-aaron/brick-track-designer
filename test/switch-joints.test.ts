@@ -1,6 +1,7 @@
 // A switch cut across to fit the print bed is joined as Parts join with says (build.ts joinedAsSet). Found: its base's
 // own cuts (switch/base.ts basePieces) knew only rail tongues with a peg and clip, and came out with them whatever was
 // chosen: LEGO's switch on a 180 mm bed, the same files to the byte for all five choices.
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { buildDesign, clearBuildCache, type Piece } from '../src/app/build';
 import { type Design, OPTION_DEFAULTS, type PieceOptions, TEMPLATES } from '../src/app/design';
@@ -55,7 +56,25 @@ describe('a switch cut to fit the bed, joined as Parts join with says', { timeou
     flat.forEach((q, k) => expect(butt[k].vol - q.vol, q.p.name).toBeGreaterThan(150));
     expect(bytes(axle)).not.toEqual(bytes(lego));
   });
-  it('dovetails: a peg and clip, as a dovetail can\'t go together with the tongues of a track\'s two rails', async () => {
-    expect(bytes(await cutSwitch({ ballast: 'buddy', joint: 'dovetail' }))).toEqual(bytes(await cutSwitch({ ballast: 'buddy', joint: 'lego' })));
+});
+
+// Dovetails between parts are no longer offered (design.ts upgradeDesign): a dovetail goes together from above, and the
+// rail tongues of a track's two rails don't, so the parts of a crossover cut with both couldn't be put together.
+describe('an old design\'s dovetails', { timeout: 600000 }, () => {
+  const built = async (d: Design) => {
+    clearBuildCache();
+    const b = buildDesign(await kernel(), d);
+    clearBuildCache();
+    return b.pieces.map((p) => ({ name: p.name, stl: createHash('sha1').update(p.stl).digest('hex') }));
+  };
+  const old = (joint: string) => joint as PieceOptions['joint'];
+  it('a crossover cut for the bed, and track cut at baseplate edges: a peg and clip', async () => {
+    const straight = [{ name: 'A', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight' as const, studs: 48 }] }];
+    for (const [routes, o] of [[TEMPLATES['Crossover (R40)'].routes, { ballast: 'ballast', printBedX: 150, printBedY: 150 }], [straight, { ballast: 'ballast', splitTrack: 'bed', baseplate: 32 }]] as [Design['routes'], Partial<PieceOptions>][]) {
+      const d = (joint: PieceOptions['joint']): Design => ({ version: 1, gaugeStuds: 4, routes: structuredClone(routes), options: { legoTrack: 'print', ...o, joint } });
+      const was = await built(d(old('dovetail'))), lego = await built(d('lego')), butt = await built(d('butt'));
+      expect(was).toEqual(lego);
+      expect(lego).not.toEqual(butt); // (joined there)
+    }
   });
 });

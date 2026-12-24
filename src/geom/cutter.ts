@@ -13,7 +13,7 @@ import { AXLE_FIT, AXLE_W, PLATE_H, tongueLeans, type Track } from './track';
 import type { Route } from '../route/route';
 import { railOffsetOf, railPoint, routeLat, routeLength, routePose, sleeperLenOf } from '../route/route';
 
-export type Joint = 'lego' | 'dovetail' | 'butt' | 'axle';
+export type Joint = 'lego' | 'butt' | 'axle';
 /** A cut: through point p, along unit direction d; span: only the stretch from p + span[0] d to p + span[1] d gets couplers (a tile's edge, so the tiles either side agree). */
 export interface CutLine { p: [number, number]; d: [number, number]; span?: [number, number]; /** this cut's own joint (baseplate edges: 'axle', peg and clip where the bed's too thin) */ joint?: Joint;
   /** a cut along the track (the plate-style way): interlocking fingers two studs wide and two deep, on the stud grid, instead of a straight cut */
@@ -95,7 +95,7 @@ export type RailCross = [number, number, number];
 
 /**
  * The joint parts, in a cut's frame, for a piece whose underside is at bz:
- * the peg and clip, the dovetail, the axle hole, the rail-end tongues; what
+ * the peg and clip, the axle hole, the rail-end tongues; what
  * each takes away at the cut (both sides) and adds on each side.
  */
 export function jointKit(s: Scad, t: Track, bz: number) {
@@ -105,10 +105,6 @@ export function jointKit(s: Scad, t: Track, bz: number) {
   const couplerNotch = () => T(t.attachPoly(ch + 1), [-4, -0.11, cz0 - 0.5]);
   const couplerPeg = () => s.difference(s.union([T(s.cylinder(ch, 1, 1, 32), [0, 1.8, cz0]), T(s.cylinder(ch, 1.9, 2.1, 32), [0, 0, cz0])]), [T(s.cylinder(ch + 1, 0.8, 0.8, 32), [0, 0, cz0 - 0.5])]);
   const couplerTab = () => s.difference(T(M(s.extrude(s.polygon([[-0.3, 0], [1.7, 1.9], [6.3, 1.9], [8.3, 0]]), ch), [0, 1, 0]), [-4, 0.3, cz0]), [couplerSocket()]);
-  // dovetail (joint 'dovetail'): a tab on the far side reaching back into a
-  // socket on the near side, through the bed (and any ballast) from the
-  // bottom up; 0.15 mm clear all round
-  const tail = (grow: number) => T(s.extrude(s.polygon([[-2.2 - grow, 0.01], [2.2 + grow, 0.01], [3.6 + grow, -4.5 - grow], [-3.6 - grow, -4.5 - grow]]), PLATE_H - bz + (grow ? 2 : 0)), [0, 0, bz - (grow ? 1 : 0)]);
   // axle (joint 'axle'): a LEGO cross-axle hole across the cut, half the
   // axle's length deep each side (Track axleStuds), in the solid
   // between the underside's hollow and the top of the bed, for an axle to pin
@@ -128,15 +124,15 @@ export function jointKit(s: Scad, t: Track, bz: number) {
   /** Rail-end tongues where rails cross it (not cut flat, nor butted). */
   const tongues = (joint: Joint, flatRails: boolean) => joint !== 'butt' && !flatRails;
   /** What a coupler takes away at the cut, both sides. */
-  const couplerCut = (k: Joint): Man[] => (k === 'lego' ? [couplerNotch(), couplerSocket()] : k === 'dovetail' ? [tail(0.15)] : k === 'axle' ? [axleHole()] : []);
+  const couplerCut = (k: Joint): Man[] => (k === 'lego' ? [couplerNotch(), couplerSocket()] : k === 'axle' ? [axleHole()] : []);
   /** What it adds on side (+1: the far side, -1: the near). */
   // (on ballast the peg and the clip's tab, at the bed's height, hang out past the cut face over nothing of their own
   // part: held up by breakaway supports, as an end connector's are on ballast (extras.ts couplerSupports), 0.2 short of them)
   const zs = bz - 0.02, pegHeld = bz < -1 && t.o.cutSupports !== false;
   const withSupport = (m: Man, w: number, x: number) => (pegHeld ? s.union([m, support(s, T(t.railSupport(w, -zs - 0.2, false), [x, -1, zs]))]) : m);
-  const couplerPart = (k: Joint, side: number): Man | undefined => (k === 'lego' ? (side > 0 ? withSupport(couplerPeg(), 3, -1.5) : R(withSupport(couplerTab(), 8, -4), [0, 0, 180])) : k === 'dovetail' && side > 0 ? tail(0) : undefined);
+  const couplerPart = (k: Joint, side: number): Man | undefined => (k === 'lego' ? (side > 0 ? withSupport(couplerPeg(), 3, -1.5) : R(withSupport(couplerTab(), 8, -4), [0, 0, 180])) : undefined);
   /** How far a coupler reaches: along the cut either way, and across it to the near side and to the far side (mm). */
-  const couplerReach = (k: Joint): [number, number, number] => (k === 'lego' ? [4.5, 2.3, 3] : k === 'dovetail' ? [3.8, 4.7, 0.2] : k === 'axle' ? [axleR + 0.05, axleHalf + 0.3, axleHalf + 0.3] : [0, 0, 0]);
+  const couplerReach = (k: Joint): [number, number, number] => (k === 'lego' ? [4.5, 2.3, 3] : k === 'axle' ? [axleR + 0.05, axleHalf + 0.3, axleHalf + 0.3] : [0, 0, 0]);
   /** A rail-end tongue joint at a crossing r: what it takes away (both sides), and adds on a side. */
   // (the joint's column down to the bottom: on ballast the tongue's breakaway support stands on the bed, not in the air)
   const tongueCut = (r: RailCross) => R(cube([8, 8, 30 - bz], [-4, -4, Math.min(-1, bz - 1)]), [0, 0, r[1]]);
@@ -296,7 +292,7 @@ export function cutPiece(s: Scad, t: Track, body: Man, routes: Route[], lines: C
     // comb: a coupler there would be half in a finger. In a big layout built in blocks the finger is the next block's,
     // which knows only its own stretch of this cut's couplers: it had no peg there, and the clip's jaw stood in it)
     const combs = lines.flatMap((L2) => { const cr = L.d[0] * L2.d[1] - L.d[1] * L2.d[0]; return L2 === L || !L2.comb || Math.abs(cr) < 1e-9 ? [] : [((L2.p[0] - L.p[0]) * L2.d[1] - (L2.p[1] - L.p[1]) * L2.d[0]) / cr]; });
-    // (and a peg or a dovetail clear of where another cut crosses this one: half of it would be on either part)
+    // (and a peg clear of where another cut crosses this one: half of it would be on either part)
     const crossed = breaks.filter((c) => lines.some((L2) => { if (L2 === L) return false; const q = f.at(c), n2 = Math.abs((q[0] - L2.p[0]) * -L2.d[1] + (q[1] - L2.p[1]) * L2.d[0]), u2 = (q[0] - L2.p[0]) * L2.d[0] + (q[1] - L2.p[1]) * L2.d[1]; return n2 < 1e-6 && (!L2.span || (u2 >= L2.span[0] - 1 && u2 <= L2.span[1] + 1)); }));
     const offCuts = (u: number) => crossed.every((c) => Math.abs(u - c) >= kit.couplerReach(kind)[0] + 0.5);
     const offCombs = (u: number) => combs.every((c) => Math.abs(u - c) >= COMB_REACH + kit.couplerReach(kind)[0] + 0.5);

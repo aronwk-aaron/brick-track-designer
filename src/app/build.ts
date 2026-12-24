@@ -1005,7 +1005,7 @@ function buildLevel(w: Wasm, design: Design, report: (what: string, frac: number
   // own (as without ballast), and the ballast with a seat it drops into; the moving parts with the track's.
   // (the layered points need the two together: built in one piece here)
   const one = { ...design.options, pointsModule: 'built-in' as const };
-  // (the ballast's own cuts are straight, or pinned with axles: it has no rails to end in tongues, and a peg or a dovetail
+  // (the ballast's own cuts are straight, or pinned with axles: it has no rails to end in tongues, and a peg
   // at the bed's height stood in the seat, in the track's way)
   const ballastJoint = o.joint === 'axle' || o.joint === 'flataxle' ? 'flataxle' as const : 'butt' as const;
   const runs: (ReturnType<typeof buildOne> | undefined)[] = [];
@@ -1505,8 +1505,8 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
   const bandOf = (sl: number) => (o.ballast === 'buddy' ? sl + 32 : o.ballast === 'ballast' ? sl + 16 : sl) / 2;
   // (bandHalf0: the design's own, which each route's is worked out from where it matters: sections.ts)
   const bandHalf = bandOf(slMax), bandHalf0 = bandOf(track.c.sleeperLen);
-  // (what the joints stick out past a cut, both ends of a part: rail tongues, and the peg or dovetail)
-  const jointRoom = o.joint === 'dovetail' ? 14 : o.joint === 'butt' || o.joint === 'axle' ? 4 : o.joint === 'flataxle' ? 0 : 8;
+  // (what the joints stick out past a cut, both ends of a part: rail tongues, and the peg)
+  const jointRoom = o.joint === 'butt' || o.joint === 'axle' ? 4 : o.joint === 'flataxle' ? 0 : 8;
   // (where no cut goes: the crossings, and every points set from before its toe to past its heels,
   // so a cut never runs through the blades' slots and leaves strips of track between them)
   // (a split along a path may go through a crossing, across its rails, as a cut down the middle of a crossover has to: only the points are kept clear)
@@ -2768,12 +2768,10 @@ function switchByHand(b: PieceBuild, tag: string, whole: Man, rts: Route[], key:
  * base's own cuts will do: none at all; tongues with a peg and clip (as LEGO axles are too where the bed's too thin for
  * their holes: cutter.ts kindOf); or ballast printed apart, cut straight with nothing joining it. (The base knew only
  * the peg and clip: a switch cut for a 180 mm bed came out with them whichever joint was chosen.)
- * Dovetails stay a peg and clip here: a dovetail goes together from above, and the rail tongues of a track's two rails
- * don't (one lies over the next part's, the other under it), so a part with both across a whole track can't be put on.
  */
 function joinedAsSet(b: PieceBuild, plan: SwitchPlan, g: ReturnType<typeof switchGeometry>, params: SwitchParams): { whole: Man; parts: Man[] } | undefined {
   const { scad, track, cut: cx } = b, { joint, flatRails } = cx.join;
-  if (!plan.baseCuts.length || joint === 'lego' || joint === 'dovetail' || (joint === 'butt' && params.ballastOnly !== undefined)) return undefined;
+  if (!plan.baseCuts.length || joint === 'lego' || (joint === 'butt' && params.ballastOnly !== undefined)) return undefined;
   const whole = g.base();
   if (jointKit(scad, track, whole.boundingBox().min[2]).kindOf(joint, flatRails) === 'lego') return undefined;
   // (in the switch's own frame, across its straight. No place kept free of rail tongues: the ties cut are clear of the points)

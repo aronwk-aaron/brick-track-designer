@@ -1,5 +1,5 @@
 // Stepped cuts (pathsplit.ts) joined as the straight cuts are: axle holes, peg
-// and clip, dovetails, rail-end tongues along the path's straight runs; and
+// and clip, rail-end tongues along the path's straight runs; and
 // the parts still go together (nothing of one inside its neighbour but the
 // joints' own snap fit, which the straight cuts have too).
 import { describe, expect, it } from 'vitest';
@@ -17,7 +17,7 @@ import { crossover } from './assembly.shared';
 const SNAP = { coupler: 1.45, tongue: 0.6 };
 
 describe('stepped cuts are joined', { timeout: 120000 }, () => {
-  for (const [joint, flatRails] of [['lego', true], ['lego', false], ['dovetail', false]] as const)
+  for (const [joint, flatRails] of [['lego', true], ['lego', false]] as const)
     it(`${joint}${flatRails ? ', rails cut flat (axle holes)' : ''}`, async () => {
       const w = await kernel(), s = new Scad(w), routes = toRoutes(TEMPLATES['22.5° crossing']);
       const m = crossingPiece(s, routes, { ...CROSSING_DEFAULTS, ballast: 'buddy' });
@@ -28,7 +28,7 @@ describe('stepped cuts are joined', { timeout: 120000 }, () => {
       const plain = pathSplit(s, m, routes, t.c.railOffset, keep, 1, 96)!;
       expect(got.parts).toHaveLength(2);
       expect(got.runs.filter((r) => r.d[0] === 0).length).toBeGreaterThan(0); // (a step in it)
-      // (at least two axles across every split; a peg and clip or dovetail at least one)
+      // (at least two axles across every split; a peg and clip at least one)
       expect(got.couplers).toBeGreaterThanOrEqual(flatRails ? 2 : 1);
       if (!flatRails) expect(got.tongues).toBeGreaterThan(0); else expect(got.tongues).toBe(0);
       const [a, b] = got.parts, vol = (ps: Man[]) => ps.reduce((v, p) => v + p.volume(), 0);
@@ -37,7 +37,7 @@ describe('stepped cuts are joined', { timeout: 120000 }, () => {
         expect(over).toBeLessThan(0.5);
         // (an axle hole each, two studs into each part: some 15 mm2 by 32 mm)
         expect(vol(plain.parts) - vol(got.parts)).toBeGreaterThan(300 * got.couplers);
-      } else expect(over).toBeLessThan((joint === 'lego' ? got.couplers * SNAP.coupler : 0) + got.tongues * SNAP.tongue + 0.5);
+      } else expect(over).toBeLessThan(got.couplers * SNAP.coupler + got.tongues * SNAP.tongue + 0.5);
     });
 });
 

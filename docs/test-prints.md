@@ -11,11 +11,11 @@ Anti-stud fit and Axle hole fit for you, in the open design and in new ones. The
 
 | Template | Parts | Plastic | Time (rough) | Answers |
 |---|---|---|---|---|
-| **1: stud and anti-stud fits** | 5 two-stud straights, each a different fit | 17 cm³, 21 g | 1¼ h | Which stud fit and which anti-stud fit are right on your printer |
-| **2: track joints** | 2 four-stud straights (peg and clip); 1 six-stud straight on a solid bed, cut in two (dovetails) | 22 cm³, 27 g | 1½ h | Do joints go together and hold, to each other and to bought track |
+| **1: stud and anti-stud fits** | 5 two-stud straights, each a different fit | 18 cm³, 23 g | 1¼ h | Which stud fit and which anti-stud fit are right on your printer |
+| **2: track joints** | 2 four-stud straights (peg and clip) | 13 cm³, 16 g | 50 min | Do joints go together and hold, to each other and to bought track |
 | **3: switch as built** | LEGO-geometry left switch, nothing changed: 2 track parts, 2 blades, slider, lever | 59 cm³, 73 g | 4 h | Wheels through every route; lever click; do the parts go together |
-| **4: points three ways** | 3 points coupons (toe to just past the blades, 12 studs, no frog), 5 or 6 parts each | 74 cm³, 92 g (31 g each) | 5 h | Flange relief; rigid blades; the snap clamp both ways; 4 mm throw |
-| **5: seat for a LEGO curve** | Ballast for one bought R40 curve | 25 cm³, 31 g | 1¾ h | Does bought track drop into its seat |
+| **4: points three ways** | 3 points coupons (toe to just past the blades, 12 studs, no frog), 5 or 6 parts each | 75 cm³, 93 g (31 g each) | 5 h | Flange relief; rigid blades; the snap clamp both ways; 4 mm throw |
+| **5: seat for a LEGO curve** | Ballast for one bought R40 curve | 26 cm³, 33 g | 1¾ h | Does bought track drop into its seat |
 | **6: seat fits** (ladder) | 3 ballast pieces for a bought R40 curve, Track fit in the seat 0.1, 0.2, 0.3 mm | 76 cm³, 94 g | 5 h | Which seat fit is right: the setting Track fit in the seat |
 | **7: clearance round the points** (ladder) | 3 points coupons as in 4, Clearance 0.2, 0.3, 0.4 mm | 73 cm³, 90 g | 5 h | Which clearance lets the moving parts move without slop: Clearance |
 | **8: flangeway width** (ladder) | 3 small 90° crossings, Flangeway width 2.5, 3, 3.5 mm | 39 cm³, 48 g | 2½ h | Which width lets your wheels through a crossing: Flangeway width |
@@ -24,7 +24,7 @@ Anti-stud fit and Axle hole fit for you, in the open design and in new ones. The
 | **11: fit coupons** (ladder; the quick fit test) | 7 small plates, 3 × 5 studs each (3 × 3 of studs and a 2-stud tab with its two values on it, big enough to print cleanly): Stud fit 0.03 to 0.33 mm on top, Anti-stud fit 0.06 to -0.24 mm underneath; no rails, no sleepers | 16 cm³, 20 g (2.8 g each) | 1 h | Which stud fit and which anti-stud fit are right with real LEGO: Stud fit, Anti-stud fit |
 | **12: axle fit** (ladder) | 1 bar, 84 × 8 × 9 mm, seven LEGO cross-axle holes through it, Axle hole fit 0.3 to 0 mm, each one's number over it | 5 cm³, 6 g | 20 min | Which hole takes a LEGO axle right: Axle hole fit |
 
-The first five: 196 cm³ in all, about 245 g of PLA and 13 hours (grams are the parts' solid volume, so an upper figure; hours a guess
+The first five: 191 cm³ in all, about 240 g of PLA and 13 hours (grams are the parts' solid volume, so an upper figure; hours a guess
 at 15 cm³ an hour). Three plates on a 256 mm bed: **plate 1** = templates 1, 2 and 5; **plate 2** = template 3;
 **plate 3** = template 4. If there's one evening: plates 1 and 2. Coupon C of template 4 matters least.
 
@@ -87,8 +87,7 @@ on purpose: leave them in.
 
    Underside: press each on a baseplate. Top: press a 2 × 4 brick on each one's studs. The two are judged apart.
    (These undersides are single rows: channels with a pin between each two studs. For the tubes, print 10.)
-2. **Joints.** Clip `clip1` to `clip2`, then a bought LEGO straight to either. Press one `dovetail` half down into the
-   other. Try each joint in the hand (pull, twist), then on a baseplate.
+2. **Joints.** Clip `clip1` to `clip2`, then a bought LEGO straight to either. Try each joint in the hand (pull, twist), then on a baseplate.
 3. **Switch.** Join the two track parts, press them on a baseplate. Slider down through the lever's opening and along
    its tunnel under the rails; blades on from above, front edge tilted in under the lip; lever pressed in between its
    ears, its foot in the slider.
@@ -138,7 +137,6 @@ Printer: ________  Material: ________  Layer: ____ mm
 2. JOINTS
    Peg and clip, printed to printed:  [ ] goes in, holds  [ ] loose  [ ] too tight  [ ] won't go
    Peg and clip, printed to LEGO:     [ ] goes in, holds  [ ] loose  [ ] too tight  [ ] won't go
-   Dovetail:                          [ ] goes in, holds  [ ] loose  [ ] too tight  [ ] won't go
    Rail tops level across the joint:  [ ] yes  [ ] step of ____ mm
 
 3. SWITCH AS BUILT (sprung blades, lever click, 3 mm)
@@ -210,7 +208,7 @@ Anything else: ________________
 |---|---|---|
 | 1, underside | Anti-stud fit, mm | -0.09 |
 | 1, studs | Stud fit, mm | 0.18 |
-| 2 | Parts join with (peg and clip, or dovetails); the peg's and clip's sizes if neither holds | Rail tongues + peg and clip |
+| 2 | The peg's and clip's sizes, if they don't hold; or Parts join with | Rail tongues + peg and clip |
 | 3, rubbing or climbing | Flangeway width and depth, mm; Check rail width, mm | 3, 3; 1 |
 | 3 and 4A, flange on the plate | Flange relief in sprung blades | off |
 | 3 against 4B | Blade shape | Sprung |

@@ -118,7 +118,7 @@ describe('settings groups', () => {
     expect(n).toBeGreaterThan(20);
   });
   it('counts what is away from the default, and a group resets', () => {
-    const d: Design = { ...base(), gaugeStuds: 5, options: { ballast: 'buddy', printBedX: 300, joint: 'dovetail' } };
+    const d: Design = { ...base(), gaugeStuds: 5, options: { ballast: 'buddy', printBedX: 300, joint: 'flataxle' } };
     const by = (g: string) => view(d).find((x) => x.group.id === g)!;
     expect(by('ballast').changed).toBe(1); expect(by('ballast').summary).toBe('1 changed');
     expect(by('bed').changed).toBe(1);
@@ -127,7 +127,7 @@ describe('settings groups', () => {
     resetFields(d, groupFields(form, by('track').group));
     expect(d.gaugeStuds).toBe(4);
     resetFields(d, groupFields(form, by('ballast').group));
-    expect(d.options).toEqual({ printBedX: 300, joint: 'dovetail' });
+    expect(d.options).toEqual({ printBedX: 300, joint: 'flataxle' });
     expect(view(d).reduce((n, g) => n + g.changed, 0)).toBe(2);
   });
 });

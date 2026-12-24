@@ -136,13 +136,13 @@ describe('settings and track edits in one history', () => {
     const h = new History(D({}, 0), 200);
     h.record(D({ ballast: 'ballast' }, 0), 'ballast');
     h.record(D({ ballast: 'ballast' }, 1));
-    h.record(D({ ballast: 'ballast', joint: 'dovetail' }, 1), 'joint');
+    h.record(D({ ballast: 'ballast', joint: 'flataxle' }, 1), 'joint');
     expect(h.undo()).toBe(D({ ballast: 'ballast' }, 1));
     expect(h.undo()).toBe(D({ ballast: 'ballast' }, 0));
     expect(h.undo()).toBe(D({}, 0));
     expect(h.redo()).toBe(D({ ballast: 'ballast' }, 0));
     expect(h.redo()).toBe(D({ ballast: 'ballast' }, 1));
-    expect(h.redo()).toBe(D({ ballast: 'ballast', joint: 'dovetail' }, 1));
+    expect(h.redo()).toBe(D({ ballast: 'ballast', joint: 'flataxle' }, 1));
   });
   it('changes to one setting within a second are one step; another setting, or later, is another', () => {
     const h = new History(D({}, 0));
