@@ -215,8 +215,11 @@ export function pathSplit(s: Scad, m: Man, routes: Route[], railG: number, avoid
  * Split m in two along a given path of stud-grid steps (from beyond one side of
  * it to beyond the other: running in y for axis 0, in x for axis 1), joined
  * along its straight runs as pathSplit's are.
+ * look: the parts only to be looked at (how big they are, where their bed is), not kept: the bits a cut leaves loose and
+ * the nubs at its edge left on them. Tidied for that too, each part copied from its mesh and taken apart, a section was
+ * a tenth of its build longer.
  */
-export function splitOnPath(s: Scad, m: Man, routes: Route[], path: [number, number][], axis: 0 | 1, join?: PathJoin, taken?: JointAt[]) {
+export function splitOnPath(s: Scad, m: Man, routes: Route[], path: [number, number][], axis: 0 | 1, join?: PathJoin, taken?: JointAt[], look = false) {
   const bb = m.boundingBox();
   const x0 = Math.floor(bb.min[0] / STEP) * STEP - STEP, x1 = Math.ceil(bb.max[0] / STEP) * STEP + STEP;
   const y0 = Math.floor(bb.min[1] / STEP) * STEP - STEP, y1 = Math.ceil(bb.max[1] / STEP) * STEP + STEP;
@@ -240,9 +243,10 @@ export function splitOnPath(s: Scad, m: Man, routes: Route[], path: [number, num
     const lo = Math.min(r.p[1 - k], e[1 - k]), hi = Math.max(r.p[1 - k], e[1 - k]), c = cs.map((q) => q[k]), u = cs.map((q) => q[1 - k]);
     return Math.min(...c) - 0.3 <= r.p[k] && Math.max(...c) + 0.3 >= r.p[k] && Math.max(...u) >= lo && Math.min(...u) <= hi;
   });
-  let a = railNubsOff(s, s.intersection(body, region(0)), join?.t.o.flangewayDepth, atPath), b = railNubsOff(s, s.difference(body, [region(0.1)]), join?.t.o.flangewayDepth, atPath);
-  if (j?.add[0].length) a = tidy(s, s.union([a, ...j.add[0]]));
-  if (j?.add[1].length) b = tidy(s, s.union([b, ...j.add[1]]));
+  const nubless = (p: Man) => (look ? p : railNubsOff(s, p, join?.t.o.flangewayDepth, atPath)), whole = (p: Man) => (look ? p : tidy(s, p));
+  let a = nubless(s.intersection(body, region(0))), b = nubless(s.difference(body, [region(0.1)]));
+  if (j?.add[0].length) a = whole(s.union([a, ...j.add[0]]));
+  if (j?.add[1].length) b = whole(s.union([b, ...j.add[1]]));
   return { parts: [a, b].filter((p) => p.volume() > 300), path, runs, couplers: j?.couplers ?? 0, tongues: j?.tongues ?? 0, holes: j?.holes ?? [], tongueAt: j?.tongueAt ?? [] };
 }
 
