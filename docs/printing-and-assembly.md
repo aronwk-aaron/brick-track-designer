@@ -120,9 +120,10 @@ end face.)*
    - **Rail tongues + peg and clip** (default): like LEGO track ends. Push the two parts together along the track:
      the round peg on one goes into the clip on the other.
    - **Straight cuts:** nothing joins them; the baseplate holds them in line.
-   - **LEGO axles** (with ballast): a cross-axle hole across each cut. Push a LEGO axle in, half its length in each
-     part (Axle length: 2 studs is part 3704, 4 studs is part 3705). Not yet confirmed by a test print: the holes
-     lining up across a cut isn't checked by the tests.
+   - **LEGO axles** (with 2 ballast layers, track and ballast printed in one part; anything less is too thin for the
+     holes): a cross-axle hole across each cut. Push a LEGO axle in, half its length in each part (Axle length: 2 studs
+     is part 3704, 4 studs is part 3705). Not yet confirmed by a test print: the holes lining up across a cut isn't
+     checked by the tests.
    - Plain track cut into LEGO-length pieces (Long track cut into: Track pieces) joins with ordinary end
      connectors, and a bought LEGO straight goes on either end.
 2. **Onto the baseplate.** Parts go down onto a baseplate and grip it with their anti-stud tubes (Settings ›
