@@ -32,11 +32,11 @@ export function studsCut(d: Design, b: Built): string[] {
       const l = Math.hypot(c[0] - a[0], c[1] - a[1]), dx = (c[0] - a[0]) / l, dy = (c[1] - a[1]) / l;
       const uv = (q: [number, number]): [number, number] => [(q[0] - a[0]) * dx + (q[1] - a[1]) * dy, (q[0] - a[0]) * -dy + (q[1] - a[1]) * dx];
       // (what of the section lies along the cut, within the kerf of it: the cut face, as stretches along the leg)
-      const on: [number, number][] = [], off: [number, number][] = [];
+      const on: [number, number][] = [], off: [number, number][] = [], faceV: [number, number][] = [];
       for (const [p, q] of segs) {
         const [pu, pv] = uv(p), [qu, qv] = uv(q);
         if (Math.max(pu, qu) < -3 || Math.min(pu, qu) > l + 3 || Math.min(Math.abs(pv), Math.abs(qv)) > 6) continue;
-        if (Math.abs(pv) < 0.12 && Math.abs(qv) < 0.12) { if (Math.abs(pu - qu) > 0.02) on.push([Math.min(pu, qu), Math.max(pu, qu)]); } else off.push([pu, pv], [qu, qv]);
+        if (Math.abs(pv) < 0.12 && Math.abs(qv) < 0.12) { faceV.push([pu, pv], [qu, qv]); if (Math.abs(pu - qu) > 0.02) on.push([Math.min(pu, qu), Math.max(pu, qu)]); } else off.push([pu, pv], [qu, qv]);
       }
       on.sort((x, y) => x[0] - y[0]);
       const runs: [number, number][] = [];
@@ -49,8 +49,13 @@ export function studsCut(d: Design, b: Built): string[] {
         // (and the rest of its circle is there, all the way round from one end of the stretch to the other: a joint's
         // clip, round a peg as wide as a stud, is open on one side, and isn't a stud)
         const chord = 2 * Math.asin(Math.min(1, len / (2 * R)));
+        // (and it isn't whole: from the cut's face across to its far side less than a stud, by 0.025 mm at least (one of 32
+        // flat sides is that much under its circle). A whole one 0.03 mm clear of the cut, on the double dome crossing, has
+        // its near side within the kerf and was taken for the cut's face)
         const ring = (cv: number) => {
-          const as = off.filter(([pu, pv]) => Math.abs(Math.hypot(pu - um, pv - cv) - R) < 0.04).map(([pu, pv]) => Math.atan2(pv - cv, pu - um)).sort((x, y) => x - y);
+          const rim = off.filter(([pu, pv]) => Math.abs(Math.hypot(pu - um, pv - cv) - R) < 0.04), vs = [...rim.map((q) => q[1]), ...faceV.filter(([u]) => u >= u0 - 1e-6 && u <= u1 + 1e-6).map((q) => q[1])];
+          if (Math.max(...vs) - Math.min(...vs) >= 2 * R - 0.025) return false;
+          const as = rim.map(([pu, pv]) => Math.atan2(pv - cv, pu - um)).sort((x, y) => x - y);
           if (as.length < 12) return false;
           let gap = as[0] + 2 * Math.PI - as[as.length - 1];
           for (let k = 1; k < as.length; k++) gap = Math.max(gap, as[k] - as[k - 1]);
