@@ -2978,8 +2978,17 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
 // from the track near it only, cut to the cell with its joints. false: it
 // needs no cutting (build it whole).
 /** fuse: the pieces of all that run on into the next piece of their track, and that piece, fused there (CrossingExtras.fuse), as a section's. */
-function tiled(b: PieceBuild, name: string, all: Route[], checks: CheckRail[], splits: SplitParts[], copt: typeof CROSSING_DEFAULTS, big = false, fuse?: Map<number, number>) {
+function tiled(b: PieceBuild, name: string, all0: Route[], checks: CheckRail[], splits: SplitParts[], copt: typeof CROSSING_DEFAULTS, big = false, fuse?: Map<number, number>) {
   const { w, scad, o, track, cut: cx } = b, { join } = cx;
+  // (a piece with an end connector of its own partway along its track has its sleepers from its connectors, not as the whole
+  // track has them (crossing.ts ownSleeperSpots): said here, before it's cropped. A block with that end of it cropped away
+  // took the whole track's, one with it the piece's, a stretch cropped both sides of it its own: the blocks either side
+  // of an edge had other sleepers at it, each its pegs by its own, and one's peg stood in the other's bed (30 mm3))
+  const own = new Set([...joinedEnds(all0), ...b.dropInner(all0)]);
+  const all = all0.map((rt, i) => {
+    const f = rt.sleeperFrame, L = routeLength(rt), in0 = own.has(`${i}:start`), in1 = own.has(`${i}:end`);
+    return !f || ((in0 || f.s0 < 0.01) && (in1 || f.s0 + L > f.L - 0.01)) ? rt : { ...rt, sleeperFrame: { s0: 0, L, in0, in1, ...(!in0 && !in1 && rt.segments.every((sg) => sg.kind === 'arc') && { even: true }) } };
+  });
   let bx = routesBox(all, Math.max(...all.map((rt) => sleeperLenOf(rt, track.c.sleeperLen))) / 2 + 24);
   for (const sp of splits) for (const m of sp.adds) { const bb = m.boundingBox(); bx = [Math.min(bx[0], bb.min[0]), Math.min(bx[1], bb.min[1]), Math.max(bx[2], bb.max[0]), Math.max(bx[3], bb.max[1])]; }
   const plan = planCuts(bx, o.printBedX, o.printBedY, cx.bp, (o.baseplateX ?? 0) * 8, (o.baseplateY ?? 0) * 8, cx.pointsAvoid, all, cx.bandHalf, cx.jointRoom, track.c.railOffset, cx.crossings);
