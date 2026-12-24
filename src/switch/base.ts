@@ -1828,6 +1828,15 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
     const own = [plate, s.intersection(bar, cube([400, 400, 50], [-200, bev ? yF + LP.run : y0, z0 - 10]))];
     // (narrow gauge, both blades on this plate: the other one with it)
     if (v.joined && b !== v.fixed) own.push(tongueHalf(v, b, plate2d, bev ? yF + LP.run + c : y0, (h) => s.difference(s.intersection(h, plateOff), [stock])));
+    // (prototype blades: each tucked under its stock rail's head closed, so the pair goes on with the points half way over,
+    // the slider with them: what of either would still be under a head there is off it, 0.1 to 0.2 mm where they part)
+    if (v.joined && protoOn) {
+      const half2 = (b === 0 ? 1 : -1) * swingsOf(v) * fb.ang / 2, clearOf = [0, 1].map((k) => {
+        const oS = bO(k), sd = oS < 0 ? 1 : -1, x = oS + sd * (HEAD_HW + PROTO.fit / 2);
+        return sweep(sq([60, 40], [sd > 0 ? x : x - 60, z0 - 1]), bOther(v, k), 0, heelOf(v, k) + 5);
+      });
+      return rot3(s.intersection(s.intersection(rot3(s.union(own), fb.pivot, half2), clearOf[0]), clearOf[1]), fb.pivot, fb.open - half2);
+    }
     return rot3(s.union(own), fb.pivot, fb.open);
   };
   /**
@@ -1895,7 +1904,9 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
     return s.polygon(sideS > 0 ? pts : [...pts].reverse());
   };
   /** The undercut cut from the stock rails (and their flares, with ballast): the gauge side under the lip, chamfered up to it so it prints. */
-  const protoUndercut = (v: SetV) => s.union(blades(v).map((b) => {
+  // (both of a joined pair's: narrow gauge's other blade, on the moving one's plate, closes on its stock rail as tight. That
+  // rail had no undercut, and the blade stood in it, 55 to 93 mm3; on ballast, its foot in the plate too, up to 143)
+  const protoUndercut = (v: SetV) => s.union((v.joined ? [0, 1] : blades(v)).map((b) => {
     const oS = bO(b), sideS = oS < 0 ? 1 : -1, fx = oS + sideS * HEAD_HW, zU = railTop - PROTO.lip, u = PROTO.cut;
     const lat = (d: number) => fx + sideS * d;
     const pts: Vec2[] = [[lat(-u), bedTop - 0.01], [lat(-u), zU - u], [lat(0), zU], [lat(3), zU], [lat(3), bedTop - 0.01]];
