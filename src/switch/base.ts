@@ -2794,6 +2794,10 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   // (the rails that get tongues: every one, or (tongueRails 'square', as plate-style large switches are split) only those
   // crossing the cut within 12° of square; the others cut flat)
   const tongueRails = (yc: number) => cutRails(yc).filter((r) => (p as { tongueRails?: string }).tongueRails !== 'square' || Math.abs(r[1]) <= 12);
+  // (and only on bed: past where two branches part there's none between them on ballast, and a peg and its clip stood there
+  // in the air, loose in their parts' files: the wye's. bedAt: the base a little over the hollow underneath, by basePieces)
+  let bedAt: ReturnType<Man['slice']> | undefined;
+  const onBed = (x: number, yc: number) => !bedAt || [2.5, -2.5].every((v) => sq([5, 5], [x - 2.5, yc + v - 2.5]).intersect(bedAt!).area() > 23.75);
   const couplerXs = (yc: number) => {
     const rs = cutRails(yc), live = reach(yc), rL = live[live.length - 1], rR = live[0];
     if (!live.length) return [];
@@ -2803,9 +2807,10 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
     if (live.length < nRoutes) { xl = plan.railCross(rL, -G, yc)[0] - 12 + 5; xr = plan.railCross(rR, +G, yc)[0] + 12 - 5; }
     const ok: number[] = [];
     for (let x = xl; x <= xr + 1e-9; x += 0.5) if (Math.min(...rs.map((r) => Math.abs(x - r[0]))) >= 9) ok.push(x);
+    // (tested from the middle out, as they're taken: only those that would be)
     const mid = (xl + xr) / 2, got: number[] = [];
     for (const x of [...ok].sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid)))
-      if (got.length < 3 && got.every((g2) => Math.abs(g2 - x) >= 16)) got.push(x);
+      if (got.length < 3 && got.every((g2) => Math.abs(g2 - x) >= 16) && onBed(x, yc)) got.push(x);
     return got;
   };
   const cz0 = pieceBottomZ, ch = PLATE_H - cz0;
@@ -2836,7 +2841,9 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
     const cuts = plan.baseCuts, whole = base();
     if (!cuts.length) return [whole];
     // (the ballast alone, printed apart: cut straight. It has no rails to end in tongues, and pegs would stand in its seat)
-    const plain = p.ballastOnly !== undefined, cutBase = plain ? whole : s.difference(whole, cuts.map(cutRemovals));
+    const plain = p.ballastOnly !== undefined;
+    if (!plain && !scadParity()) bedAt = whole.slice(p.studH + 0.8);
+    const cutBase = plain ? whole : s.difference(whole, cuts.map(cutRemovals));
     const b = [-1e4, ...cuts, 1e4];
     return b.slice(0, -1).map((y0, k) => s.union([
       s.intersection(cutBase, cube([2e4, b[k + 1] - y0, 200], [-1e4, y0, -100])),

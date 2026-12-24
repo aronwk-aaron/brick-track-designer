@@ -52,3 +52,24 @@ describe('a switch cut to fit the bed by its straight\'s end', { timeout: 600000
     } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
   });
 });
+
+// (on ballast, there's nothing between a wye's two branches past where they part. Cut there, a peg and its clip stood in
+// the air between them, loose in the parts either side, 73 and 2 x 18 mm3, and the two branches' ends came in one file)
+describe('a wye on ballast cut past where its branches part', { timeout: 600000 }, () => {
+  for (const more of [{ ballast: 'ballast' }, { ballast: 'buddy' }, { ballast: 'ballast', trackBallast: 'apart' }] as Partial<PieceOptions>[]) it(`${more.trackBallast ? 'its ballast printed apart' : more.ballast}: every part one solid, and they go together`, async () => {
+    const saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const w = await kernel(), d = structuredClone(TEMPLATES['Wye switch']), o = { ...APP, ...d.options, printBedX: 180, printBedY: 180, ...more };
+      clearBuildCache();
+      const track = buildDesign(w, { ...d, options: o }).pieces.filter((p) => /-base/.test(p.name));
+      clearBuildCache();
+      expect(track.filter((p) => !/-track$/.test(p.name)).length).toBe(5);
+      const ps = parts(w, track).parts;
+      try {
+        expect(track.flatMap((p) => arena(w, () => prints(w, p, o.printBedX, o.printBedY), () => [])).join('; ')).toBe('');
+        if (!more.trackBallast) expect(arena(w, () => [...overlaps(w, ps, o), ...mates(w, ps, o)], () => []).join('; ')).toBe('');
+      } finally { for (const q of ps) drop(q.m); }
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+  });
+});
