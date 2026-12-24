@@ -260,6 +260,11 @@ export function hollowGrid(s: Scad, t: Track, cav: CS, wd: (lx: number, ly: numb
 export function edgeGrip(s: Scad, t: Track, part: Man, gp: [number, number, number], bottom: number, grip?: Grip): Man {
   const W = s.w, cavH = t.o.studH + 0.2;
   if (grip === 'cells') return cellEdges(s, t, part, gp, bottom);
+  // (the underside's height itself, not that and a rounding: the rim and the tubes end on the hollow's roof, and are one
+  // with the part only where the two heights are the very same number. Worked out from the part's box, it came out
+  // 1e-15 mm low on one design, and all 110 tubes of a section were loose rings, tried on every part beside it till the
+  // kernel ran out of memory (build.ts rehome))
+  bottom = Math.round(bottom * 1e4) / 1e4;
   const roof = part.slice(bottom + cavH + 0.3), mid = part.slice(bottom + cavH / 2);
   if (roof.area() < 1) return part;
   const inner = roof.offset(-BOTTOM_WALL, 'Miter', 1000);

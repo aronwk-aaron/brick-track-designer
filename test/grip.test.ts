@@ -2,8 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { kernel } from '../src/geom/kernel';
 import { Scad } from '../src/geom/scad';
 import { CROSSING_DEFAULTS, crossingPiece } from '../src/geom/crossing';
-import { TEMPLATES, toRoutes } from '../src/app/design';
+import { type PieceOptions, TEMPLATES, toRoutes } from '../src/app/design';
 import { sitsOnStuds } from './grip.shared';
+import { edgeGrip } from '../src/geom/underside';
+import { DEFAULTS, Track } from '../src/geom/track';
+import { buildDesign, clearBuildCache } from '../src/app/build';
+import { solid } from './assembled.shared';
+
+const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
 
 // The underside's holes for a stud of its own (square or round, a stud and a little across: there must be none), in a slice just above the bottom.
 const area = (p: number[][]) => Math.abs(p.reduce((a, [x, y], k) => { const [u, v] = p[(k + 1) % p.length]; return a + x * v - u * y; }, 0) / 2);
@@ -35,6 +41,27 @@ describe('underside grip', () => {
       expect(Math.abs((((y + 64) % 8) + 8) % 8)).toBeLessThan(1e-6);
     }
   });
+  it("a cut part's own tubes are one with it, wherever rounding puts its bottom", async () => {
+    // (on the buddy layer, hollow underneath: its bottom, worked out from the part's box, a hair under where it was made)
+    const w = await kernel(), s = new Scad(w), t = new Track(s, DEFAULTS), z = -6.4;
+    const part = w.Manifold.cube([64, 64, 9.6]).translate([-32, -32, z]).subtract(w.Manifold.cube([66, 61.22, 2.01]).translate([-33, -30.61, z - 0.01]));
+    for (const d of [0, 1e-15, 1e-9, 1e-6]) {
+      const got = edgeGrip(s, t, part, [0, 0, 0], z - d);
+      expect(got.volume(), `${d} under`).toBeGreaterThan(part.volume() + 24 * 30); // (24 tubes, 33 mm3 each)
+      expect(got.decompose().length, `${d} under`).toBe(1);
+    }
+  });
+  it('a double turnout on the buddy layer builds, every tube in its parts (it ran the kernel out of memory)', async () => {
+    const w = await kernel();
+    clearBuildCache();
+    const b = buildDesign(w, { ...structuredClone(TEMPLATES['Double turnout R56 and R40, left']), options: { ...APP, legoTrack: 'print', ballast: 'buddy' } });
+    clearBuildCache();
+    expect(b.info.warnings.filter((x) => /failed to build/.test(x))).toEqual([]);
+    for (const p of b.pieces.filter((q) => /^track/.test(q.name))) {
+      const m = solid(w, p.positions)!, loose = m.decompose().filter((q) => q.volume() > 1).length;
+      expect(loose, `${p.name}'s bodies`).toBe(1);
+    }
+  }, 300000);
   // The piece must sit flat on a baseplate: grip.shared.ts (the features in grip-features.test.ts)
   sitsOnStuds(['Crossings', 'Switches']);
 });
