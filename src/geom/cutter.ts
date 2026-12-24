@@ -456,6 +456,19 @@ export function tidy(s: Scad, whole: Man): Man {
 export interface Run { p: [number, number]; d: [number, number]; len: number }
 
 /**
+ * The joints of a stepped cut that can go together at once. A peg goes into its clip one way only, square to its run of
+ * the cut, and (on ballast) neither up nor down, the bed under it being solid; and a rail-end tongue, its foot down in
+ * the bed, comes out of the next part's no way but its own run's either. So with pegs on the cut and joints on runs that
+ * face different ways (n: each run's, to the far side) the two parts couldn't be pushed together at all: they go
+ * together the way that keeps the most joints, the pegs that face another way left out and the rails there cut plain, as
+ * one too near a turn is. Every joint kept where they all face one way, or there are no pegs.
+ */
+function oneWay<J extends { k: number; tongue: boolean }>(joints: J[], n: [number, number][]): J[] {
+  const pegs = joints.filter((j) => !j.tongue), facing = (k: number) => joints.filter((j) => n[j.k][0] * n[k][0] + n[j.k][1] * n[k][1] > 0.99);
+  return pegs.length ? pegs.map((p) => facing(p.k)).reduce((best, w) => (w.length > best.length ? w : best)) : joints;
+}
+
+/**
  * Joints along a stepped cut (pathsplit.ts): each straight run of the path
  * joined as a straight cut there would be, where there's room: couplers on
  * the bed with floor all round them, clear of the run's ends and of the
@@ -486,8 +499,8 @@ export function pathJoints(s: Scad, t: Track, body: Man, routes: Route[], runs: 
     const b = box(k, u, a, n0, n1), q = fs[k].at(u);
     return b.intersect(Math.hypot(a, Math.max(n0, n1)) < 23 ? nearOf(cs)(q) : cs).area() > b.area() * 0.99;
   };
-  const cut: Man[] = [], add: [Man[], Man[]] = [[], []];
-  let couplers = 0, nTongues = 0;
+  // (every joint along the cut: the run it's on, what it takes away and what each side gets)
+  const joints: { k: number; q: [number, number]; cut: Man[]; far: Man[]; near: Man[]; tongue: boolean }[] = [];
   // the rails crossing each run (where they have rail: none under a loose blade)
   const rails = fs.map((f) => {
     const band = s.polygon([f.at(-10, -7), f.at(f.len + 10, -7), f.at(f.len + 10, 7), f.at(-10, 7)]);
@@ -503,19 +516,18 @@ export function pathJoints(s: Scad, t: Track, body: Man, routes: Route[], runs: 
       // (another rail's, even at the very same spot: two rails meeting on the cut itself, down a wye's or a crossing's
       // middle, each got a tongue there, one through the other and in both parts)
       if (!clear(k, r[0], e, e, e) || railPts.some((p) => p.r !== r && Math.hypot(p.q[0] - q[0], p.q[1] - q[1]) < 12)) continue;
-      cut.push(fs[k].place(kit.tongueCut(r), r[0]));
-      add[0].push(fs[k].place(kit.tonguePart(r, 1), r[0])); add[1].push(fs[k].place(kit.tonguePart(r, -1), r[0]));
-      nTongues++; tongueAt.push(q);
+      const far = fs[k].place(kit.tonguePart(r, 1), r[0]), near = fs[k].place(kit.tonguePart(r, -1), r[0]);
+      joints.push({ k, q, cut: [fs[k].place(kit.tongueCut(r), r[0])], far: [far], near: [near], tongue: true });
     }
   });
   const got: [number, number][] = [];
   const holes: [number, number, number][] = [];
   const place = (k: number, u: number) => {
     const q = fs[k].at(u);
-    got.push(q); couplers++;
+    got.push(q);
     if (kind === 'axle') for (let o = -kit.axleHalf; o <= kit.axleHalf + 1e-9; o += 4) holes.push([...fs[k].at(u, o), 4]);
-    cut.push(...kit.couplerCut(kind).map((m) => fs[k].place(m, u)));
-    for (const [i, side] of [[0, 1], [1, -1]] as const) { const m = kit.couplerPart(kind, side); if (m) add[i].push(fs[k].place(m, u)); }
+    const part = (side: number) => { const m = kit.couplerPart(kind, side); return m ? [fs[k].place(m, u)] : []; };
+    joints.push({ k, q, cut: kit.couplerCut(kind).map((m) => fs[k].place(m, u)), far: part(1), near: part(-1), tongue: false });
   };
   if (kind === 'axle') {
     // (axles as far apart as they'll go over the whole cut: the two furthest apart, then each next the furthest from those taken, while 64 mm clear)
@@ -553,5 +565,8 @@ export function pathJoints(s: Scad, t: Track, body: Man, routes: Route[], runs: 
       place(k, u);
     }
   });
-  return { cut: cut.length ? s.union(cut) : undefined, add, couplers, tongues: nTongues, holes, tongueAt };
+  const made = kind === 'lego' ? oneWay(joints, fs.map((f) => f.n)) : joints;
+  tongueAt.push(...made.filter((j) => j.tongue).map((j) => j.q));
+  const cut = made.flatMap((j) => j.cut), add: [Man[], Man[]] = [made.flatMap((j) => j.far), made.flatMap((j) => j.near)];
+  return { cut: cut.length ? s.union(cut) : undefined, add, couplers: made.filter((j) => !j.tongue).length, tongues: tongueAt.length, holes, tongueAt };
 }

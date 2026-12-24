@@ -9,7 +9,7 @@ import { DEFAULTS, Track } from '../src/geom/track';
 import { CROSSING_DEFAULTS, crossingPiece } from '../src/geom/crossing';
 import { TEMPLATES, toRoutes } from '../src/app/design';
 import { pathSplit } from '../src/geom/pathsplit';
-import { cutPiece, spreadSpots } from '../src/geom/cutter';
+import { cutPiece, pathJoints, spreadSpots } from '../src/geom/cutter';
 import { buildDesign } from '../src/app/build';
 import { crossover } from './assembly.shared';
 
@@ -39,6 +39,28 @@ describe('stepped cuts are joined', { timeout: 120000 }, () => {
         expect(vol(plain.parts) - vol(got.parts)).toBeGreaterThan(300 * got.couplers);
       } else expect(over).toBeLessThan(got.couplers * SNAP.coupler + got.tongues * SNAP.tongue + 0.5);
     });
+});
+
+describe('a stepped cut with room for pegs on runs that face different ways', { timeout: 120000 }, () => {
+  // (two tracks side by side on ballast, all one bed; a cut across the first to its middle, along between its rails, and
+  // on across the second: a peg goes into its clip one way only, so with pegs across and along both, the two parts
+  // couldn't be pushed together at all)
+  const two = (dy: number) => async () => {
+    const w = await kernel(), s = new Scad(w), t = new Track(s, { ...DEFAULTS, gaugeStuds: 4 });
+    const routes = toRoutes({ version: 1, gaugeStuds: 4, routes: [0, 8].map((x, k) => ({ name: `T${k}`, x, y: 0, heading: 0, segs: [{ kind: 'straight' as const, studs: 32 }] })) });
+    const m = crossingPiece(s, routes, { ...CROSSING_DEFAULTS, ballast: 'buddy' });
+    const runs = [{ p: [-60, 80], d: [1, 0], len: 60 }, { p: [0, 80], d: [0, Math.sign(dy)], len: Math.abs(dy) }, { p: [0, 80 + dy], d: [1, 0], len: 130 }] as { p: [number, number]; d: [number, number]; len: number }[];
+    const j = pathJoints(s, t, m, routes, runs, 'lego', false), far = s.polygon([[-60, 80], [0, 80], [0, 80 + dy], [130, 80 + dy], [130, 400], [-60, 400]]);
+    const solidOf = (cs: typeof far) => s.intersection(m, s.extrude(cs, 100).translate([0, 0, -50])), all = w.CrossSection.square([600, 900], true);
+    const A = s.union([s.difference(solidOf(far), [j.cut!]), ...j.add[0]]), B = s.union([s.difference(solidOf(all.subtract(far)), [j.cut!]), ...j.add[1]]);
+    expect(j.couplers).toBeGreaterThan(0);
+    expect(j.tongues).toBeGreaterThan(1);
+    // (drawn apart square to the runs across, the parts share no more than the pegs passing their clips)
+    const worst = Math.max(...[0.5, 1, 1.5, 2, 3, 4, 6, 8, 12].map((v) => A.translate([0, v, 0]).intersect(B).volume()));
+    expect(worst).toBeLessThan(0.5 + 4.5 * j.couplers);
+  };
+  it('a step up between the rails', two(48));
+  it('a step down', two(-48));
 });
 
 describe('a crossover cut to a small bed', { timeout: 300000 }, () => {
