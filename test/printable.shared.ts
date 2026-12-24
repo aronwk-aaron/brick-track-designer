@@ -42,7 +42,6 @@ export const DESIGNS: Record<string, Design> = {
   'crossing': TEMPLATES['90° crossing'],
   'double slip': TEMPLATES['Double slip (22.5°)'],
   'cut: peg and clip': D([st(32)], { printBedX: 128, printBedY: 128, splitTrack: 'bed', joint: 'lego' }),
-  'cut: dovetail': D([st(32)], { printBedX: 128, printBedY: 128, splitTrack: 'bed', joint: 'dovetail' }),
   'cut: axle holes': cut('axle', { axleStuds: 4 }),
   'seat for bought track': TEMPLATES['Test print 5: seat for a LEGO curve'],
   'raised track on pillars and a beam': D([st(32, { monoHeight: 9 })], { splitTrack: 'lengths' }),
@@ -115,11 +114,6 @@ export const PINNED: Record<string, Record<string, Pin>> = {
     'track1': { hang: { area: 733, where: '-67.2..67.5 -67.5..67.2 2.0..3.5' }, why: 'unheld by height (mm2 at z): 623 at 2.0, 59 at 2.4, 50 at 3.5' },
   },
   'cut: peg and clip': {
-    'track1': { hang: { area: 70, where: '-27.0..27.0 -46.8..47.2 2.0..3.5' }, why: 'unheld by height (mm2 at z): 25 at 3.5, 23 at 2.0, 21 at 2.4' },
-    'track2': { hang: { area: 70, where: '-27.0..27.0 -42.8..43.2 2.0..3.5' }, why: 'unheld by height (mm2 at z): 25 at 3.5, 23 at 2.0, 21 at 2.4' },
-    'track3': { hang: { area: 70, where: '-27.0..27.0 -46.8..47.2 2.0..3.5' }, why: 'unheld by height (mm2 at z): 25 at 3.5, 23 at 2.0, 21 at 2.4' },
-  },
-  'cut: dovetail': {
     'track1': { hang: { area: 70, where: '-27.0..27.0 -46.8..47.2 2.0..3.5' }, why: 'unheld by height (mm2 at z): 25 at 3.5, 23 at 2.0, 21 at 2.4' },
     'track2': { hang: { area: 70, where: '-27.0..27.0 -42.8..43.2 2.0..3.5' }, why: 'unheld by height (mm2 at z): 25 at 3.5, 23 at 2.0, 21 at 2.4' },
     'track3': { hang: { area: 70, where: '-27.0..27.0 -46.8..47.2 2.0..3.5' }, why: 'unheld by height (mm2 at z): 25 at 3.5, 23 at 2.0, 21 at 2.4' },

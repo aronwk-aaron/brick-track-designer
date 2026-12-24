@@ -110,17 +110,14 @@ there are (5, 7 or 9; 7).
 ## Putting plain track together
 
 ![Peg and clip, pulled apart](printing-and-assembly/joint-lego.webp)
-![Dovetail, pulled apart](printing-and-assembly/joint-dovetail.webp)
 
-*(Two parts of a cut straight, drawn apart: peg and clip above, dovetail below. The axle joint looks like the first, with a
-cross-shaped hole in each end face.)*
+*(Two parts of a cut straight, drawn apart: peg and clip. The axle joint looks the same, with a cross-shaped hole in each
+end face.)*
 
 1. **Joints.** Parts cut for your print bed, or at a baseplate's edge, join as Settings › Cutting and joints › Parts join with
    says:
    - **Rail tongues + peg and clip** (default): like LEGO track ends. Push the two parts together along the track:
      the round peg on one goes into the clip on the other.
-   - **Rail tongues + dovetails:** stronger. One half drops down onto the other from above, its tab into the socket.
-     Most switches cut to fit the print bed get a peg and clip instead.
    - **Straight cuts:** nothing joins them; the baseplate holds them in line.
    - **LEGO axles** (with ballast): a cross-axle hole across each cut. Push a LEGO axle in, half its length in each
      part (Axle length: 2 studs is part 3704, 4 studs is part 3705). Not yet confirmed by a test print: the holes

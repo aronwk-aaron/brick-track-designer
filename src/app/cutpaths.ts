@@ -15,8 +15,10 @@ import { railOffsetOf, routeLat, routeLength, routePose, routeSOf, routesBox } f
 
 export type Pt = [number, number];
 /** How a cut path's two sides are joined: as Settings › Cutting and joints › Parts join with has them. */
-export const PATH_JOINTS = ['lego', 'dovetail', 'axle', 'flataxle', 'butt'] as const;
+export const PATH_JOINTS = ['lego', 'axle', 'flataxle', 'butt'] as const;
 export type PathJoint = typeof PATH_JOINTS[number];
+/** A joint as saved, in today's terms: dovetails are gone (they went together from above, which the rail tongues beside them don't), a peg and clip in their place. */
+export const jointNow = (j: unknown): unknown => (j === 'dovetail' ? 'lego' : j);
 /** A cut path: its corners (studs, on the plan), and its own joint (left out: the design's). */
 export interface CutPath { id: string; pts: Pt[]; joint?: PathJoint }
 /** What belongs to two routes or more (expert mode): the cut paths; the pairs of routes (by name) that touch but were taken apart (connections.ts). */
@@ -34,7 +36,7 @@ export const FROG_CLEAR = 16;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const same = (a: Pt, b: Pt) => Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6;
 
-/** A file's cut paths held to what a design keeps: each with an id of its own and two corners or more, numbers only, within reach; the joint one of the five. Undefined: none. */
+/** A file's cut paths held to what a design keeps: each with an id of its own and two corners or more, numbers only, within reach; the joint one of the four (an old design's dovetails: a peg and clip, jointNow). Undefined: none. */
 export function cleanPaths(v: unknown): CutPath[] | undefined {
   if (!Array.isArray(v)) return undefined;
   const out: CutPath[] = [], ids = new Set<string>();
@@ -50,7 +52,7 @@ export function cleanPaths(v: unknown): CutPath[] | undefined {
     let id = typeof p.id === 'string' && p.id && p.id.length <= 24 ? p.id : '';
     if (!id || ids.has(id)) id = newPathId(ids);
     ids.add(id);
-    out.push({ id, pts, ...(PATH_JOINTS.includes(p.joint as PathJoint) && { joint: p.joint as PathJoint }) });
+    out.push({ id, pts, ...(PATH_JOINTS.includes(jointNow(p.joint) as PathJoint) && { joint: jointNow(p.joint) as PathJoint }) });
   }
   return out.length ? out : undefined;
 }

@@ -93,7 +93,7 @@ says when (section 9).
 | **Guard and check rails** (exists + S5b) | guard rails per route (card); check rails opposite frogs, editable in Trackwork (ends, shift, off) | guard rails per stretch (from–to), one side only, flangeway width per rail; check rails added by hand anywhere | flangeway under 2.5 mm: "Wheels need 2.5 mm" |
 | **Points** (S5c) | toe where the routes part, blades by radius, heel and throw bar from `switchParams`, lever by `throwSide` | blade length, heel position, throw bar position (whole studs along), lever side and place (exists), which exits are live (`drop`, exists), per-set mechanism and blade style | a throw bar under a rail of other track: said by the existing "boxed" rule |
 | **Frogs** (S5b) | at each rail crossing: flangeways, wing rails, the nose | nose length, wing rail length, flangeway each way; solid or open frog | — |
-| **Joints** (S2, S3) | the design's Joint at every cut; ordinary ends between track pieces | per cut: its joint (`lego`, `dovetail`, `axle`, `flataxle`, `butt`) | a joint that doesn't fit: "No room for an axle here: cut flat, held by the baseplate" (the cutter's fallback, said) |
+| **Joints** (S2, S3) | the design's Joint at every cut; ordinary ends between track pieces | per cut: its joint (`lego`, `axle`, `flataxle`, `butt`) | a joint that doesn't fit: "No room for an axle here: cut flat, held by the baseplate" (the cutter's fallback, said) |
 | **Cuts** (S2, S3) | section 3 | section 3 | section 3 |
 | **Studs and underside** (S1, S5a) | grid or follow; hollow with tubes along the edges, or at every corner | per route and stretch (settings); S5a: studs on or off per sleeper | a stud is never split: `studsAtCuts` stays design-wide and defaults to 'off' at a cut |
 

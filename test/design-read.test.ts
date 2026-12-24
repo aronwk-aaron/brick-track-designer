@@ -1,7 +1,7 @@
 // Opening a design (a file, or the one kept in the browser): what isn't a design is turned away saying why, before
 // the editor takes it; what's only partly wrong keeps its track.
 import { describe, expect, it } from 'vitest';
-import { type Design, readDesign, TEMPLATES } from '../src/app/design';
+import { type Design, readDesign, TEMPLATES, upgradeDesign } from '../src/app/design';
 
 const ok: Design = { version: 1, gaugeStuds: 4, routes: [{ name: 'A', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 16 }, { kind: 'curve', radius: 40, angle: 22.5 }] }] };
 const but = (patch: object) => ({ ...structuredClone(ok), ...patch });
@@ -48,5 +48,19 @@ describe('opening a design', () => {
     expect((d.options as { joint?: string }).joint).toBeUndefined();
     // (a design from before there were versions, gauges or names: the track is all there was)
     expect(readDesign({ routes: ok.routes })).toEqual(ok);
+  });
+  it('dovetails, no longer offered, are a peg and clip: the design\'s, a coupon\'s, a hand cut\'s', () => {
+    const cut = { id: 'c1', pts: [[-12, 5], [12, 5]] };
+    const v = but({ options: { joint: 'dovetail', ballast: 'ballast' }, kit: [{ name: 'k', routes: ['A'], options: { joint: 'dovetail', printBedX: 70 } }, { name: 'l', routes: ['A'], options: { joint: 'axle' } }], expert: { cutPaths: [{ ...cut, joint: 'dovetail' }, { ...cut, id: 'c2', joint: 'butt' }, { ...cut, id: 'c3' }] } });
+    const want = but({ options: { joint: 'lego', ballast: 'ballast' }, kit: [{ name: 'k', routes: ['A'], options: { joint: 'lego', printBedX: 70 } }, { name: 'l', routes: ['A'], options: { joint: 'axle' } }], expert: { cutPaths: [{ ...cut, joint: 'lego' }, { ...cut, id: 'c2', joint: 'butt' }, { ...cut, id: 'c3' }] } });
+    const was = structuredClone(v);
+    expect(readDesign(v)).toEqual(want);
+    // (one handed straight to the build too, the design itself left alone)
+    expect(upgradeDesign(v as unknown as Design)).toEqual(want);
+    expect(v).toEqual(was);
+    // (a hand cut's own, where the design joins its parts another way)
+    expect(readDesign(but({ options: { joint: 'axle' }, expert: { cutPaths: [{ ...cut, joint: 'dovetail' }] } })).expert?.cutPaths).toEqual([{ ...cut, joint: 'lego' }]);
+    // (with older settings beside it)
+    expect(readDesign(but({ grip: 'all', options: { joint: 'dovetail', throwAction: 'springback' } })).options).toEqual({ grip: 'all', joint: 'lego', throwAction: 'detent', bladeStyle: 'sprung' });
   });
 });

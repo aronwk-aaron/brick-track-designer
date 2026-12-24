@@ -11,7 +11,7 @@ import { MONO_TRACKWORK } from './templates-monorail';
 import { type Table, tableOf } from './tables';
 import { clampDesign } from './limits';
 import { cleanCuts } from './routecuts';
-import { cleanApart, cleanPaths, type Expert } from './cutpaths';
+import { cleanApart, cleanPaths, type Expert, jointNow } from './cutpaths';
 import { cleanStudsOff } from './studsoff';
 import { cleanFree, freeBusy } from './freeparts';
 import { cleanCutJoints, cleanEndKind, type CutJoint, type EndKind } from './connectors';
@@ -174,8 +174,8 @@ export interface PieceOptions {
   baseplate: number;
   /** Where a baseplate's corner is, studs (the plate grid's offset). */
   baseplateX: number; baseplateY: number;
-  /** How parts cut for the bed or the baseplates join: 'lego' rail-end tongues with a peg and C-clip (as LEGO track); 'dovetail' rail tongues with dovetails through the bed; 'axle' rail tongues with LEGO cross axles across the cut; 'flataxle' cut straight, rails and all, pinned with LEGO axles; 'butt' straight cuts, held only by the baseplate under them. */
-  joint?: 'lego' | 'dovetail' | 'butt' | 'axle' | 'flataxle';
+  /** How parts cut for the bed or the baseplates join: 'lego' rail-end tongues with a peg and C-clip (as LEGO track); 'axle' rail tongues with LEGO cross axles across the cut; 'flataxle' cut straight, rails and all, pinned with LEGO axles; 'butt' straight cuts, held only by the baseplate under them. */
+  joint?: 'lego' | 'butt' | 'axle' | 'flataxle';
   /** Underside: hollow with anti-stud tubes at the edges and every 4 studs (default), or a tube at every corner between four studs, as a LEGO plate. */
   grip?: 'edges' | 'all' | 'cells';
   /** Switches' points: one part (both blades on one pivot) or two (each blade on its own, as the plate-style). */
@@ -302,7 +302,9 @@ export interface PieceOptions {
  * (it pinned every joint with axles, or nothing where they didn't fit); and
  * the grip and points parts, once kept on the design, are piece options; and
  * the spring-back blades (their tongues too thin to print) are sprung ones,
- * which spring back on their own (leaf springs under the plate).
+ * which spring back on their own (leaf springs under the plate); and parts
+ * joined with dovetails (the design's, a coupon's, a hand cut's) have a peg
+ * and clip (jointNow).
  */
 export function upgradeDesign(d0: Design): Design {
   // (a table saved with no shape: the one its numbers say, tables.ts tableOf; one that's none is left for the build to turn away)
@@ -312,6 +314,11 @@ export function upgradeDesign(d0: Design): Design {
   const oldHole = (os?: Old) => os?.monoHoleFit !== undefined, split = ({ monoHoleFit: v, ...os }: Old): Partial<PieceOptions> => (v === undefined ? os : { monoAntistudFit: v, axleFit: v, ...os });
   if (oldHole(d0.options) || d0.kit?.some((k) => oldHole(k.options)))
     return upgradeDesign({ ...d0, ...(d0.options && { options: split(d0.options) }), ...(d0.kit && { kit: d0.kit.map((k) => (k.options ? { ...k, options: split(k.options) } : k)) }) });
+  // (dovetails, no longer offered)
+  const gone = (x?: { joint?: string }) => x?.joint !== undefined && jointNow(x.joint) !== x.joint, now = <T extends { joint?: string }>(x: T): T => (gone(x) ? { ...x, joint: jointNow(x.joint) } : x);
+  const cps = d0.expert?.cutPaths;
+  if (gone(d0.options) || d0.kit?.some((k) => gone(k.options)) || cps?.some(gone))
+    return upgradeDesign({ ...d0, ...(d0.options && { options: now(d0.options) }), ...(d0.kit && { kit: d0.kit.map((k) => (k.options ? { ...k, options: now(k.options) } : k)) }), ...(cps && { expert: { ...d0.expert, cutPaths: cps.map(now) } }) });
   const { grip, pointsPieces, ...d } = d0 as Design & { grip?: PieceOptions['grip']; pointsPieces?: PieceOptions['pointsPieces'] };
   const o = d.options as (Omit<Partial<PieceOptions>, 'joint'> & { joint?: string; cutRails?: string }) | undefined;
   // (a blade shape no longer offered: sprung; the blades' hold-down setting, gone: the sprung blades' lip holds them)
@@ -939,17 +946,13 @@ export const TEMPLATES: Record<string, Design> = {
     routes: FIT_LADDER.map((_, k) => ({ name: `Fit ${k + 1}`, x: 10 * k, y: 0, heading: 0, segs: [{ kind: 'straight' as const, studs: 2 }] })),
     kit: FIT_LADDER.map(([studFit, antistudFit], k) => ({ name: `fit${k + 1}-stud${studFit}-tube${antistudFit}`, routes: [`Fit ${k + 1}`], options: { studFit, antistudFit }, mark: k + 1,
       note: `${k + 1} rib${k ? 's' : ''}: stud fit ${studFit} mm, anti-stud fit ${antistudFit} mm${k === 2 ? " (today's settings)" : k === 0 ? ' (loosest)' : k === 4 ? ' (tightest)' : ''}` })) },
-  // (two 4-stud straights end to end, peg and clip as LEGO's (a bought straight goes on either too); a 6-stud straight
-  // cut in two with dovetails (a small bed, to make the app cut it; on a solid bed, as the switches cut this way have:
-  // on sleepers this cut falls between two of them, and each half came out in two bodies))
+  // (two 4-stud straights end to end, peg and clip as LEGO's (a bought straight goes on either too))
   'Test print 2: track joints': { version: 1, gaugeStuds: 4, name: 'test-2-joints', options: { legoTrack: 'print' }, routes: [
     { name: 'Clip 1', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 4 }] },
     { name: 'Clip 2', x: 0, y: 4, heading: 0, segs: [{ kind: 'straight', studs: 4 }] },
-    { name: 'Dovetail', x: 10, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 6 }] },
   ], kit: [
     { name: 'clip1', routes: ['Clip 1'], note: 'peg and clip, as LEGO track: joins clip2, and any bought track' },
     { name: 'clip2', routes: ['Clip 2'], note: 'peg and clip, as LEGO track: joins clip1, and any bought track' },
-    { name: 'dovetail', routes: ['Dovetail'], options: { splitTrack: 'bed', joint: 'dovetail', printBedX: 70, printBedY: 40, sleepers: 'bed' }, note: 'one straight cut in two, joined with dovetails: press one down into the other' },
   ] },
   // (LEGO's left switch with nothing changed: sprung blades, lever click, 3 mm throw)
   'Test print 3: switch as built': { version: 1, gaugeStuds: 4, name: 'test-3-switch', options: { legoTrack: 'print' }, routes: [
