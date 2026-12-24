@@ -4,12 +4,14 @@
 // label_*), and the switches' throw_ballast and blade_disc_d.
 import { describe, expect, it } from 'vitest';
 import { kernel } from '../src/geom/kernel';
-import { buildDesign, sizeOf, switchSize } from '../src/app/build';
+import { buildDesign, clearBuildCache, sizeOf, switchSize } from '../src/app/build';
 import { BUFFER_DEFAULTS, bufferStop, LEGO_BUFFER } from '../src/geom/extras';
 import { Scad } from '../src/geom/scad';
 import { DEFAULTS, Track } from '../src/geom/track';
-import { type Design, type DRoute, type PieceOptions, TEMPLATES, toRoutes } from '../src/app/design';
-import { solid } from './assembled.shared';
+import { type Design, type DRoute, OPTION_DEFAULTS, type PieceOptions, TEMPLATES, toRoutes } from '../src/app/design';
+import { overlaps, parts, solid } from './assembled.shared';
+
+const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
 
 const BED = { printBedX: 600, printBedY: 600 };
 const straight = (studs: number, more: Partial<DRoute> = {}, options: Partial<PieceOptions> = {}): Design =>
@@ -138,6 +140,23 @@ describe('the OpenSCAD extras', { timeout: 120000 }, () => {
         if (d.routes.length === 1) for (const t of of(/-track$/)) expect(t.m.intersect(q.m).volume(), `${t.name} in ${q.name}`).toBeLessThan(0.5);
       }
     }
+  });
+  it('a crossover\'s ballast printed apart: its seat has room for the bed the track keeps at its cuts and joints', async () => {
+    // (on sleepers, the track's bed is carried across each cut, over the gaps between them, and its pieces' ends are bed
+    // too: the seat had only the sleepers, and those lay in the ballast, 160 to 1100 mm3 at six places. The second: cut
+    // to fill a small bed)
+    const w = await kernel(), saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      for (const more of [{}, { splitTrack: 'bed', printBedX: 150, printBedY: 150 }] as Partial<PieceOptions>[]) {
+        const o = { ...APP, legoTrack: 'print' as const, ballast: 'ballast' as const, trackBallast: 'apart' as const, ...more };
+        clearBuildCache();
+        const ps = parts(w, buildDesign(w, { ...structuredClone(TEMPLATES['Crossover (R40)']), options: o }).pieces).parts;
+        clearBuildCache();
+        expect(ps.filter((q) => /-ballast$/.test(q.p.name)).length).toBeGreaterThan(3);
+        expect(overlaps(w, ps, o).filter((x) => /-ballast/.test(x)).join('; '), JSON.stringify(more)).toBe('');
+      }
+    } finally { Object.assign(OPTION_DEFAULTS, saved); }
   });
   it('the labels\' size line', () => {
     const d = (segs: DRoute['segs']) => toRoutes({ version: 1, gaugeStuds: 4, routes: [{ name: 'A', x: 0, y: 0, heading: 0, segs }] });

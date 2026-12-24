@@ -1077,8 +1077,20 @@ function buildLevel(w: Wasm, design: Design, report: (what: string, frac: number
   const ballastJoint = o.joint === 'axle' || o.joint === 'flataxle' ? 'flataxle' as const : 'butt' as const;
   const runs: (ReturnType<typeof buildOne> | undefined)[] = [];
   let planned = false;
-  for (const [k, d, part] of [[0, { ...design, options: { ...one, ballast: 'none' as const } }, 'track'], [1, { ...design, options: { ...one, joint: ballastJoint } }, 'ballast']] as const) {
-    try { runs.push(buildOne(w, d, (t, f) => report(t, (k + f) / 2), k === 0 ? early : undefined, { ...opts, part })); } catch (e) { if (e !== PLANNED) throw e; planned = true; runs.push(undefined); }
+  // (where the track's cut, on sleepers, its bed is kept across the cut, over the gaps between them, and where its pieces
+  // join their end connectors are bed: worked out as the track's own build does, with no part made, for the ballast's
+  // seat. The joints are known from the plan, at once; the cuts only once a section's built to see where it's cut)
+  const trackD = { ...design, options: { ...one, ballast: 'none' as const } };
+  const keptBy = (joints: boolean) => {
+    let beds: BedKept[] | undefined;
+    return () => {
+      if (!beds) { beds = []; try { buildOne(w, trackD, () => {}, undefined, { part: 'track', beds: { put: beds, joints } }); } catch (e) { if (e !== BEDS_ONLY) throw e; } }
+      return beds;
+    };
+  };
+  const trackKept = { joints: keptBy(true), cuts: keptBy(false), joint: o.joint };
+  for (const [k, d, part] of [[0, trackD, 'track'], [1, { ...design, options: { ...one, joint: ballastJoint } }, 'ballast']] as const) {
+    try { runs.push(buildOne(w, d, (t, f) => report(t, (k + f) / 2), k === 0 ? early : undefined, { ...opts, part, ...(k === 1 && o.sleepers === 'sleepers' && { trackKept }) })); } catch (e) { if (e !== PLANNED) throw e; planned = true; runs.push(undefined); }
   }
   if (planned) throw PLANNED;
   const [a, b] = runs as ReturnType<typeof buildOne>[];
@@ -1834,6 +1846,10 @@ interface PieceBuild {
   free?: { whole: Man; merge: Man }[];
   /** (the ballast printed apart, alone) room each side round the track in its seat, mm: what's laid by hand is the track's, and has its room here */
   seatTol?: number;
+  /** (its part's build only to say where the track keeps its bed at its cuts, buildOne beds) put here */
+  beds?: { put: BedKept[]; /** only where its pieces join (from the plan, no section built), else only along its cuts */ joints: boolean };
+  /** (the ballast printed apart, alone, the track over it on sleepers) where the track has bed between its sleepers: where its pieces join, and at its cuts; key: what the cuts are worked out from, for the cache keys */
+  trackKept?: { joints: () => BedKept[]; cuts: () => BedKept[]; key: string };
   /** with them: where every track's sleepers lie, in plan (its band): a bit of one off every band that touches a part is that part's */
   bands?: CS;
   /** and where the tracks' own running rails are (each 4 mm either side of its line): what's laid by hand gives way there,
@@ -2151,10 +2167,29 @@ function cutOff(b: PieceBuild, m: Man, at?: Keep[]): boolean {
   return arena(b.w, () => flat(b.w, m).decompose().some((x) => { const v = x.volume(); return v > 5 && v < CUT_OFF && by(x); }), () => []);
 }
 
+/** Cut lines across a box as the stretches of bed kept along them (BedKept). */
+const linesIn = (lines: CutLine[], r: number[]): BedKept[] => lines.map((L) => (L.d[0] !== 0 ? { p: [r[0], L.p[1]], d: [1, 0], len: r[2] - r[0] } : { p: [L.p[0], r[1]], d: [0, 1], len: r[3] - r[1] }));
+/** A stretch of bed across a track where two of its pieces join, at P. */
+const bedAcross = (rt: Route, P: Pose, sl: number): BedKept => {
+  const hw = sleeperLenOf(rt, sl) / 2, p = poseToWorld(P, [-hw, 0]), h = (P[2] * Math.PI) / 180;
+  return { p: [p[0], p[1]], d: [Math.cos(h), Math.sin(h)], len: 2 * hw, joint: [P[0], P[1]] };
+};
+/** (the ballast printed apart) Those of the track's stretches of bed (PieceBuild.trackKept) over a piece of it, in a box round the piece, with the seat's room round them; not a joint where the piece has an end too (ends). */
+const keptOver = (kept: BedKept[], box: number[], ends: Pose[]): BedKept[] => kept.filter((q) => {
+  if (q.joint && ends.some((e) => Math.hypot(e[0] - q.joint![0], e[1] - q.joint![1]) < 1)) return false;
+  const e = [q.p[0] + q.d[0] * q.len, q.p[1] + q.d[1] * q.len];
+  return [0, 1].every((k) => Math.min(q.p[k], e[k]) < box[k + 2] + 10 && Math.max(q.p[k], e[k]) > box[k] - 10);
+}).map((q) => ({ ...q, reach: SEAT_REACH }));
+/** (mm) How much bigger than its tracks' beds a piece can be: a lever's arm out at either side. */
+const ARM_OUT = 96;
+/** Is a piece in a box this big near enough the print bed's size that the track in it may be cut? */
+const nearlyTooBig = (o: { printBedX: number; printBedY: number }, box: number[]) => { const w2 = box[2] - box[0] + ARM_OUT, h2 = box[3] - box[1] + ARM_OUT; return !((w2 <= o.printBedX && h2 <= o.printBedY) || (w2 <= o.printBedY && h2 <= o.printBedX)); };
+
 /** rebuild: (sleepers) the piece built again with the bed kept across the cut lines (crossing.ts bedAt). */
 function addTrack(b: PieceBuild, name: string, world0: Man, pieceRoutes: Route[], size?: string, rebuild?: (lines: CutLine[]) => Man, after: [number, number][] = []) {
   const { w, scad, o, track, cut: cx } = b, bp = cx.bp;
   const bb = world0.boundingBox(), r: Rect = [bb.min[0], bb.min[1], bb.max[0], bb.max[1]];
+  if (b.beds && (b.beds.joints || !rebuild || (!bp && cx.fitsBed(world0)))) return;
   if (!bp && cx.fitsBed(world0)) { const lm = labelled(b, standStuds(b, world0, after), pieceRoutes, size); return add(b, name, TRACK_COLOR, lm, lm); }
   // too big for the print bed (or at the baseplate edges): cut across the
   // track (tiles.ts planCuts), each part joined to the next like LEGO track
@@ -2164,6 +2199,7 @@ function addTrack(b: PieceBuild, name: string, world0: Man, pieceRoutes: Route[]
     // (with Parts join with: Straight cuts, the baseplate edges too)
     const lj = (v: number) => (o.joint === 'butt' ? {} : plan.edges?.has(v) ? { joint: 'axle' as const } : plan.combs?.has(v) ? { comb: true } : {});
     const lines: CutLine[] = [...plan.xs.map((x): CutLine => ({ p: [x, 0], d: [0, 1], ...lj(x) })), ...plan.ys.map((y): CutLine => ({ p: [0, y], d: [1, 0], ...lj(y) }))];
+    if (b.beds) { b.beds.put.push(...linesIn(lines, r)); return { plan, all: [] as Man[] }; }
     b.prog.steps++; b.prog.step(plan.why === 'bed' ? `Cutting ${name} to fit the print bed` : `Cutting ${name} at the baseplate edges`);
     const world = rebuild && lines.length ? rebuild(lines) : world0;
     const cut = cached(`cut:${bp}:${o.joint}:${JSON.stringify(track.o.studGrid ?? 0)}:${o.tongueRails ?? 'all'}:${JSON.stringify(lines)}:${JSON.stringify(pieceRoutes)}:${sizeKey(world)}`, () => arena(w, () => { const holes: Keep[] = [], taken: JointAt[] = []; return { cells: cutPiece(scad, track, world, pieceRoutes, lines, cx.join.joint, cx.join.flatRails, cx.noTongue, holes as [number, number, number][], cx.fitsBed, taken), holes, taken }; }, (r2) => r2.cells), true);
@@ -2182,6 +2218,7 @@ function addTrack(b: PieceBuild, name: string, world0: Man, pieceRoutes: Route[]
   // (a part left that's no more than a track's end connector, or loose: cut again clear of the ends of tracks inside it, if
   // that fits the bed and leaves none: endsInside)
   let done = cutUp([]);
+  if (b.beds) return;
   const ends = b.sleepered ? endsInside(b, pieceRoutes, r) : [];
   if (ends.length && done.all.some((m) => cutOff(b, m, ends))) {
     const better = cutUp(ends);
@@ -2375,6 +2412,11 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
   (b.overlay.joints ??= []).push(...plan.pieces.flatMap(([i, a]) => (a > 0 ? [[routePose(all[i], a)[0], routePose(all[i], a)[1]] as [number, number]] : [])));
   for (const sm of plan.seams) b.bedWarnings.add(sm.kind === 'blocked' ? `a table's seam crosses points or a crossing at ${st(sm.at)} (studs): the track isn't cut there (move the table's edge)`
     : `a table's seam at ${st(sm.at)} (studs) isn't where two track pieces join: the piece there is printed in two (move the table's edge to a joint to buy it)`);
+  // (only where its pieces join: their end connectors, bed there)
+  if (b.beds?.joints) {
+    for (const [i, a] of plan.pieces) if (a > 0) b.beds.put.push(bedAcross(all[i], routePose(all[i], a), track.c.sleeperLen));
+    return;
+  }
   const gridPose = b.gridPose;
   const gives = cornersGiven(b, all, plan, splits, solSplits);
   b.prog.steps += plan.sections.length;
@@ -2441,7 +2483,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
     const cMid = (lo[ac] + hi[ac]) / 2, axis = (ac === 0 ? 0 : 1) as 0 | 1;
     const got = pathSplit(scad, m, rts, track.c.railOffset, cx.pointsAvoid, axis, cMid, { join, window: [cMid - 48, cMid + 48] });
     if (!got || got.parts.length < 2) return undefined;
-    const bedAt: { p: [number, number]; d: [number, number]; len: number }[] = got.runs.map((r) => ({ p: r.p, d: r.d, len: r.len }));
+    const bedAt: BedKept[] = got.runs.map((r) => ({ p: r.p, d: r.d, len: r.len }));
     return { path: got.path, axis, bedAt };
   };
   /**
@@ -2549,17 +2591,34 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
     // are shaped round the bought one's, as the next piece's end goes in a bought switch's)
     const baseAs = b.boughtSw.filter((bs) => bs.kind === BRICKTRACKS_SWITCH_BASE_A && (() => { const r = routesBox(bs.legs, 64); return r[0] <= sb[2] && r[2] >= sb[0] && r[1] <= sb[3] && r[3] >= sb[1]; })());
     const give = gives.get(si);
+    // (the ballast alone: where the track's pieces over it join, and whether that track may be cut here)
+    const ends = rts.flatMap((rt) => [routePose(rt, 0), routePose(rt, routeLength(rt))]);
+    // (and where the ballast's join and the track runs on over them: its sleepers there, a sleeper and a half in, stand where the seat has an end connector)
+    const runsOn = (P: Pose) => !b.trackKept!.joints().some((q) => Math.hypot(q.joint![0] - P[0], q.joint![1] - P[1]) < 1);
+    const joins = !b.trackKept || apart ? [] : [...keptOver(b.trackKept.joints(), sb, ends),
+      ...ps.flatMap(([i, a, b2]) => [a, b2].filter((s2) => s2 > 0 && s2 < routeLength(all[i])).map((s2) => routePose(all[i], s2)).filter(runsOn).map((P) => ({ ...bedAcross(all[i], P, track.c.sleeperLen), reach: SEAT_REACH_END })))];
+    const overCuts = !!b.trackKept && !apart && (hps.length > 0 || jcs.length > 0 || nearlyTooBig(o, sb));
     const sk = `sec:${JSON.stringify({ rts, cChecks, ...(baseAs.length > 0 && { ba: baseAs.map((bs) => bs.legs) }), m: mine.map((x) => [x.key, x.inner, x.bladeCuts.map(([i]) => i)]), copt, g: b.grooveCuts.length || b.grooveKeeps.length ? b.grooveEdits : 0, di: [...secInner],
-      gp: gridPose, bp, bxy: [o.baseplateX, o.baseplateY], joint: o.joint, ...(apart && { seat: o.trackFitTol ?? 0.2, seated, bb: o.boughtBallast }), ...(o.ballast !== 'none' && (b.boughtSw.length || seated) && { sw: groundKey(b, routesBox(rts, bandHalf + 64), seated) }), bed: [o.printBedX, o.printBedY], zs, ...(b.boughtSw.length > 0 && { pt: partingsNear(b, sb) }), ...((b.labelOn || b.labels) && { lab: [o.labelText, o.labelSize, o.labelGauge, o.labelParts, base + si + 1, ...(b.labels ? [b.labels] : [])] }), ...(hps.length > 0 && { hps }), ...(jcs.length > 0 && { jcs, no: b.overlay.cutting?.no.moving }), ...(groups && { groups }), ...(fuse.size > 0 && { fuse: [...fuse] }), ...(give && { give }) })}`;
+      gp: gridPose, bp, bxy: [o.baseplateX, o.baseplateY], joint: o.joint, ...(apart && { seat: o.trackFitTol ?? 0.2, seated, bb: o.boughtBallast }), ...(o.ballast !== 'none' && (b.boughtSw.length || seated) && { sw: groundKey(b, routesBox(rts, bandHalf + 64), seated) }), bed: [o.printBedX, o.printBedY], zs, ...(b.boughtSw.length > 0 && { pt: partingsNear(b, sb) }), ...((b.labelOn || b.labels) && { lab: [o.labelText, o.labelSize, o.labelGauge, o.labelParts, base + si + 1, ...(b.labels ? [b.labels] : [])] }), ...(hps.length > 0 && { hps }), ...(jcs.length > 0 && { jcs, no: b.overlay.cutting?.no.moving }), ...(groups && { groups }), ...(fuse.size > 0 && { fuse: [...fuse] }), ...(give && { give }), ...(joins.length > 0 && { joins }), ...(overCuts && { tk: b.trackKept!.key }) })}`;
+    // (only where it keeps its bed at its cuts: along the hand paths, and across its middle where it's cut there)
+    const alongPaths = (cs: { pts: [number, number][] }[]) => cs.flatMap((hp) => hp.pts.slice(1).flatMap((q, k): BedKept[] => { const a = hp.pts[k], len = Math.hypot(q[0] - a[0], q[1] - a[1]); return len > 0.05 ? [{ p: a, d: [(q[0] - a[0]) / len, (q[1] - a[1]) / len], len }] : []; }));
+    if (b.beds) {
+      if (apart) return;
+      if (hps.length || jcs.length) { b.beds.put.push(...alongPaths([...hps, ...jcs])); return; }
+      if (bp || !nearlyTooBig(o, routesBox(rts, bandHalf))) return;
+      const got = arena(w, () => { const m = networkBody(scad, rts, { crossings: [], grooves: [], splits: [], checkRails: cChecks }, copt, mine, undefined, { gridPose, innerEnds: secInner, ...(groups && { groups }), ...(fuse.size && { fuse }) }); return fitsBed(m) ? undefined : (lengthwiseCut(m, rts) ?? middleCut(m, sec, endKeeps(m, true)))?.bedAt; }, () => []);
+      if (got) b.beds.put.push(...got);
+      return;
+    }
     let part: { ms: (Baked & { id?: string; lego?: LegoPart[]; seats?: Pose[] })[]; grips: [number, number][]; paths?: HandPathDone[]; joints?: { id: string; made: boolean }[] };
     const cost = rts.reduce((t, rt) => t + routeLength(rt), 0) + 400 * mine.length;
-    try { part = b.job(sk, cost, () => arena(w, () => {
+    try { part = b.job(sk, cost, () => { const beds = overCuts ? [...joins, ...keptOver(b.trackKept!.cuts(), sb, ends)] : joins; return arena(w, () => {
       const grips: [number, number][] = [];
       const cuts = b.grooveCuts.filter((m) => { const bb = m.boundingBox(); return rts.some((rt) => { const b2 = routesBox([rt], bandHalf + 8); return bb.max[0] >= b2[0] && bb.min[0] <= b2[2] && bb.max[1] >= b2[1] && bb.min[1] <= b2[3]; }); });
       const keeps = b.grooveKeeps.filter((m) => { const bb = m.boundingBox(); return rts.some((rt) => { const b2 = routesBox([rt], bandHalf + 8); return bb.max[0] >= b2[0] && bb.min[0] <= b2[2] && bb.max[1] >= b2[1] && bb.min[1] <= b2[3]; }); });
       // (the studs stood on its parts once it's cut: standStuds)
       const after: [number, number][] = [];
-      const buildBody0 = (bedAt?: { p: [number, number]; d: [number, number]; len?: number }[]) => { grips.length = 0; after.length = 0; return networkBody(scad, rts, { crossings: [], grooves: [], splits: [], checkRails: cChecks }, copt, mine, grips, { cuts, keeps, gridPose, innerEnds: secInner, after, ...(bedAt && { bedAt }), ...(groups && { groups }), ...(fuse.size && { fuse }) }); };
+      const buildBody0 = (bedAt: { p: [number, number]; d: [number, number]; len?: number; reach?: number }[] | undefined = beds.length ? beds : undefined) => { grips.length = 0; after.length = 0; return networkBody(scad, rts, { crossings: [], grooves: [], splits: [], checkRails: cChecks }, copt, mine, grips, { cuts, keeps, gridPose, innerEnds: secInner, after, ...(bedAt && { bedAt }), ...(groups && { groups }), ...(fuse.size && { fuse }) }); };
       const buildBody = (bedAt?: { p: [number, number]; d: [number, number]; len?: number }[]) => { const m0 = buildBody0(bedAt), m = give ? cornersOff(b, m0, give) : m0; return b.free?.length ? withFree(b, m) : m; };
       // (bought pieces: each as bought, track only (LEGO's sleepers, as both make theirs); on ballast, the section's ballast
       // printed alone, seated for them all, cut for the bed if it has to be)
@@ -2618,7 +2677,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
       // (stage 4: what's laid by hand that lies over this section joins it before it's cut, so a cut across it cuts it as
       // the track's own rails are cut; and its parts are baked as they are)
       const freeIn = !!b.free?.length;
-      let body = step(() => buildBody(lined.length && b.sleepered ? lined.flatMap((hp) => hp.pts.slice(1).flatMap((q, k) => { const a = hp.pts[k], len = Math.hypot(q[0] - a[0], q[1] - a[1]); return len > 0.05 ? [{ p: a, d: [(q[0] - a[0]) / len, (q[1] - a[1]) / len] as [number, number], len }] : []; })) : undefined));
+      let body = step(() => buildBody(lined.length && b.sleepered ? alongPaths(lined) : undefined));
       // (on ballast, its ballast clear of a bought switch's beside it, which is a part of its own: up to the sleepers' top)
       if (o.ballast !== 'none' && b.boughtSw.length) {
         const whole0 = body;
@@ -2699,7 +2758,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
       // (no stud stood on it where the bought end is, nor where one would be cut: whole studs only, studs.ts)
       const clearCs = views?.project(), standClear = clearCs ? standAt.filter((q) => clearCs.intersect(w.CrossSection.circle(track.c.postD / 2 + 0.2, 16).translate(q)).area() === 0) : standAt;
       return { ms: kept.map((m, k) => arena(w, () => ({ ...bake(b, labelled(b, standStuds(b, shaped(m), standClear), rts, kept.length > 1 ? undefined : sizeOf(rts), id(k)), freeIn), ...(b.labelOn && { id: id(k) }) }), () => [])), grips, ...(pathsDone && { paths: pathsDone }), ...(jointsDone && { joints: jointsDone }) };
-    }, () => []), { ms: [], grips: [] }); } catch (err) {
+    }, () => []); }, { ms: [], grips: [] }); } catch (err) {
       if (kernelBroke(err)) throw err;
       b.bedWarnings.add(`section ${si + 1} of ${name} failed to build: ${err instanceof Error ? err.message : String(err)}`);
       return;
@@ -2738,6 +2797,7 @@ function tiled(b: PieceBuild, name: string, all: Route[], checks: CheckRail[], s
   // (a section many beds big is tiled whatever its length: bought track cut into its pieces left a throat's section short
   // of it, built whole, and the kernel ran out of memory)
   if (!big && all.reduce((t, rt) => t + routeLength(rt), 0) < TILE_OVER) return false;
+  if (b.beds) { if (b.sleepered && !b.beds.joints) b.beds.put.push(...linesIn([...plan.xs.map((x): CutLine => ({ p: [x, 0], d: [0, 1] })), ...plan.ys.map((y): CutLine => ({ p: [0, y], d: [1, 0] }))], bx)); return true; }
   const cs = tileBlocks(plan, bx, BLOCK).filter((R) => R[2] > bx[0] && R[0] < bx[2] && R[3] > bx[1] && R[1] < bx[3]);
   const gridPose = b.gridPose;
   const splitBoxes = splits.map((sp) => [...sp.adds, ...sp.cuts, sp.stock].map((m) => m.boundingBox()));
@@ -2775,15 +2835,15 @@ function tiled(b: PieceBuild, name: string, all: Route[], checks: CheckRail[], s
     // it by what each is made from, network.ts SplitParts key; where no rail-end tongue goes, near it))
     const zs = cx.zones.filter((z) => z.box[2] >= R[0] - MARGIN && z.box[0] <= R[2] + MARGIN && z.box[3] >= R[1] - MARGIN && z.box[1] <= R[3] + MARGIN).map((z) => [z.rt.id, z.s0, z.s1, z.box]);
     const tk = `tile:${JSON.stringify({ r: cr.routes, c: cr.checks, i: [...tileInner], ...(tileFuse.size > 0 && { fu: [...tileFuse] }), R, lines, near: tileSplits.map((sp) => [sp.key, sp.inner, sp.bladeCuts.map(([i]) => i)]),
-      copt, joint: o.joint, tongueRails: o.tongueRails, g: b.grooveCuts.length || b.grooveKeeps.length ? b.grooveEdits : 0, gp: gridPose, bed: [o.printBedX, o.printBedY], zs, ...(b.boughtSw.length > 0 && { pt: partingsNear(b, kbox) }), ...(nearSw && { sw: groundKey(b, kbox) }), ...((b.labelOn || b.labels) && { lab: [o.labelText, o.labelSize, o.labelGauge, o.labelParts, base + ci + 1, ...(b.labels ? [b.labels] : [])] }) })}`;
+      copt, joint: o.joint, tongueRails: o.tongueRails, g: b.grooveCuts.length || b.grooveKeeps.length ? b.grooveEdits : 0, gp: gridPose, bed: [o.printBedX, o.printBedY], zs, ...(b.boughtSw.length > 0 && { pt: partingsNear(b, kbox) }), ...(nearSw && { sw: groundKey(b, kbox) }), ...(b.trackKept && { tk: b.trackKept.key }), ...((b.labelOn || b.labels) && { lab: [o.labelText, o.labelSize, o.labelGauge, o.labelParts, base + ci + 1, ...(b.labels ? [b.labels] : [])] }) })}`;
     let part: { ms: (Baked & { id?: string; bought?: boolean })[]; grips: [number, number][] };
     // (how long it takes, about: its track, and points most of all)
     const cost = cr.routes.reduce((t, rt) => t + routeLength(rt), 0) + 400 * near.length;
-    try { part = b.job(tk, cost, () => arena(w, () => {
+    try { part = b.job(tk, cost, () => { const beds = b.trackKept ? keptOver(b.trackKept.cuts(), kbox, []) : []; return arena(w, () => {
       const grips: [number, number][] = [], after: [number, number][] = [];
       // (each step's leftovers let go as it's done, as a section's)
       const step = <T extends Man | Man[]>(f: () => T): T => arena(w, f, (r) => (Array.isArray(r) ? r : [r]));
-      const body0 = step(() => networkBody(scad, cr.routes, { crossings: [], grooves: [], splits: [], checkRails: cr.checks }, copt, tileSplits, grips, { cuts: tileCuts, keeps: tileKeeps, innerEnds: tileInner, gridPose, after, ...(b.sleepered && { bedAt: lines }), ...(tileFuse.size > 0 && { fuse: tileFuse }) }));
+      const body0 = step(() => networkBody(scad, cr.routes, { crossings: [], grooves: [], splits: [], checkRails: cr.checks }, copt, tileSplits, grips, { cuts: tileCuts, keeps: tileKeeps, innerEnds: tileInner, gridPose, after, ...(b.sleepered ? { bedAt: lines } : beds.length > 0 && { bedAt: beds }), ...(tileFuse.size > 0 && { fuse: tileFuse }) }));
       const body = nearSw ? step(() => yielded(b, body0, switchKeepOut(b, kbox), PLATE_H + 0.01)) : body0;
       const holes: [number, number, number][] = [], taken: JointAt[] = [];
       const got = step(() => cutPiece(scad, track, body, cr.routes, lines, join.joint, join.flatRails, cx.noTongue, holes, cx.fitsBed, taken).filter((m) => {
@@ -2798,7 +2858,7 @@ function tiled(b: PieceBuild, name: string, all: Route[], checks: CheckRail[], s
       const fit = cx.fitter(cr.routes, holes, taken), parts = step(() => cx.rehome(cx.whole(body, got.filter((m) => m.numTri() > 0).flatMap((m) => step(() => fit(m)))))).flatMap((m) => partedAtSwitches(b, m));
       return { ms: parts.map((m, k) => arena(w, () => ({ ...bake(b, labelled(b, standStuds(b, b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip), after), cr.routes, undefined, `${base + ci + 1}-${k + 1}`)), ...(b.labelOn && { id: `${base + ci + 1}-${k + 1}` }) }), () => [])),
         grips: grips.filter((q) => q[0] > R[0] && q[0] <= R[2] && q[1] > R[1] && q[1] <= R[3]) };
-    }, () => []), { ms: [], grips: [] }); } catch (err) {
+    }, () => []); }, { ms: [], grips: [] }); } catch (err) {
       if (kernelBroke(err)) throw err; // (the kernel's broken now: no use carrying on)
       b.bedWarnings.add(`part ${ci + 1} of ${name} (x ${Math.max(R[0], bx[0]).toFixed(0)} to ${Math.min(R[2], bx[2]).toFixed(0)}, y ${Math.max(R[1], bx[1]).toFixed(0)} to ${Math.min(R[3], bx[3]).toFixed(0)}) failed to build: ${err instanceof Error ? err.message : `kernel error ${String(err)}`}`);
       return;
@@ -3250,8 +3310,17 @@ function twoEndedParts(b: PieceBuild, bought: BoughtSwitch[]) {
   }
 }
 
+/** (mm) A stretch the track on sleepers keeps its bed along, across the gaps between them: a cut's, from p along d (crossing.ts bedAt). */
+type BedKept = { p: [number, number]; d: [number, number]; len: number; reach?: number; /** it's where two pieces of the track join, at this place (their end connectors): only for ballast with no joint of its own there */ joint?: [number, number] };
+/** (mm) How far either side of the cut the seat has room for that bed: more than the bed's own 10, as its edge is found in steps of 2 mm along each piece of track, which the ballast's aren't all the same as. */
+const SEAT_REACH = 12;
+/** (mm) And at an end of the ballast's own that the track runs on over: past the sleeper beside it, two studs in. */
+const SEAT_REACH_END = 18;
+/** Thrown by a build that only wanted where the track keeps its bed at its cuts (buildOne beds), once it has them. */
+const BEDS_ONLY = { bedsOnly: true };
+
 /** One build: the track with its ballast (part undefined), or, printed apart, the ballast alone with its seat ('ballast'; the track is the build without ballast). */
-function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number) => void, early: ((overlay: unknown) => void) | undefined, opts: BuildOpts & { part?: 'track' | 'ballast' }) {
+function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number) => void, early: ((overlay: unknown) => void) | undefined, opts: BuildOpts & { part?: 'track' | 'ballast'; /** (the track's part) only where it has bed between its sleepers (PieceBuild.beds), then BEDS_ONLY thrown */ beds?: PieceBuild['beds']; /** (the ballast's part) those of the track over it, each worked out when first asked for; joint: how the track's cuts join */ trackKept?: { joints: () => BedKept[]; cuts: () => BedKept[]; joint?: string } }) {
   const plan = opts.plan;
   const alone = opts.part === 'ballast';
   const job = <T>(key: string, cost: number, f: () => T, none: T): T => {
@@ -3413,7 +3482,8 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
   for (const wn of squareWarnings(design, designJoints(design))) bedWarnings.add(wn);
   const labelOn = o.ballast !== 'none' && o.bottomStyle === 'float' && !!o.labelText?.trim();
   const b: PieceBuild = { w, scad, o, gaugeStuds: design.gaugeStuds, track, cut, prog, pieces: [], volume: 0, bedWarnings, overlay, job,
-    ...(alone && { seatTol: o.trackFitTol ?? 0.2 }),
+    ...(alone && { seatTol: o.trackFitTol ?? 0.2 }), ...(opts.beds && { beds: opts.beds }),
+    ...(opts.trackKept && { trackKept: { ...opts.trackKept, key: JSON.stringify([opts.trackKept.joint, netKey, design.tables, handCuts, cutPaths?.cut, jointCutList]) } }),
     ...(design.expert?.free?.length && { free: freeSolids(scad, design.expert.free, o.sleeperWidthStuds ?? 2), bands: trackBands(scad, routes, track.c.sleeperLen), railLines: railLines(scad, routes, track.c.railOffset) }),
     labelOn, ...(o.ballast !== 'none' && o.bottomStyle === 'float' && design.expert?.labels?.length && { labels: design.expert.labels }), ...(opts.mark && { mark: opts.mark, markBoth: opts.markBoth }), num: { part: 0, sec: 0 }, alongTrack, gridPose, sleepered, bufs, grooveCuts, grooveKeeps, grooveEdits: tw.groove, dropInner, tables: design.tables ?? [], boughtSw: bought, trackRoutes: routes, ...(handCuts && { handCuts }), ...(cutPaths?.cut.length && inLengths && { cutPaths: cutPaths.cut }), ...(jointCutList.length > 0 && { jointCuts: jointCutList, jointGroups: { routes: jointRoutes, group: trackGroups(jointRoutes, jointHalves) } }) };
   if (network) {
@@ -3445,6 +3515,8 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
   early?.(overlay);
   if (opts.planOnly) throw PLAN_ONLY;
 
+  // (a piece built whole, the ballast alone: its seat with room for the bed the track over it keeps at its cuts)
+  const overWhole = (rts: Route[]) => { const box = routesBox(rts, cut.bandHalf); return b.trackKept && (cut.bp || nearlyTooBig(o, box)) ? keptOver(b.trackKept.cuts(), box, []) : []; };
   if (net) {
     prog.steps = 3;
     prog.step(`Building the piece with its ${sol.splits.length} points`);
@@ -3455,7 +3527,7 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
     if (inLengths) sectioned(b, 'track', routes, sol.checkRails, net.splits, secSplits, copt, netKey);
     else if (!tiled(b, 'track', routes, sol.checkRails, net.splits, copt)) {
       if (plan) throw PLANNED; // (built whole: nothing to share out)
-      const whole = cached(`net:${netKey}`, () => { const grips: [number, number][] = [], after: [number, number][] = []; return { body: networkBody(scad, routes, sol, copt, net.splits, grips, { cuts: grooveCuts, keeps: grooveKeeps, innerEnds: dropInner(routes), after }), grips, after }; }, true);
+      const kept = overWhole(routes), whole = cached(`net:${netKey}${kept.length ? JSON.stringify(kept) : ''}`, () => { const grips: [number, number][] = [], after: [number, number][] = []; return { body: networkBody(scad, routes, sol, copt, net.splits, grips, { cuts: grooveCuts, keeps: grooveKeeps, innerEnds: dropInner(routes), after, ...(kept.length > 0 && { bedAt: kept }) }), grips, after }; }, true);
       overlay.grips.push(...whole.grips);
       if (layered) {
         // (prototype) in two layers: the lower one and the deck, each cut for the bed on its own
@@ -3467,6 +3539,7 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
         lidParts.forEach((m, k) => add(b, `points${lidParts.length > 1 ? k + 1 : ''}-lid`, TRACK_COLOR, m, m));
       } else addTrack(b, 'track', whole.body, routes, undefined, sleepered ? (ls) => cached(`netcut:${netKey}:${JSON.stringify(ls)}`, () => networkBody(scad, routes, sol, copt, net.splits, [], { cuts: grooveCuts, keeps: grooveKeeps, innerEnds: dropInner(routes), bedAt: ls }), true) : undefined, whole.after);
     }
+    if (opts.beds) throw BEDS_ONLY;
     if (plan) { boughtSwitches(b, bought, copt, gridPose); throw PLANNED; }
     // (each points set's moving parts baked, by what they're made from: an edit bakes only the ones it changes)
     for (const sp of net.splits) {
@@ -3485,7 +3558,7 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
   if (restSol) {
     prog.step('Building the track');
     const restKey = JSON.stringify({ rest, copt, solverOpts, tw, gridPose });
-    const whole = () => cached(`cx:${restKey}`, () => { const grips: [number, number][] = []; return { m: crossingPiece(scad, rest, copt, restSol, grips, { cuts: grooveCuts, keeps: grooveKeeps, innerEnds: dropInner(rest), gridPose }), grips }; }, true);
+    const whole = () => { const kept = overWhole(rest); return cached(`cx:${restKey}${kept.length ? JSON.stringify(kept) : ''}`, () => { const grips: [number, number][] = []; return { m: crossingPiece(scad, rest, copt, restSol, grips, { cuts: grooveCuts, keeps: grooveKeeps, innerEnds: dropInner(rest), gridPose, ...(kept.length > 0 && { bedAt: kept }) }), grips }; }, true); };
     if (inLengths) sectioned(b, 'track', rest, restSol.checkRails, [], [], copt, restKey);
     else if (pc.rest.length > 1 && tiled(b, 'track', rest, restSol.checkRails, [], copt)) { /* built in tiles */ }
     else if (plan) throw PLANNED;
@@ -3493,7 +3566,7 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
     else if (pc.rest.length > 1 || cut.bp || cut.fitsBed(whole().m)) {
       overlay.grips.push(...whole().grips);
       addTrack(b, 'track', whole().m, rest, sizeOf(rest), sleepered ? (ls) => cached(`cxcut:${restKey}:${JSON.stringify(ls)}`, () => crossingPiece(scad, rest, copt, restSol, [], { cuts: grooveCuts, keeps: grooveKeeps, innerEnds: dropInner(rest), bedAt: ls, gridPose }), true) : undefined);
-    } else {
+    } else if (!opts.beds) {
       // A plain track longer than the bed: in equal lengths, joined like
       // LEGO track pieces (rail-end tongues, peg and clip), each fitting it.
       const rt = pc.rest[0], L = routeLength(rt);
@@ -3522,6 +3595,7 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
       }
     }
   }
+  if (opts.beds) throw BEDS_ONLY;
   if (plan) { boughtSwitches(b, bought, copt, gridPose); throw PLANNED; }
   buildSwitches(b, pc.switches, routes, params, layered);
   boughtSwitches(b, bought, copt, gridPose);
