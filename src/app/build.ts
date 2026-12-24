@@ -1700,9 +1700,10 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
   const rehome = (ps: Man[], dropLoose = false): Man[] => {
     if (ps.length < 2) return ps;
     const bodiesOf = (x: Man) => flat(w, x).decompose().filter((y) => y.volume() > 0.01).sort((p2, q2) => q2.volume() - p2.volume());
-    // (how many bodies a part is, counted once till it takes a bit; each try let go of as it's done: kept till the end, a
-    // hundred bits tried on five big parts were all the memory the kernel has)
-    const count = (x: Man) => arena(w, () => bodiesOf(x).length, () => []), counts = new Map<number, number>();
+    // (how many bodies a part is, counted once till it takes a bit, from its mesh: taken apart to be counted, a tenth of
+    // the narrow-gauge star's build went on it. Each try is let go of as it's done: kept till the end, a hundred bits
+    // tried on five big parts were all the memory the kernel has)
+    const counts = new Map<number, number>();
     const out = [...ps], loose: { from: number; chip: Man }[] = [];
     out.forEach((p2, i) => {
       // (looked at from its mesh first: decomposing every part, most of them one body, moved every file's triangles)
@@ -1719,8 +1720,8 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
       let to = -1;
       for (let i = 0; i < out.length && to < 0; i++) {
         if (i === from || !near(out[i], cb)) continue;
-        if (!counts.has(i)) counts.set(i, count(out[i]));
-        const u = arena(w, () => { const u2 = scad.union([out[i], chip]); return count(u2) === counts.get(i) ? u2 : undefined; }, (r) => (r ? [r] : []));
+        if (!counts.has(i)) counts.set(i, bodyCount(out[i]));
+        const u = arena(w, () => { const u2 = scad.union([out[i], chip]); return bodyCount(u2) === counts.get(i) ? u2 : undefined; }, (r) => (r ? [r] : []));
         if (u) { out[i] = u; to = i; }
       }
       // (one no part takes, a cut's gap between them (a stepped path's 0.1 mm), is left out: the bed's a hair short
