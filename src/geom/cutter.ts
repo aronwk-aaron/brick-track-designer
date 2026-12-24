@@ -68,6 +68,11 @@ const STUD_LOOK = PLATE_H + 0.9;
 /** (mm) No rail-end tongue joint this near one an earlier cut made (jointsNear): each reaches 4.4 along its rail, its column 5.7. */
 const JOINT_GAP = 12;
 
+/** (mm) A line this near a track's end leaves the track whole past it (cutPiece tails): 8 studs. */
+const TAIL = 64;
+/** An end of a track: at 0, its start, else its end. */
+export interface TrackEnd { rt: Route; at: 0 | 1 }
+
 /** Where a cut put a rail-end tongue joint, or ('peg') a peg and clip in a hollow bed: for the cuts made after it. */
 export type JointAt = [number, number, 'peg'?];
 /** The pegs of those as places for a later straight cut to keep off (Keep): half of one would be on either part. */
@@ -290,7 +295,8 @@ const tongueOk = (t: Track) => (r: RailCross) => t.o.tongueMaxAngle === undefine
 /** noTongue: where no rail-end tongue may go (beside loose blades: a set of points' stretch), the rail cut plain there. */
 /** holes: where it puts axle holes, to keep later cuts clear of ([x, y, r] along each). */
 /** taken: where the cuts of this piece so far put rail-end tongue joints (none here within JOINT_GAP of one); this cut's are added. */
-export function cutPiece(s: Scad, t: Track, body: Man, routes: Route[], lines: CutLine[], joint: Joint = 'lego', flatRails = false, noTongue0?: (q: [number, number]) => boolean, holes?: [number, number, number][], fits?: (m: Man) => boolean, taken?: JointAt[]): Man[] {
+/** tails: ends of tracks inside the piece no line cuts off: a line that crosses such a track within TAIL of its end leaves its rails and its end connector whole, on the part they come from, where that still fits the bed (fits). */
+export function cutPiece(s: Scad, t: Track, body: Man, routes: Route[], lines: CutLine[], joint: Joint = 'lego', flatRails = false, noTongue0?: (q: [number, number]) => boolean, holes?: [number, number, number][], fits?: (m: Man) => boolean, taken?: JointAt[], tails: TrackEnd[] = []): Man[] {
   if (!lines.length) return [body];
   const noTongue = jointsNear(noTongue0, taken);
   const G = t.c.railOffset, half = t.c.sleeperLen / 2;
@@ -412,6 +418,28 @@ export function cutPiece(s: Scad, t: Track, body: Man, routes: Route[], lines: C
       if (a.area() <= 1 || b.area() <= 1) return [r];
       return [{ p: a, m: cellOf(a) }, { p: b, m: cellOf(b) }].filter(keep);
     });
+  }
+  // (tails: from where the line crosses the track to its end, its two rails' feet and its connector, are the cell's across
+  // the line, and the plan there its too, so no joint's put there. What else reaches in between, another track's
+  // sleepers, stays where it is)
+  if (fits) for (const { rt, at } of tails) {
+    const L = routeLength(rt), n = Math.ceil(TAIL), g = railOffsetOf(rt, G), hw = sleeperLenOf(rt, 2 * half) / 2, sAt = (d: number) => (at === 0 ? d : L - d), pt = (d: number, o = 0) => railPoint(rt, sAt(d), o) as [number, number];
+    if (L < TAIL + STUD) continue;
+    for (const f of frames) {
+      if (f.L.comb) continue;
+      // (each rail's own crossing, and the furthest of them from the end)
+      const cross = [-g, g].map((o) => { const v = (d: number) => f.toLocal(pt(d, o))[1]; for (let k = 1; k <= n; k++) if ((v(k - 1) < 0) !== (v(k) < 0)) return k; return undefined; });
+      if (cross.some((k) => k === undefined)) continue;
+      const d1 = Math.max(cross[0]!, cross[1]!) + 1, m = Math.ceil(d1 / 4), side = (o: number) => Array.from({ length: m + 1 }, (_, k) => pt((d1 * k) / m, o)), q0 = pt(d1 + 1), into = cellsR.find((c) => c.p.intersect(s.w.CrossSection.square([0.02, 0.02], true).translate(q0)).area() > 2e-4);
+      if (!into) continue;
+      const P = routePose(rt, sAt(0)), out = at === 0 ? -1 : 1, box = s.w.CrossSection.square([2 * hw + 0.2, STUD + 5]).translate([-hw - 0.1, out < 0 ? -5 : -STUD]).rotate(P[2]).translate([P[0], P[1]]);
+      const zone = s.w.CrossSection.union([box, ...[-g, g].map((o) => s.polygon([...side(o - TONGUE_HALF - 0.2), ...side(o + TONGUE_HALF + 0.2).reverse()]))]);
+      const from = cellsR.filter((c) => c !== into && c.p.intersect(zone).area() > 1);
+      const m2 = flat(s.w, s.union([into.m, ...from.map((c) => s.intersection(c.m, prism(zone)))]));
+      if (!from.length || !fits(m2)) continue;
+      for (const c of from) { c.m = flat(s.w, s.difference(c.m, [prism(zone)])); c.p = c.p.subtract(zone); }
+      into.m = m2; into.p = into.p.add(zone);
+    }
   }
   // (a cell under 2000 mm3, a corner the lines just clip (where two meet by the track's edge, a stud or two of bed),
   // or with a small piece of bed on its own in it: kept with the cell beside it across one line, if that still fits

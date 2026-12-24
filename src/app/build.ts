@@ -31,7 +31,7 @@ import type { CheckRail, Split } from '../route/solver';
 import { planSections } from './sections';
 import type { Route } from '../route/route';
 import { meetRoutes, type Move, movePose } from '../route/meet';
-import { cutPiece, type CutLine, facePlanes, type JointAt, jointKit, pegsKept, tidy } from '../geom/cutter';
+import { cutPiece, type CutLine, facePlanes, type JointAt, jointKit, pegsKept, tidy, type TrackEnd } from '../geom/cutter';
 import { type DesignCuts, designCuts, designPaths, handCutsFor } from './handcuts';
 import { type NoCut, gridPath, pathProblem, pathTracks } from './cutpaths';
 import { hasPartOwn, partGroups, withoutPartOwn } from './overrides';
@@ -1548,6 +1548,8 @@ function armPoints(sw: SwitchPiece): [number, number][] {
 
 /** A solid's size as a cache key's part: its volume, and its supports' (carried with it, not in its own). */
 const sizeKey = (m: Man) => `${m.volume().toFixed(3)}+${(supportsOf(m)?.volume() ?? 0).toFixed(3)}`;
+/** (mm) How far from a straight cut its joints take anything away: a comb's fingers reach 8, a rail tongue's column 5.7. */
+const JOINT_DEEP = 8.5;
 /** A part's corners with its supports' (x, y, z each): what lies on the print bed. */
 function cornersOf(m: Man): Float32Array {
   const sp = supportsOf(m), ms = [m, ...(sp ? [sp] : [])].map((x) => x.getMesh());
@@ -1763,13 +1765,14 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
     const bb = m.boundingBox(), pegs = any ? [] : pegsKept(taken).filter((q) => q[0] > bb.min[0] - 8 && q[0] < bb.max[0] + 8 && q[1] > bb.min[1] - 8 && q[1] < bb.max[1] + 8), off = [...keep, ...pegs];
     return { pegs: pegs.length > 0, ...planCuts([bb.min[0], bb.min[1], bb.max[0], bb.max[1]], o.printBedX, o.printBedY, 0, 0, 0, off.length ? [...pointsAvoid, ...off] : pointsAvoid, pieceRoutes, bandHalf, jointRoom, track.c.railOffset, crossings) };
   };
-  const bedCut = (m: Man, pieceRoutes: Route[], taken: JointAt[] = [], keep: Keep[] = [], after: [number, number][] = []): Man[] => {
+  /** tails: ends of its tracks the straight cuts don't take off, where the part they're left on fits the bed (cutter.ts cutPiece). */
+  const bedCut = (m: Man, pieceRoutes: Route[], taken: JointAt[] = [], keep: Keep[] = [], after: [number, number][] = [], tails: TrackEnd[] = []): Man[] => {
     if (fitsBed(m)) return [m];
     let plan = bedPlan(m, pieceRoutes, taken, keep);
     const cutAt = (cuts: [number[], number[]]) => {
       const took = [...taken];
       const lines: CutLine[] = [...cuts[0].map((x): CutLine => ({ p: [x, 0], d: [0, 1] })), ...cuts[1].map((y): CutLine => ({ p: [0, y], d: [1, 0] }))];
-      const holes: Keep[] = [], cells = lines.length ? cutPiece(scad, track, m, pieceRoutes, lines, join.joint, join.flatRails, noTongue, holes as [number, number, number][], fitsBed, took) : [m];
+      const holes: Keep[] = [], cells = lines.length ? cutPiece(scad, track, m, pieceRoutes, lines, join.joint, join.flatRails, noTongue, holes as [number, number, number][], fitsBed, took, tails) : [m];
       const fit = fitter(pieceRoutes, keep.length ? [...keep, ...holes] : holes, took);
       return { cuts, took, parts: cells.filter((c2) => c2.numTri() > 0).flatMap((c2) => fit(c2)) };
     };
@@ -1784,6 +1787,19 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
       const ws = whole(m, ps), l = studsLeft(scad, studs!, ws, r);
       return { ...l, whole: l.whole + ws.reduce((n, p2) => n + studsStanding(scad, track, p2, after).length, 0) };
     };
+    // (where a part didn't fit: a cut moved is only tried if every part could then. What's of the piece between the cuts,
+    // clear of their joints, is in the part whatever its joints take away; cut in full to see it, each try of a big section took a second)
+    const fitted = onFace && best.parts.every((p2) => fitsBed(p2)), corners = fitted === false ? cornersOf(m) : undefined;
+    const mayFit = (cuts: [number[], number[]]) => {
+      const cellOf = (v: number, vs: number[]) => (vs.some((c) => Math.abs(c - v) < JOINT_DEEP) ? -1 : vs.filter((c) => c < v).length), cells = new Map<number, number[]>();
+      for (let k = 0; k < corners!.length; k += 3) {
+        const a = cellOf(corners![k], cuts[0]), c = cellOf(corners![k + 1], cuts[1]);
+        if (a < 0 || c < 0) continue;
+        const key = a * 1000 + c, at = cells.get(key);
+        if (at) at.push(corners![k], corners![k + 1], corners![k + 2]); else cells.set(key, [corners![k], corners![k + 1], corners![k + 2]]);
+      }
+      return [...cells.values()].every((ps) => bedFit(Float32Array.from(ps), o.printBedX, o.printBedY, 3).fits);
+    };
     if (onFace) for (const axis of [0, 1] as const) for (let i = 0; i < best.cuts[axis].length; i++) {
       const v = best.cuts[axis][i];
       if (!onFace(v, axis)) continue;
@@ -1794,6 +1810,7 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
         if (onFace(w, axis) || through(w) > through(v)) continue;
         const cuts: [number[], number[]] = [[...best.cuts[0]], [...best.cuts[1]]];
         cuts[axis][i] = w;
+        if (fitted === false && !mayFit(cuts)) continue;
         const got = cutAt(cuts);
         if (got.parts.length !== best.parts.length || !got.parts.every((p2) => fitsBed(p2))) continue;
         left ??= count(best.parts);
@@ -2687,9 +2704,16 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
       const had = [...tk], got = cx.bedCut(m, rts, tk, endKeeps(m, true), after), keep = b.sleepered ? endKeeps(m) : [];
       if (!keep.length || !got.some((p) => cutOff(b, p, keep))) return got;
       const tk2 = [...had], better = cx.bedCut(m, rts, tk2, keep, after);
-      if (better.some((p) => !fitsBed(p) || cutOff(b, p))) return got;
-      tk.splice(0, tk.length, ...tk2);
-      return better;
+      if (better.every((p) => fitsBed(p) && !cutOff(b, p))) { tk.splice(0, tk.length, ...tk2); return better; }
+      // (no cut clear of it fits the bed: cut where it was, but for that track, which goes on whole past the cut to its end)
+      // (a track that runs on into another there has no end connector: cut as it is anywhere)
+      const runsOn = (e: { P: Pose; rt: Route }) => rts.some((r2) => r2 !== e.rt && [0, routeLength(r2)].some((v) => { const q = routePose(r2, v); return Math.hypot(q[0] - e.P[0], q[1] - e.P[1]) < 1; }));
+      const tails = ownEnds.filter((e) => !runsOn(e) && got.some((p) => cutOff(b, p, endKeep(b, e.rt, e.P, e.into)))).map((e): TrackEnd => ({ rt: e.rt, at: e.into > 0 ? 0 : 1 }));
+      if (!tails.length) return got;
+      const tk3 = [...had], whole = cx.bedCut(m, rts, tk3, endKeeps(m, true), after, tails);
+      if (whole.some((p) => !fitsBed(p) || cutOff(b, p, keep))) return got;
+      tk.splice(0, tk.length, ...tk3);
+      return whole;
     };
     /**
      * The section, too big for the bed, cut across its middle (or lengthwise, a throat) if it can be: its halves, not yet
