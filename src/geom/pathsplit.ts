@@ -9,7 +9,7 @@
 // would be (cutter.ts pathJoints).
 import { T, type CS, type Man, type Scad } from './scad';
 import { PLATE_H, type Track } from './track';
-import { jointKit, pathJoints, railNubsOff, tidy, type Joint, type Run } from './cutter';
+import { jointKit, pathJoints, railNubsOff, tidy, type Joint, type JointAt, type Run } from './cutter';
 import { findStuds, type Stud } from './studs';
 import type { Route } from '../route/route';
 import { railOffsetOf, routeLength, routePose } from '../route/route';
@@ -61,7 +61,7 @@ export interface PathJoin { t: Track; joint: Joint; flatRails: boolean; /** wher
  * the path, and how many couplers and rail-end tongues join them), or
  * undefined when there's no path.
  */
-export function pathSplit(s: Scad, m: Man, routes: Route[], railG: number, avoid: Keep[], axis: 0 | 1, at: number, o: { join?: PathJoin; window?: [number, number]; taken?: [number, number][] } = {}) {
+export function pathSplit(s: Scad, m: Man, routes: Route[], railG: number, avoid: Keep[], axis: 0 | 1, at: number, o: { join?: PathJoin; window?: [number, number]; taken?: JointAt[] } = {}) {
   const join = o.join;
   const bb = m.boundingBox();
   // rails as sampled points with their direction
@@ -216,7 +216,7 @@ export function pathSplit(s: Scad, m: Man, routes: Route[], railG: number, avoid
  * it to beyond the other: running in y for axis 0, in x for axis 1), joined
  * along its straight runs as pathSplit's are.
  */
-export function splitOnPath(s: Scad, m: Man, routes: Route[], path: [number, number][], axis: 0 | 1, join?: PathJoin, taken?: [number, number][]) {
+export function splitOnPath(s: Scad, m: Man, routes: Route[], path: [number, number][], axis: 0 | 1, join?: PathJoin, taken?: JointAt[]) {
   const bb = m.boundingBox();
   const x0 = Math.floor(bb.min[0] / STEP) * STEP - STEP, x1 = Math.ceil(bb.max[0] / STEP) * STEP + STEP;
   const y0 = Math.floor(bb.min[1] / STEP) * STEP - STEP, y1 = Math.ceil(bb.max[1] / STEP) * STEP + STEP;
@@ -274,7 +274,7 @@ const NEAR = 16;
  * meets or crosses the cut. (Cut one after another, each from the last, the faces a far cut had crossed came out
  * in other triangles, and the joints a hair off.)
  */
-export function cutOnPaths(s: Scad, m: Man, routes: Route[], paths: HandPath[], join: PathJoin | undefined, taken: [number, number][], flatOf: (m: Man) => Man = (x) => x): { parts: Man[]; done: HandPathDone[] } {
+export function cutOnPaths(s: Scad, m: Man, routes: Route[], paths: HandPath[], join: PathJoin | undefined, taken: JointAt[], flatOf: (m: Man) => Man = (x) => x): { parts: Man[]; done: HandPathDone[] } {
   const CS = s.w.CrossSection, big = 4000;
   const bb0 = m.boundingBox(), c0 = [(bb0.min[0] + bb0.max[0]) / 2, (bb0.min[1] + bb0.max[1]) / 2];
   const unit = (a: [number, number], b: [number, number]): [number, number] => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
@@ -457,7 +457,7 @@ const CHIP = 60;
  * on, the cut going round it. A chip the cuts take off, under CHIP (the corner of one track's bed lying on another
  * piece's), is left out; a loose bit the piece had already goes with the part nearest it.
  */
-export function cutOnKerfs(s: Scad, m: Man, routes: Route[], cuts: KerfCut[], join: PathJoin | undefined, taken: [number, number][], flatOf: (m: Man) => Man = (x) => x): { parts: Man[]; done: KerfDone[] } {
+export function cutOnKerfs(s: Scad, m: Man, routes: Route[], cuts: KerfCut[], join: PathJoin | undefined, taken: JointAt[], flatOf: (m: Man) => Man = (x) => x): { parts: Man[]; done: KerfDone[] } {
   const CS = s.w.CrossSection;
   const unit = (a: [number, number], b: [number, number]): [number, number] => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
   const prism = (cs: CS) => T(s.extrude(cs, 1000), [0, 0, -500]);
