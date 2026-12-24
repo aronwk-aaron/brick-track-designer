@@ -58,11 +58,11 @@ describe('cut paths: the R104 switch as the modular kit cuts it', { timeout: 600
     found[3][1] = (found[3][1] as string[]).filter((n) => n !== d2);
     for (const [what, names] of found) expect(names.length, `${what}: ${JSON.stringify(found)} of ${JSON.stringify(parts.map((p) => [p.name, p.box.map((v) => +v.toFixed(1))]))}`).toBe(1);
     expect(new Set(found.map(([, n]) => (n as string[])[0])).size).toBe(4);
-    // (the terminator: the far half of the straight, from its centre line out)
+    // (the terminator: the far half of the straight, from its centre line out, but for the clip's tab on the cut along it, 1.6 mm on into the other part)
     const term = parts.find((p) => p.name === (found[3][1] as string[])[0])!;
-    expect(term.box[0]).toBeCloseTo(0, 1); expect(term.box[2]).toBeCloseTo(4, 1);
-    // (and detach 2 up to the centre line beside it, from 29 to 38 studs along; past that the track's end connector, whole, is its)
-    expect(bed(parts.find((p) => p.name === d2)!.p, 29, 38)[2]).toBeCloseTo(0, 1);
+    expect(term.box[0]).toBeCloseTo(-0.2, 2); expect(term.box[2]).toBeCloseTo(4, 1);
+    // (and detach 2 up to the centre line beside it, but for the half of the peg on it that stands in the terminator's clip, from 29 to 38 studs along; past that the track's end connector, whole, is its)
+    expect(bed(parts.find((p) => p.name === d2)!.p, 29, 38)[2]).toBeCloseTo(0.255, 2);
     expect(studsCut(d, b)).toEqual([]);
   });
   it('the studs are all there, whole: as many with the paths as without', async () => {
