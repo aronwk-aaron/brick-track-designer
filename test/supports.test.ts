@@ -62,6 +62,20 @@ describe('a part\'s supports are carried with it', () => {
     expect(sv(flat(s.w, m))).toBeCloseTo(3, 6);
     expect(supportsOf(flat(s.w, m, false))).toBeUndefined();
   });
+  it('taken apart into bodies one round the other, each support goes with the body it holds up, not the first whose box it\'s in', async () => {
+    const s = new Scad(await kernel());
+    // (an L, and a block in the crook of it with its support under it, inside the L's box: the L got it)
+    const L = s.union([s.cube([40, 5, 5]), s.cube([5, 40, 5])]), block = T(s.cube([10, 10, 2]), [20, 20, 3]), under = support(s, T(s.cube([4, 4, 2.8]), [23, 23, 0]));
+    for (const all of [[L, block, under], [block, L, under]]) {
+      const bs = s.union(all).decompose().sort((a, b) => b.volume() - a.volume());
+      expect(bs).toHaveLength(2);
+      expect([sv(bs[0]), sv(bs[1])].map((v) => Math.round(v * 100) / 100)).toEqual([0, 44.8]);
+    }
+    // (beside a thin cut, nearer the part across it than the one it holds)
+    const over = T(s.cube([10, 10, 2]), [0, 0, 3]), beside = T(s.cube([10, 10, 5]), [10.1, 0, 0]);
+    const cut = s.union([over, beside, support(s, T(s.cube([4, 4, 2.8]), [6, 3, 0]))]).decompose().sort((a, b) => a.volume() - b.volume());
+    expect([sv(cut[0]), sv(cut[1])].map((v) => Math.round(v * 100) / 100)).toEqual([44.8, 0]);
+  });
   it('owned with the part: kept by an arena and by a cache with it, deleted with it', async () => {
     const s = new Scad(await kernel());
     const kept = arena(s.w, () => T(s.union([s.cube([4, 4, 4]), support(s, T(s.cube([1, 1, 1]), [5, 0, 0]))]), [1, 1, 1]), (r) => [r]);
