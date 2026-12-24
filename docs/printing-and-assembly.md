@@ -38,6 +38,7 @@ The files you may meet:
 | `…-lever`, `…-bracket` | The lever, and the 3 x 3 stud bracket it can stand on. |
 | `…-lid` | The lid of an under-the-bed mechanism with Points go in: From above, under a lid. |
 | `track-support…` | A pillar or beam under raised track. |
+| `track-low-support…` | A low support under raised track, at its exact height where whole LEGO plates don't fit it. |
 | `monorail…` | Monorail beam pieces and their supports. |
 
 Bought track (LEGO's 16-stud straights, R40 curves and switches; BrickTracks' curves, straights and switches) is
@@ -251,8 +252,26 @@ every 16 studs: a beam across under the track, on two pillars beside it, each on
 beam has a 2 x 2 of studs on top that go up into the track's underside. Print the pillar parts, press their feet
 onto the baseplate, and set the track on the beams. The parts print as they stand: the beam is a bridge from pillar
 to pillar, the feet slope at 45 degrees. Or choose LEGO bricks: stacks of 2 x 8 bricks and plates, in the parts list.
-(Track less than a brick up is on those with printed pillars too.) LEGO goes up in whole plates, so on a grade that
-doesn't climb whole plates every 16 studs a stack is up to 1.6 mm higher or lower than an even grade: the build says so.
+(Track less than a brick up is on those with printed pillars too.)
+
+LEGO goes up in whole plates. Where that's more than 0.5 mm off the track's height (a grade that doesn't climb whole
+plates every 16 studs), a **low support** is printed at the exact height instead, `track-low-support1` and on, in the
+stack's place: a block 64 x 16 mm across under the track's middle, its top tilted to the grade.
+
+![Low supports](printing-and-assembly/low-support.webp)
+
+*(Printed ones orange, LEGO green. Below, from above and from underneath: a flat one 1.6 mm high, one 4.8 mm high, and
+one round a curve, where the studs under it run at an angle.)*
+
+- On the baseplate it's one part, 1 to 9 mm high. Higher up, with LEGO bricks, it's 3 to 6.2 mm high and goes on top
+  of the whole bricks and plates (or the 2 x 14 plates) the parts list has for that place.
+- Its underside grips studs as the track's does, and its studs on top go up into the track. Under about 3 mm it's a flat
+  plate with holes the baseplate's studs stand through: it only holds the track up, the next ones hold it in place.
+- It prints as it stands, flat side down, with no supports.
+- They differ by tenths of a millimetre, so keep them in order: they're numbered from the grade's foot up, and the
+  README.txt in the STL download has each one's height and how many plates of LEGO go under it.
+- Less than 1 mm up nothing is printed (it would be too thin): the build says how many places have nothing. The track
+  bridges them, held at the places either side.
 
 ## Monorail
 
