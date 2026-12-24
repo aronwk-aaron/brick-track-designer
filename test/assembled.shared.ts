@@ -548,8 +548,6 @@ export const KNOWN: Record<string, Known> = {
     why: 'the loops close to 0.016 mm: at three joints one end is in the other, or beside it, by that. Placed exactly, as the other sets are, one of its cut paths leaves a part in two' },
   'T-junction R104 and R120': { problems: [/^track\d+ and track\d+ overlap: 2\.30 mm3/, /^track\d+ and track\d+ overlap: 3\.36 mm3/, /^track\d+ and track\d+ overlap: 2\.35 mm3/],
     why: 'its loop closes to 0.035 mm: at three joints one end is in the other, or beside it, by that. Placed exactly, its cut path shaves two studs by 0.03 mm' },
-  'Straight, 1 stud': { problems: [/^track is in 3 pieces/],
-    why: 'a straight one stud long is shorter than its own end joints: the peg and the clip at its two ends take the bed between them, and the part comes out in three bodies (on sleepers and on a solid bed alike)' },
 };
 
 /**

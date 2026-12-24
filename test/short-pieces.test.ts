@@ -52,7 +52,8 @@ describe('short pieces: one row of studs', { timeout: 600000 }, () => {
       return m;
     };
     // (the 1.33 and 1.37-stud ones had 1.9 mm3 of the next piece's tongue in their bed: 1.3 mm short of closing up)
-    for (const studs of [1.333333, 1.372583, 1.6, 2]) {
+    // (and one of 1 stud, or a hair over, was in three pieces: the bed outside each rail was joined to nothing)
+    for (const studs of [1, 1.1, 1.2, 1.333333, 1.372583, 1.6, 2]) {
       const m = sol(studs, 0);
       for (const y of [-8, studs]) for (const q of m.intersect(sol(8, y)).decompose().filter((v) => v.volume() > 0.05)) {
         const b = q.boundingBox(), x = (b.min[0] + b.max[0]) / 2;
