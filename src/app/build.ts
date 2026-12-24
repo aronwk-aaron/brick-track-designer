@@ -2864,7 +2864,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
       // the edges it crosses, planSections)
       let parts2 = [body];
       // (where this section's cuts so far put rail-end tongue joints: no later cut puts one near (cutter.ts jointsNear))
-      const taken: JointAt[] = [];
+      const taken: JointAt[] = endJoints(track, rts, secInner);
       // (cut along the hand paths first: every part they leave is then as any other, cut again only if it's too big for the bed)
       let pathsDone: HandPathDone[] | undefined, jointsDone: { id: string; made: boolean }[] | undefined;
       if (jcs.length) {
@@ -3037,7 +3037,7 @@ function tiled(b: PieceBuild, name: string, all: Route[], checks: CheckRail[], s
       const step = <T extends Man | Man[]>(f: () => T): T => arena(w, f, (r) => (Array.isArray(r) ? r : [r]));
       const body0 = step(() => seatRoom(b, networkBody(scad, cr.routes, { crossings: [], grooves: [], splits: [], checkRails: cr.checks }, copt, tileSplits, grips, { cuts: tileCuts, keeps: tileKeeps, innerEnds: tileInner, gridPose, after, ...(b.sleepered ? { bedAt: lines } : beds.length > 0 && { bedAt: cutBeds(beds) }), ...(tileFuse.size > 0 && { fuse: tileFuse }) }), cr.routes, beds, after));
       const body = nearSw ? step(() => yielded(b, body0, switchKeepOut(b, kbox), PLATE_H + 0.01)) : body0;
-      const holes: [number, number, number][] = [], taken: JointAt[] = [];
+      const holes: [number, number, number][] = [], taken: JointAt[] = endJoints(track, cr.routes, tileInner);
       const got = step(() => cutPiece(scad, track, body, cr.routes, lines, join.joint, join.flatRails, cx.noTongue, holes, cx.fitsBed, taken).filter((m) => {
         const bb = m.boundingBox(), cx2 = (bb.min[0] + bb.max[0]) / 2, cy = (bb.min[1] + bb.max[1]) / 2;
         return cx2 > R[0] && cx2 < R[2] && cy > R[1] && cy < R[3];
@@ -3066,6 +3066,19 @@ function tiled(b: PieceBuild, name: string, all: Route[], checks: CheckRail[], s
   return true;
 }
 
+/**
+ * The rail-end tongue joints at a piece's own track ends (not the ones in inner, and where it runs on into another of
+ * its tracks), as those of cuts already made (cutter.ts jointsNear): a cut to fit the bed that crosses a rail within a
+ * joint's length of its end cuts it plain. With a joint there too, its tongue reached past the end into the next part's
+ * rail (18 to 22 mm3, on a 150 mm bed).
+ */
+function endJoints(track: Track, rts: Route[], inner: Iterable<string>): JointAt[] {
+  const on = new Set([...joinedEnds(rts), ...inner]);
+  return rts.flatMap((rt, i) => (['start', 'end'] as const).filter((e) => !on.has(`${i}:${e}`)).flatMap((e) => {
+    const o = railOffsetOf(rt, track.c.railOffset), s = e === 'start' ? 0 : routeLength(rt);
+    return [-o, o].map((d): JointAt => { const q = railPoint(rt, s, d); return [q[0], q[1]]; });
+  }));
+}
 /** The switches built on their own (planPieces): each one's base (cut to fit, or in layers), and its moving parts. */
 /** The cut paths drawn by hand (expert) that reach a box (mm). */
 const pathsIn = (b: PieceBuild, box: number[]): HandPath[] => (b.cutPaths ?? []).filter((hp) => hp.pts.some((q, k) => k > 0 && Math.max(q[0], hp.pts[k - 1][0]) >= box[0] && Math.min(q[0], hp.pts[k - 1][0]) <= box[2] && Math.max(q[1], hp.pts[k - 1][1]) >= box[1] && Math.min(q[1], hp.pts[k - 1][1]) <= box[3]));
