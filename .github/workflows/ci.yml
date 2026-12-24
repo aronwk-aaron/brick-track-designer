@@ -19,9 +19,8 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: pnpm }
       - run: |
-          for x in "m origin/main" "a origin/refactor/no-dovetail-joint" "b origin/feat/exact-low-supports"; do set -- $x; git worktree add ../$1 $2; (cd ../$1 && pnpm install --frozen-lockfile >/dev/null); mkdir -p ../$1/scratch; cp scratch-sweep/sweep-hash.mts ../$1/scratch/; done
+          for x in "m origin/main" "b origin/feat/exact-low-supports"; do set -- $x; git worktree add ../$1 $2; (cd ../$1 && pnpm install --frozen-lockfile >/dev/null); mkdir -p ../$1/scratch; cp scratch-sweep/sweep-hash.mts ../$1/scratch/; done
       - run: |
-          for x in m a b; do (cd ../$x && NODE_OPTIONS=--max-old-space-size=6000 npx tsx scratch/sweep-hash.mts $(realpath ../$x) ${{ matrix.shard }} 10 /tmp/$x.json > /tmp/$x.log 2>&1 || { tail -20 /tmp/$x.log; echo "SWEEP $x FAILED"; } ) & done; wait
+          for x in m b; do (cd ../$x && NODE_OPTIONS=--max-old-space-size=6000 npx tsx scratch/sweep-hash.mts $(realpath ../$x) ${{ matrix.shard }} 10 /tmp/$x.json > /tmp/$x.log 2>&1 || { tail -20 /tmp/$x.log; echo "SWEEP $x FAILED"; } ) & done; wait
       - run: |
-          node scratch-sweep/sweep-diff.mjs /tmp/m.json /tmp/a.json A
           node scratch-sweep/sweep-diff.mjs /tmp/m.json /tmp/b.json B
