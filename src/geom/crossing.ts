@@ -98,6 +98,8 @@ const TIE_GAP = 16;
 const CHECK_STUB = 80;
 /** (mm) How deep into an end connector the room for the next piece's rail ends goes (track.ts endpointRoom); the ends themselves reach 4 in, so solid from JOINT_IN on is clear of them. */
 const JOINT_ROOM = 4.4, JOINT_IN = 4.2;
+/** (mm) How high the bed may go under the lower kind of the next piece's rail ends (their foot is 2.4 up). */
+const UNDER_LOW = 2.2;
 /** (mm) A check rail stops this far short of the points' blades where they swing. */
 const CHECK_CLEAR = 1;
 
@@ -676,6 +678,18 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       const under = [-g, g].map((x2) => T(s.cube([8.6, L - 2 * JOINT_IN, PLATE_H + 0.3]), [x2 - 4.3, JOINT_IN, 0]));
       conn0 = s.union([s.difference(conn0, [atPose(room1, rel(p0, p1))]), ...under]);
       conn1 = s.difference(conn1, [atPose(room0, rel(p1, p0))]);
+    } else if (!scadParity() && !noConn0 && !noConn1 && !sq0 && !sq1 && !hasRoll(routes[i]) && L >= STUD - 1e-6 && L < BED_END + JOINT_ROOM) {
+      // (shorter still, 1 stud: the two rooms meet, with nothing between them, and the bed outside each rail came out a
+      // part of its own, half the rail on it. Joined under the next pieces' rail ends instead: a rail's end is one of two
+      // kinds, its foot from 2.4 up or from 3.5 up (track.ts railEndpointRight, railEndpointLeft), so the bed goes on
+      // under each to just short of it, solid but for the studs' room underneath. The next piece slides on over it)
+      const p0 = routePose(routes[i], 0), p1 = routePose(routes[i], L), rel = (a: P3, b: P3): P3 => [...worldToPose(a, [b[0], b[1]]), b[2] - a[2]];
+      const room0 = T(t.endpointRoom(xfs0), [0, 4, 0]), room1 = T(R(t.endpointRoom(xfs1), [0, 0, 180]), [0, -4, 0]);
+      // (each end's half in its own frame: the next piece's low foot lies left of the middle there, its high one right)
+      const under = s.union([T(s.cube([8.6, L / 2 + 0.3, UNDER_LOW]), [-g - 4.3, 0, 0]), T(s.cube([8.6, L / 2, PLATE_H]), [g - 4.3, 0, 0])]);
+      const c0 = conn0, c1 = conn1;
+      conn0 = s.union([s.difference(c0, [atPose(room1, rel(p0, p1))]), under]);
+      conn1 = s.union([s.difference(c1, [atPose(room0, rel(p1, p0))]), R(under, [0, 0, 180])]);
     }
     return { peg, peg0, peg1, sq0, sq1, conn0, conn1 };
   };
@@ -1182,7 +1196,9 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       // (and what's left beside it thinner than can be printed taken out with it: a hair of the far end's floor, where
       // the two ends' floors, one over the other, aren't the same shape)
       const left = body.slice(cavH / 2).intersect(s.w.CrossSection.square([4 * wide, tt.c.rowW + 2 * WALL], true).rotate(P[2]).translate([P[0], P[1]])).subtract(ch);
-      const thin = left.subtract(left.offset(-THIN / 2, 'Miter', 4).offset(THIN / 2, 'Miter', 4)).decompose().filter((cs) => cs.area() > 0.1);
+      const thin = left.subtract(left.offset(-THIN / 2, 'Miter', 4).offset(THIN / 2, 'Miter', 4)).decompose().filter((cs) => cs.area() > 0.1)
+        // (a 1-stud piece's lie along the walls of the pegs' recesses: a hair over them, not flush, which left sheets of no thickness)
+        .map((cs) => (L - 2 * JOINT_IN > 1 ? cs : cs.offset(0.02, 'Miter', 4)));
       rowCSs.push(thin.length ? s.w.CrossSection.union([ch, ...thin]) : ch);
       rowAt.push({ P, i });
     }
