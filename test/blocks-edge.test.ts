@@ -1,0 +1,26 @@
+// A big layout is built in blocks (app/build.ts tiled), each from the track near it, and two blocks either side of an edge
+// each put their own half of the joints on it: they have to come to the same ones. They go by the sleepers at the edge,
+// and a piece with an end connector partway along its track had other sleepers in one block than in the next: one block's
+// peg stood in the other's bed, no clip there.
+import { describe, expect, it } from 'vitest';
+import { buildDesign, clearBuildCache } from '../src/app/build';
+import { OPTION_DEFAULTS, type PieceOptions, TEMPLATES } from '../src/app/design';
+import { arena, kernel } from '../src/geom/kernel';
+import { drop, overlaps, parts } from './assembled.shared';
+
+const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
+
+describe('the parts of a big section either side of a block\'s edge', { timeout: 600000 }, () => {
+  it('the wide switched triple curve section on a 150 mm bed: no part in another (a peg was, 29.5 mm3)', async () => {
+    const saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const w = await kernel(), d = structuredClone(TEMPLATES['Wide switched triple parallel curve section']), o = { ...APP, ...d.options, printBedX: 150, printBedY: 150 };
+      clearBuildCache();
+      const track = buildDesign(w, { ...d, options: o }).pieces.filter((p) => /^track/.test(p.name));
+      clearBuildCache();
+      const ps = parts(w, track).parts;
+      try { expect(arena(w, () => overlaps(w, ps, o), () => []).join('; ')).toBe(''); } finally { for (const q of ps) drop(q.m); }
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+  });
+});
