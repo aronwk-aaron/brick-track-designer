@@ -177,7 +177,7 @@ export interface CrossingExtras {
   /** more floor to hollow out underneath with tubes, like the track bed's (the throw arms): rectangles [x0, x1, y0, y1] in frame P */
   hollows?: { P: Pose; r: [number, number, number, number] }[];
   /** (sleepers) the lines the piece will be cut along (for the bed, the baseplates): the bed kept across each, so the parts have floor there to join with */
-  bedAt?: { p: [number, number]; d: [number, number]; len?: number }[];
+  bedAt?: { p: [number, number]; d: [number, number]; len?: number; /** how far either side of it, mm (10) */ reach?: number }[];
   /** (sleepers) which piece of trackwork each route is of (a number each; app/jointcuts.ts trackGroups), where the piece is cut at its tracks' joints: no long tie from a route across to one of another piece, which would hold the two together past the cut */
   groups?: number[];
   /** where studs stand though something's added there (a throw arm under other track: that track's studs on it) */
@@ -1326,7 +1326,7 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       // (a line, or a stretch of one len long from p)
       const atCut = (x.bedAt ?? []).some((ln) => {
         const t2 = (q[0] - ln.p[0]) * ln.d[0] + (q[1] - ln.p[1]) * ln.d[1];
-        return Math.abs((q[0] - ln.p[0]) * -ln.d[1] + (q[1] - ln.p[1]) * ln.d[0]) < 10 && (ln.len === undefined || (t2 > -10 && t2 < ln.len + 10));
+        return Math.abs((q[0] - ln.p[0]) * -ln.d[1] + (q[1] - ln.p[1]) * ln.d[0]) < (ln.reach ?? 10) && (ln.len === undefined || (t2 > -10 && t2 < ln.len + 10));
       });
       if (near || atCut) marked.push(sAt); else if (nearAny) tied.push(sAt);
     }

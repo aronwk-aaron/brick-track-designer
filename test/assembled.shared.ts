@@ -543,13 +543,7 @@ export interface Known { problems: RegExp[]; warning?: RegExp; why: string }
 export const KNOWN: Record<string, Known> = {
   'Modular triple crossover R40': { problems: [/^track[12] is 3\d\d x 2\d\d at its tightest: over the 256 x 256 print bed/], warning: /sections don't fit the 256 x 256 print bed/,
     why: 'cut across only, its two sections three tracks wide (352 and 368 mm). Cut paths (expert) as the three-track R104 crossover has them don\'t fit it yet: between its frogs (14.4 and 19.4 studs along) only the line at 17 studs is 2 studs clear of both, and that line goes through three studs on the branches\' slanted sleepers that the stud finder misses (geom/studs.ts findStuds takes a stud\'s middle as the mean of its outline\'s points: two extra points on one side put it 0.1 mm off, over its 0.08 mm; docs/expert-mode.md, State, has the way to see it), found by the check that no stud is cut (cutpaths.shared.ts); and across alone leaves it 320 and 352 mm wide' },
-  // (the combo and loop sets, first checked 2026-12-23. The first two are one fault: where a cut leaves a length of
-  // check rail with no bed under it, it's put on the part across the cut that it was one with (app/build.ts rehome), and
-  // stands out over the cut beside a rail that crosses it at a slant)
-  'Double pass-through crossover R40, right': { problems: [/^track1 and track3 can't be brought together: .* 20\.8 mm3/],
-    why: 'the check rail beside the outer track\'s branch stands 13 mm out over the cut between two parts, 3 mm from a rail that crosses the cut at a slant (some 30 degrees): pushed together square to the cut, as the joints go, that rail\'s tongue runs into it (nothing overlaps once together). Cut off at the cut, the check rail would lose its flared end; a cut elsewhere, or a check rail cut and flared again, is a choice to make' },
-  'Yard R40, four tracks, right': { problems: [/^track1 and track2 can't be brought together: .* 13\.2 mm3/],
-    why: 'as the double pass-through crossover: a check rail 9 mm out over the cut, by a rail that crosses it at 34 degrees' },
+  // (the combo and loop sets, first checked 2026-12-23)
   'Double dome crossing R104 and R120': { problems: [/^track15 and track19 overlap: 0\.51 mm3/, /^track15 and track20 overlap: 0\.73 mm3/, /^track\d+ and track\d+ overlap: 1\.28 mm3/],
     why: 'the loops close to 0.016 mm: at three joints one end is in the other, or beside it, by that. Placed exactly, as the other sets are, one of its cut paths leaves a part in two' },
   'T-junction R104 and R120': { problems: [/^track\d+ and track\d+ overlap: 2\.30 mm3/, /^track\d+ and track\d+ overlap: 3\.36 mm3/, /^track\d+ and track\d+ overlap: 2\.35 mm3/],
