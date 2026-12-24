@@ -77,6 +77,30 @@ describe('rails and sleepers laid by hand, built', { timeout: 600000 }, () => {
     expect(loose(w, b)).toEqual([]);
   });
 
+  // (on sleepers it was in bits: what lay over a gap was taken for another track's, and printed on its own, 16 mm long)
+  const laid: [string, FreeItem[], DRoute?][] = [
+    ['a rail along its middle', [{ id: 'f1', kind: 'rail', a: [0, 6], b: [0, 26] }]],
+    ['a rail at a slant along it', [{ id: 'f1', kind: 'rail', a: [-2, 6], b: [2, 26] }]],
+    ['a rail along its sleepers\' ends', [{ id: 'f1', kind: 'rail', a: [4, 6], b: [4, 26] }]],
+    ['a rail across it in a gap', [{ id: 'f1', kind: 'rail', a: [-7, 10], b: [7, 10] }]],
+    ['a sleeper in a gap, touching only the rails', [{ id: 'f1', kind: 'sleeper', at: [0, 10], heading: 0, len: 8, w: 1 }]],
+    ['a rail along track cut to fit the bed', [{ id: 'f1', kind: 'rail', a: [0, 6], b: [0, 90] }], { ...straight, segs: [{ kind: 'straight', studs: 96 }] }],
+    ['a rail at a slant along track cut to fit the bed', [{ id: 'f1', kind: 'rail', a: [-6, 5], b: [6, 90] }], { ...straight, segs: [{ kind: 'straight', studs: 96 }] }]];
+  // (cut to fit the bed, on the baseplate's grid only: on the track's, a cut's own rim stands where studs go, laid rail or not)
+  for (const [what, free, route] of laid) for (const undersideGrid of route ? ['baseplate'] as const : ['baseplate', 'track'] as const) it(`on sleepers, ${what} (underside on the ${undersideGrid}'s grid): all of it the parts', each one solid, clear of the baseplate's studs`, async () => {
+    const w = await kernel();
+    clearBuildCache();
+    const d: Design = { ...one(free), routes: [route ?? straight], options: { legoTrack: 'print', splitTrack: 'lengths', sleepers: 'sleepers', undersideGrid } };
+    const b = buildDesign(w, d), none = buildDesign(w, { ...d, expert: undefined });
+    expect(b.pieces.filter((p) => p.name.startsWith('free-')).map((p) => p.name)).toEqual([]);
+    expect(loose(w, b)).toEqual([]);
+    // (what of the parts is where the baseplate's studs go, between the track's sides: no more than without it)
+    const L = d.routes[0].segs[0].kind === 'straight' ? d.routes[0].segs[0].studs : 0;
+    const studs = w.Manifold.union(Array.from({ length: 8 * L }, (_, k) => w.Manifold.cylinder(1.8, 2.4, 2.4, 24).translate([(k % 8) * 8 - 28, Math.floor(k / 8) * 8 + 4, 0])));
+    const inStuds = (x: Built) => x.pieces.reduce((t, p) => t + solid(w, p.positions)!.intersect(studs).volume(), 0);
+    expect(inStuds(b)).toBeLessThan(inStuds(none) + 0.5);
+  });
+
   it('with the ballast printed apart: what\'s laid by hand is the track\'s, and has its room in the ballast', async () => {
     const w = await kernel();
     // (a rail along the middle and one across it, and a sleeper: they were in the track and in the ballast both, 4038 mm3)
