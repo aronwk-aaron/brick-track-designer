@@ -2708,14 +2708,14 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
     const halved = (body0: Man, build: (beds: BedKept[]) => Man, step: <T extends Man | Man[]>(f: () => T) => T, across = true) => {
       const mc = arena(w, () => lengthwiseCut(body0, rts) ?? middleCut(body0, sec, endKeeps(body0, true)), () => []);
       let beds = mc?.bedAt ?? [], tongueAt: JointAt[] = [];
-      const split = (m: Man) => (mc ? step(() => { const sp = splitOnPath(scad, m, rts, mc.path, mc.axis, join); tongueAt = sp.tongueAt; return sp.parts.map((h) => flat(w, h)); }) : [m]);
+      const split = (m: Man, look = false) => (mc ? step(() => { const sp = splitOnPath(scad, m, rts, mc.path, mc.axis, join, undefined, look); tongueAt = sp.tongueAt; return look ? sp.parts : sp.parts.map((h) => flat(w, h)); }) : [m]);
       if (!b.sleepered) return { body: body0, halves: split(body0), beds, tongueAt, across: false };
       // (where the halves will be cut again is seen on ones cut from the section as it is, so its bed is built once more, not
       // twice; no need to look where each half's box goes on the bed as it lies: its side of the path, and its joints')
       const bb0 = body0.boundingBox(), lo = [bb0.min[0], bb0.min[1]], hi = [bb0.max[0], bb0.max[1]];
       const lies = (a: number, c: number) => (a <= o.printBedX && c <= o.printBedY) || (a <= o.printBedY && c <= o.printBedX);
       const small = !!mc && (() => { const v = mc.path.map((q) => q[mc.axis]), wide = hi[1 - mc.axis] - lo[1 - mc.axis]; return lies(Math.max(...v) + 8 - lo[mc.axis], wide) && lies(hi[mc.axis] + 8 - Math.min(...v), wide); })();
-      if (across && !small) beds = [...beds, ...arena(w, () => split(body0).flatMap((h) => {
+      if (across && !small) beds = [...beds, ...arena(w, () => split(body0, true).flatMap((h) => {
         if (fitsBed(h)) return [];
         const pl = cx.bedPlan(h, rts, tongueAt, endKeeps(h, true)), bb = h.boundingBox();
         const kept = linesIn(cx.inGaps(h, rts, [...pl.xs.map((x): CutLine => ({ p: [x, 0], d: [0, 1] })), ...pl.ys.map((y): CutLine => ({ p: [0, y], d: [1, 0] }))]), [bb.min[0], bb.min[1], bb.max[0], bb.max[1]]).map((q) => ({ ...q, reach: CUT_BED, room: CUT_BED + 2 }));
