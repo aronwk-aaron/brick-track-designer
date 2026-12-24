@@ -328,6 +328,19 @@ const boxGap = (a: { min: ArrayLike<number>; max: ArrayLike<number> }, b: { min:
   Math.hypot(Math.max(0, a.min[0] - b.max[0], b.min[0] - a.max[0]), Math.max(0, a.min[1] - b.max[1], b.min[1] - a.max[1]), Math.max(0, a.min[2] - b.max[2], b.min[2] - a.max[2]));
 /** (mm3) A body this small is a chip, not a part (the cutters drop loose bits of 1 to 20 mm3). */
 const CHIP = 20;
+/** (mm) What a support holds is no further over it than this. */
+const UNDER = 0.6;
+/**
+ * Which of these bodies a support is for: the one there's most of right over it (it's lifted into it), else the nearest
+ * to it; undefined: none of them is within UNDER.
+ */
+const heldBy = (one: Solid, bodies: Solid[], near: number[]): number | undefined => {
+  const up = one.translate([0, 0, UNDER]) as Solid, most = (vs: number[]) => near[vs.indexOf(Math.max(...vs))];
+  const over = near.map((k) => bodies[k].intersect(up).volume());
+  if (Math.max(...over) > 0.01) return most(over);
+  const gaps = near.map((k) => -bodies[k].minGap(one, UNDER));
+  return Math.max(...gaps) > -UNDER ? most(gaps) : undefined;
+};
 type Carry = (w: Wasm, self: unknown, a: unknown[], r: unknown) => unknown;
 /** moved: the supports moved the same way */
 const moved = (k: string): Carry => (_w, self, a, r) => { const sp = has(self); return sp && r !== self ? give(r, (sp as unknown as Record<string, (...b: unknown[]) => Solid>)[k](...a)) : r; };
@@ -356,7 +369,12 @@ const CARRY: Record<string, Carry> = {
     if (bodies.length === 1) return [give(bodies[0], own(sp))];
     // (not with a chip of the part a cut left, CHIP mm3 or less, which is dropped next: its supports would go with it)
     const boxes = bodies.map((b) => b.boundingBox()), mine: Solid[][] = bodies.map(() => []), real = bodies.map((b) => b.volume() > CHIP), from = real.some((x) => x) ? real : real.map(() => true);
-    for (const one of sp.decompose()) { const sb = one.boundingBox(); let best = from.indexOf(true); boxes.forEach((bx, k) => { if (from[k] && boxGap(sb, bx) < boxGap(sb, boxes[best])) best = k; }); mine[best].push(one); }
+    // (by their boxes first; where it's as near as that to more than one's, by what it holds: a part curved round another has
+    // the other's supports in its box, and got them)
+    for (const one of sp.decompose()) {
+      const sb = one.boundingBox(), gaps = boxes.map((bx, k) => (from[k] ? boxGap(sb, bx) : Infinity)), least = Math.min(...gaps), near = gaps.flatMap((g, k) => (g <= Math.max(least, UNDER) ? [k] : []));
+      mine[near.length > 1 ? heldBy(one, bodies, near) ?? gaps.indexOf(least) : near[0]].push(one);
+    }
     bodies.forEach((b, k) => give(b, joined(w, mine[k])));
     return r;
   },
