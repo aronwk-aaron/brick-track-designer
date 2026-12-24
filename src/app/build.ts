@@ -1556,6 +1556,8 @@ function cornersOf(m: Man): Float32Array {
 /** The cut context for a build: its points kept clear, its joints, and the cutters (fitter, bedCut, whole). fdbPoints: the plate-style blades. */
 /** (mm3) A body of a cut part smaller than this, not one with the rest, is a bit a cut left loose (cutContext rehome); bigger, a part of its own (bodies: 600). */
 const LOOSE_BIT = 600;
+/** (mm) As far round a bit as a stepped path's gap (0.1: pathsplit.ts splitOnPath) and a hair into the part across it. */
+const PATH_GAP = 0.12;
 /** (mm3) A loose body of a part smaller than this is a chip, dropped from the part (viewOf): nothing to print. */
 const CHIP_DROP = 2;
 function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: Route[], splits: Split[], crossings: [number, number][], fdbPoints: boolean) {
@@ -1619,13 +1621,14 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
   /** How every cut joins (Parts join with): Straight cuts + LEGO axles is axle joints with the rails cut flat. */
   const join = { t: track, joint: o.joint === 'flataxle' ? 'axle' as const : o.joint ?? 'lego', flatRails: o.joint === 'flataxle', noTongue };
   // (a part's pieces that don't touch: for the fitter below, and a section's parts (sectioned))
-  const one = new WeakSet<Man>();
+  // (alone: those with no loose bit either; the others are one part, but rehome still looks for their bits)
+  const one = new WeakSet<Man>(), alone = new WeakSet<Man>();
   // (big: what counts as a piece, not a loose bit (mm3); a section's parts' loose pieces from 600. A part's supports
   // aren't bodies of it: each goes with the body nearest it (kernel.ts Supports))
   const bodies = (m: Man, big = 1000): Man[] => {
     if (one.has(m) && big === 1000) return [m];
     // (all one body, as nearly every part is: seen from its mesh, with no flat copy made of it and taken apart)
-    if (bodyCount(m) < 2) { one.add(m); return [m]; }
+    if (bodyCount(m) < 2) { one.add(m); alone.add(m); return [m]; }
     const all2 = flat(w, m).decompose(), big2 = all2.filter((b2) => b2.volume() > big), small = all2.filter((b2) => b2.volume() <= big);
     if (big2.length <= 1) { one.add(m); return [m]; }
     // (each small bit with the piece nearest it: the one it supports)
@@ -1675,7 +1678,7 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
       // memory (it aborts))
       const attempt = (f: () => ReturnType<typeof pathSplit>) => arena(w, () => {
         const g2 = f();
-        return g2 && good(g2.parts) ? { ...g2, parts: g2.parts.map((p2) => { const c = flat(w, p2); if (one.has(p2)) one.add(c); return c; }) } : undefined;
+        return g2 && good(g2.parts) ? { ...g2, parts: g2.parts.map((p2) => { const c = flat(w, p2); if (one.has(p2)) one.add(c); if (alone.has(p2)) alone.add(c); return c; }) } : undefined;
       }, (g2) => g2?.parts ?? []);
       let got = win[0] <= win[1] ? attempt(() => pathSplit(scad, m, pieceRoutes, track.c.railOffset, [...pointsAvoid, ...holes], axis, at, { join, window: win, taken })) : undefined;
       // (no way within it: anywhere near the middle, as before)
@@ -1697,7 +1700,8 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
    * where it was (the checks find it), or with dropLoose left out. Parts with nothing loose are as they were.
    */
   /** dropLoose: a bit no part takes (a cut left a gap between them) left out, not left loose. */
-  const rehome = (ps: Man[], dropLoose = false): Man[] => {
+  /** from0: what the parts were cut from, for a bit with a cut's gap round it (0.1 mm, a stepped path's): put back with what it was one with there. */
+  const rehome = (ps: Man[], dropLoose = false, from0?: Man): Man[] => {
     if (ps.length < 2) return ps;
     const bodiesOf = (x: Man) => flat(w, x).decompose().filter((y) => y.volume() > 0.01).sort((p2, q2) => q2.volume() - p2.volume());
     // (how many bodies a part is, counted once till it takes a bit, from its mesh: taken apart to be counted, a tenth of
@@ -1707,7 +1711,8 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
     const out = [...ps], loose: { from: number; chip: Man }[] = [];
     out.forEach((p2, i) => {
       // (looked at from its mesh first: decomposing every part, most of them one body, moved every file's triangles)
-      if (one.has(p2) || bodyCount(p2) < 2) return;
+      // (one part, as bodies has it, may have a bit loose in it still: passed over here, till it's looked for with from0)
+      if ((from0 ? alone : one).has(p2) || bodyCount(p2) < 2) return;
       const bs = bodiesOf(p2), chips = bs.slice(1).filter((y) => y.volume() < LOOSE_BIT);
       if (!chips.length) return;
       for (const c of chips) loose.push({ from: i, chip: c });
@@ -1722,6 +1727,18 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
         if (i === from || !near(out[i], cb)) continue;
         if (!counts.has(i)) counts.set(i, bodyCount(out[i]));
         const u = arena(w, () => { const u2 = scad.union([out[i], chip]); return bodyCount(u2) === counts.get(i) ? u2 : undefined; }, (r) => (r ? [r] : []));
+        if (u) { out[i] = u; to = i; }
+      }
+      // (half an end connector cut off down the middle of its track, 371 mm3 of a three-way's, was left loose: no part
+      // touches it, a cut's gap between them. With what filled the gap taken from the piece the parts were cut from, it's
+      // one with the part across the cut, if that still fits the bed)
+      if (to < 0 && from0) for (let i = 0; i < out.length && to < 0; i++) {
+        if (i === from || !near(out[i], cb)) continue;
+        if (!counts.has(i)) counts.set(i, bodyCount(out[i]));
+        const u = arena(w, () => {
+          const gap = scad.difference(scad.intersection(from0, T(scad.extrude(chip.project().offset(PATH_GAP, 'Miter', 4), 1000), [0, 0, -500])), [out[from]]), u2 = tidy(scad, scad.union([out[i], chip, gap]));
+          return bodyCount(u2) === counts.get(i) && fitsBed(u2) ? flat(w, u2) : undefined;
+        }, (r) => (r ? [r] : []));
         if (u) { out[i] = u; to = i; }
       }
       // (one no part takes, a cut's gap between them (a stepped path's 0.1 mm), is left out: the bed's a hair short
@@ -2255,35 +2272,37 @@ function addTrack(b: PieceBuild, name: string, world0: Man, pieceRoutes: Route[]
   if (!bp && cx.fitsBed(world0)) { const lm = labelled(b, standStuds(b, world0, after), pieceRoutes, size); return add(b, name, TRACK_COLOR, lm, lm); }
   // too big for the print bed (or at the baseplate edges): cut across the
   // track (tiles.ts planCuts), each part joined to the next like LEGO track
+  const inside = b.sleepered ? endsInside(b, pieceRoutes, r) : [];
   const cutUp = (ends: Keep[]) => {
     const plan = planCuts(r, o.printBedX, o.printBedY, bp, (o.baseplateX ?? 0) * 8, (o.baseplateY ?? 0) * 8, [...cx.pointsAvoid, ...ends], pieceRoutes, cx.bandHalf, cx.jointRoom, track.c.railOffset, cx.crossings);
     // (baseplate edges always joined: two or more axles across, as far apart as they go, where the bed's thick enough for them (on ballast), else peg and clip; the cuts to fit the bed as chosen)
     // (with Parts join with: Straight cuts, the baseplate edges too)
     const lj = (v: number) => (o.joint === 'butt' ? {} : plan.edges?.has(v) ? { joint: 'axle' as const } : plan.combs?.has(v) ? { comb: true } : {});
     const lines: CutLine[] = [...plan.xs.map((x): CutLine => ({ p: [x, 0], d: [0, 1], ...lj(x) })), ...plan.ys.map((y): CutLine => ({ p: [0, y], d: [1, 0], ...lj(y) }))];
-    if (b.beds) { b.beds.put.push(...linesIn(lines, r)); return { plan, all: [] as Man[] }; }
+    if (b.beds) { b.beds.put.push(...linesIn(lines, r)); return { plan, all: [] as Man[], off: false }; }
     b.prog.steps++; b.prog.step(plan.why === 'bed' ? `Cutting ${name} to fit the print bed` : `Cutting ${name} at the baseplate edges`);
     const world = rebuild && lines.length ? rebuild(lines) : world0;
     const cut = cached(`cut:${bp}:${o.joint}:${JSON.stringify(track.o.studGrid ?? 0)}:${o.tongueRails ?? 'all'}:${JSON.stringify(lines)}:${JSON.stringify(pieceRoutes)}:${sizeKey(world)}`, () => arena(w, () => { const holes: Keep[] = [], taken: JointAt[] = []; return { cells: cutPiece(scad, track, world, pieceRoutes, lines, cx.join.joint, cx.join.flatRails, cx.noTongue, holes as [number, number, number][], cx.fitsBed, taken), holes, taken }; }, (r2) => r2.cells), true);
     const cells = cut.cells, ek = ends.length ? `ends${JSON.stringify(ends)}:` : '';
     const fitAll = cx.fitter(pieceRoutes, [...ends, ...cut.holes], [...cut.taken]);
-    const all = cached(`fit:${o.printBedX}x${o.printBedY}:${bp}:${o.joint}:${JSON.stringify(track.o.studGrid ?? 0)}:${o.tongueRails ?? 'all'}:${JSON.stringify(lines)}:${JSON.stringify(pieceRoutes)}:${ek}${sizeKey(world)}`, () => {
+    const fit = cached(`fit:${o.printBedX}x${o.printBedY}:${bp}:${o.joint}:${JSON.stringify(track.o.studGrid ?? 0)}:${o.tongueRails ?? 'all'}:${JSON.stringify(lines)}:${JSON.stringify(pieceRoutes)}:${ek}${sizeKey(world)}`, () => {
       // (and each part gripping along its cut edges too)
       const parts0 = cells.flatMap((m) => arena(w, () => fitAll(m), (r2) => r2)); // (each cell's leftovers freed as it goes)
-      if (parts0.length < 2) return parts0;
-      const parts = cx.rehome(cx.whole(world, parts0));
+      if (parts0.length < 2) return { parts: parts0, off: false };
+      // (off: a bit cut off by a track's end, looked for before what's loose still is put across a cut's gap: cut again
+      // clear of that end if it can be, first)
+      const near = cx.rehome(cx.whole(world, parts0)), off = inside.length > 0 && near.some((m) => cutOff(b, m, inside)), parts = cx.rehome(near, false, world);
       const gp = routePose(pieceRoutes[0], 0), bottom = world.boundingBox().min[2] + 0.02;
-      return parts.map((m) => arena(w, () => (b.alongTrack ? m : edgeGrip(scad, track, m, gp, bottom, o.grip)), (r2) => [r2]));
+      return { parts: parts.map((m) => arena(w, () => (b.alongTrack ? m : edgeGrip(scad, track, m, gp, bottom, o.grip)), (r2) => [r2])), off };
     });
-    return { plan, all };
+    return { plan, all: fit.parts, off: fit.off };
   };
   // (a part left that's no more than a track's end connector, or loose: cut again clear of the ends of tracks inside it, if
   // that fits the bed and leaves none: endsInside)
   let done = cutUp([]);
   if (b.beds) return;
-  const ends = b.sleepered ? endsInside(b, pieceRoutes, r) : [];
-  if (ends.length && done.all.some((m) => cutOff(b, m, ends))) {
-    const better = cutUp(ends);
+  if (done.off) {
+    const better = cutUp(inside);
     if (better.all.every((m) => cx.fitsBed(m) && !cutOff(b, m))) done = better;
   }
   const { plan, all } = done;
