@@ -1,0 +1,27 @@
+// A cut to fit the bed that crosses a rail a few mm from the end of its track: the end has its own rail joint, and the
+// cut's reached past it into the next part's rail. The rail's cut plain there (app/build.ts endJoints).
+import { describe, expect, it } from 'vitest';
+import { buildDesign, clearBuildCache } from '../src/app/build';
+import { OPTION_DEFAULTS, type PieceOptions, TEMPLATES } from '../src/app/design';
+import { arena, kernel } from '../src/geom/kernel';
+import { drop, overlaps, parts } from './assembled.shared';
+
+const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
+
+describe('a cut a few mm from the end of a track', { timeout: 600000 }, () => {
+  it('the wide switched curve section with three ends on a 150 mm bed: no rail in the next part\'s (17.7 mm3 was)', async () => {
+    const saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const w = await kernel(), d = structuredClone(TEMPLATES['Wide switched parallel curve section with three ends']), o = { ...APP, ...d.options, printBedX: 150, printBedY: 150 };
+      clearBuildCache();
+      const track = buildDesign(w, { ...d, options: o }).pieces.filter((p) => /^track/.test(p.name));
+      clearBuildCache();
+      // (the parts round that joint: the track that ends there, the next, and the one across the cut)
+      const near = track.filter((p) => { for (let k = 0; k < p.positions.length; k += 3) if (Math.hypot(p.positions[k] + 453, p.positions[k + 1] - 861) < 8) return true; return false; });
+      expect(near.length).toBeGreaterThan(1);
+      const ps = parts(w, near).parts;
+      try { expect(arena(w, () => overlaps(w, ps, o), () => []).join('; ')).toBe(''); } finally { for (const q of ps) drop(q.m); }
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+  });
+});
