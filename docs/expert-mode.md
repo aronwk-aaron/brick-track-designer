@@ -798,8 +798,8 @@ route-owned storage, the follow rules and the card section they bring are the pa
   line: a centre-line cut through the end takes its far half off as a loose bit, so small bits a cut takes off
   another part's body are put back on it at the end (the cut goes round them); a real support (a loose bit the
   piece had before) is told apart by size and place. On sleepers a lone switch's base has no bed between the
-  sleepers, so a path there gets rail tongues where rails cross it (not beside the blades) and no pegs: the parts
-  are held by the baseplate (in a section, `bedAt` keeps the bed along the path's runs, as for the app's own cuts).
+  sleepers, so a path there gets rail tongues where rails cross it (not beside the blades), and a peg and clip only
+  where it runs on a sleeper, between its studs: elsewhere the parts are held by the baseplate (in a section, `bedAt` keeps the bed along the path's runs, as for the app's own cuts).
   Studs on a branch's slanted sleepers follow the track, not the grid, so a path on a grid line can graze one:
   `cutOnPaths` gives every stud it finds in a path's way (`findStuds`) whole to the side its middle is on and takes
   the cut round it. **Put right 2026-11-12 (src/geom/studs.ts: a stud's middle is now its outline's box's; test/studs-found.test.ts). It was:** on 'Modular triple crossover R40' the only across line 2 studs clear of both

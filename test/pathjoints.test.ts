@@ -7,11 +7,14 @@ import { kernel } from '../src/geom/kernel';
 import { Scad, type Man } from '../src/geom/scad';
 import { DEFAULTS, Track } from '../src/geom/track';
 import { CROSSING_DEFAULTS, crossingPiece } from '../src/geom/crossing';
-import { TEMPLATES, toRoutes } from '../src/app/design';
+import { OPTION_DEFAULTS, type PieceOptions, TEMPLATES, toRoutes } from '../src/app/design';
 import { pathSplit } from '../src/geom/pathsplit';
 import { cutPiece, pathJoints, spreadSpots } from '../src/geom/cutter';
-import { buildDesign } from '../src/app/build';
+import { buildDesign, clearBuildCache } from '../src/app/build';
 import { crossover } from './assembly.shared';
+import { mates, overlaps, parts as solids } from './assembled.shared';
+
+const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
 
 // (a peg and clip's snap fit: 1.4 mm3 of the peg in the clip; a rail-end tongue's: 0.55)
 const SNAP = { coupler: 1.45, tongue: 0.6 };
@@ -61,6 +64,39 @@ describe('a stepped cut with room for pegs on runs that face different ways', { 
   };
   it('a step up between the rails', two(48));
   it('a step down', two(-48));
+});
+
+describe('a cut in track with no ballast, its bed hollow underneath, has its peg and clip', { timeout: 120000 }, () => {
+  // (they had none anywhere: a peg asked for solid floor under the bed's roof, and since the undersides are hollow as LEGO's there's none)
+  it('between the baseplate\'s studs, solid round them; none where the cut runs through studs', async () => {
+    const w = await kernel(), s = new Scad(w), t = new Track(s, { ...DEFAULTS, gaugeStuds: 4, studGrid: [0, 0, 0] });
+    const routes = toRoutes({ version: 1, gaugeStuds: 4, routes: [{ name: 'A', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 24 }] }] });
+    const m = crossingPiece(s, routes, { ...CROSSING_DEFAULTS });
+    // (a peg: 1.9 past the cut, down to the bottom)
+    const peg = (ps: Man[], y: number) => ps.some((p) => p.slice(0.5).intersect(w.CrossSection.square([3, 0.5], true).translate([0, y - 1.5])).area() > 0.3 && p.boundingBox().max[1] > y + 20);
+    const got = cutPiece(s, t, m, routes, [{ p: [0, 96], d: [1, 0] }]);
+    expect(got).toHaveLength(2);
+    expect(peg(got, 96)).toBe(true);
+    // (each still one part, and nothing in a stud's room: every stud of the baseplate under it clear)
+    for (const p of got) expect(p.decompose().filter((q) => q.volume() > 0.01).length).toBe(1);
+    const studs = w.CrossSection.union([-28, -20, -12, -4, 4, 12, 20, 28].flatMap((x) => [84, 92, 100, 108].map((y) => w.CrossSection.circle(2.4, 32).translate([x, y]))));
+    for (const p of got) expect(p.slice(0.9).intersect(studs).area()).toBeLessThan(m.slice(0.9).intersect(studs).area() + 0.05);
+    expect(peg(cutPiece(s, t, m, routes, [{ p: [0, 92], d: [1, 0] }]), 92)).toBe(false);
+  });
+  it('a crossover with the app\'s own settings: a peg on each track across its middle cut, and the parts go together', async () => {
+    const w = await kernel(), saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      clearBuildCache();
+      const b = buildDesign(w, structuredClone(TEMPLATES['Crossover (R40)'])), ps = solids(w, b.pieces.filter((p) => /^track\d/.test(p.name))).parts;
+      clearBuildCache();
+      // (two sections, each cut in two, and joined to each other by ordinary ends, the only pegs there were: what a peg and its clip share, 1 to 3 mm3 each)
+      const pegs = ps.flatMap((p, i) => ps.slice(i + 1).map((q) => p.m.intersect(q.m).decompose().filter((x) => x.volume() > 1).length)).filter((n) => n > 0);
+      expect(pegs.length).toBe(3);
+      for (const n of pegs) expect(n).toBeGreaterThan(1);
+      expect([...overlaps(w, ps, APP), ...mates(w, ps, APP)].join('; ')).toBe('');
+    } finally { Object.assign(OPTION_DEFAULTS, saved); }
+  });
 });
 
 describe('a crossover cut to a small bed', { timeout: 300000 }, () => {

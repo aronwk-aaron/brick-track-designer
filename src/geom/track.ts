@@ -42,6 +42,8 @@ export interface TrackOptions {
   flangewayDepth?: number;
   /** (cuts) false: no breakaway supports under the rail-end tongues at cuts between parts (Supports under rail ends off: the slicer's job) */
   cutSupports?: boolean;
+  /** (cuts) the baseplate's stud grid under the piece (its pose, studs at 4 + 8k), where the underside's lined up with it: a cut's peg and clip in a hollow bed go between its studs */
+  studGrid?: [number, number, number];
 }
 
 /** (mm) A LEGO cross axle: across its arms, its arms' thickness; and its holes' clearance all round, unless set. */
