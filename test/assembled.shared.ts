@@ -418,6 +418,39 @@ export const NUB = 7.5, NUB_LONG = 4;
 export const SLIVER_PART = 1000;
 /** (mm) A check rail may run this far with no bed under it: a gap between sleepers (2 studs) crossed at a slant, its end a little past the last one. */
 const UNHELD = 24;
+/**
+ * The stretches of a line (mm) with rail over them and no bed under: how long each is, and where it ends. Worked out where
+ * the line crosses the two outlines, not looked for a step at a time: counted in steps, one of 24.35 mm came out as 24.6
+ * and one of 24 mm as a hair over. Bed, or a gap in the rail, shorter than 1 mm neither holds it nor parts it.
+ */
+export function unheldRuns(line: [number, number][], rail: [number, number][][], bed: [number, number][][]) {
+  const inside = (rings: [number, number][][], x: number, y: number) => {
+    let c = false;
+    for (const r of rings) for (let a = 0, b = r.length - 1; a < r.length; b = a++) { const [xa, ya] = r[a], [xb, yb] = r[b]; if ((ya > y) !== (yb > y) && x < xa + ((y - ya) * (xb - xa)) / (yb - ya)) c = !c; }
+    return c;
+  };
+  const runs: { from: number; to: number; end: [number, number] }[] = [];
+  let at = 0;
+  for (let k = 1; k < line.length; k++) {
+    const [x0, y0] = line[k - 1], dx = line[k][0] - x0, dy = line[k][1] - y0, L = Math.hypot(dx, dy), ts = [0, 1];
+    if (L < 1e-9) continue;
+    for (const r of [...rail, ...bed]) for (let a = 0, b = r.length - 1; a < r.length; b = a++) {
+      const ex = r[a][0] - r[b][0], ey = r[a][1] - r[b][1], den = dx * ey - dy * ex, qx = r[b][0] - x0, qy = r[b][1] - y0;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = (qx * ey - qy * ex) / den, u = (qx * dy - qy * dx) / den;
+      if (t > 0 && t < 1 && u >= 0 && u <= 1) ts.push(t);
+    }
+    ts.sort((p, q) => p - q);
+    for (let i = 1; i < ts.length; i++) {
+      const m = (ts[i] + ts[i - 1]) / 2, q: [number, number] = [x0 + dx * m, y0 + dy * m];
+      if (ts[i] - ts[i - 1] < 1e-9 || !inside(rail, ...q) || inside(bed, ...q)) continue;
+      const from = at + ts[i - 1] * L, to = at + ts[i] * L, end: [number, number] = [x0 + dx * ts[i], y0 + dy * ts[i]], last = runs[runs.length - 1];
+      if (last && from - last.to < 1) { last.to = to; last.end = end; } else runs.push({ from, to, end });
+    }
+    at += L;
+  }
+  return runs.map((r) => ({ long: r.to - r.from, end: r.end }));
+}
 /** A printed part with track on it (not raised: its heights are the bed's). */
 const hasTrack = (p: Piece) => !p.lego && !p.lift && !isMoving(p.name) && /^track(?!-support)|-base\d*$|^base/.test(p.name);
 /**
@@ -428,7 +461,8 @@ const hasTrack = (p: Piece) => !p.lego && !p.lift && !isMoving(p.name) && /^trac
  * - no stud run into: a stud on the bed (round, whole, at its middle's height) has nothing within 0.25 mm of its side
  *   (a rail's foot is 0.3 clear of it at least; a check rail's flared end stood in one);
  * - no check rail off the bed: where one of the build's check rails (checks: each one's line, mm) is in the part, the
- *   part's bed or a sleeper is under it, but for a gap between sleepers (UNHELD).
+ *   part's bed or a sleeper is under it, but for a gap between sleepers (UNHELD, to a thousandth of a millimetre: the
+ *   part's numbers are in single precision).
  * (A stud a flangeway or a cut took a bite out of isn't found: only whole ones are looked at.)
  */
 export function railFaults(w: Wasm, pieces: Piece[], checks: [number, number][][] = []) {
@@ -465,18 +499,13 @@ export function railFaults(w: Wasm, pieces: Piece[], checks: [number, number][][
       }
       if (n > 4) out.push(`${p.name}: ${n - 4} more studs run into`);
     }
-    const mine = checks.map((line) => line.filter((q) => q[0] > bb.min[0] && q[0] < bb.max[0] && q[1] > bb.min[1] && q[1] < bb.max[1])).filter((l) => l.length);
+    const mine = checks.filter((line) => line.some((q) => q[0] > bb.min[0] && q[0] < bb.max[0] && q[1] > bb.min[1] && q[1] < bb.max[1]));
     if (mine.length && bb.min[2] < BED_TOP - 0.3) {
-      const rail = m.slice(BED_TOP + 2), bed = m.slice(BED_TOP - 0.3), spot = (q: [number, number], sl: typeof rail) => w.CrossSection.square([0.4, 0.4], true).translate(q).intersect(sl).area();
+      const rail = m.slice(BED_TOP + 2).toPolygons() as [number, number][][], bed = m.slice(BED_TOP - 0.3).toPolygons() as [number, number][][];
       for (const line of mine) {
         // (the longest run of it with rail and no bed: over a gap between sleepers it's carried as the running rails are)
-        let run = 0, worst = 0, at2 = line[0];
-        for (let k = 0; k < line.length; k++) {
-          const off = spot(line[k], rail) > 0.1 && spot(line[k], bed) < 0.1;
-          run = off ? run + (k ? Math.hypot(line[k][0] - line[k - 1][0], line[k][1] - line[k - 1][1]) : 0) : 0;
-          if (run > worst) { worst = run; at2 = line[k]; }
-        }
-        if (worst > UNHELD) out.push(`${p.name}'s check rail has no bed under it for ${worst.toFixed(0)} mm, to ${at2.map((v) => v.toFixed(1)).join(', ')}`);
+        const worst = unheldRuns(line, rail, bed).sort((p, q) => q.long - p.long)[0];
+        if (worst?.long > UNHELD + 0.001) out.push(`${p.name}'s check rail has no bed under it for ${worst.long.toFixed(3)} mm, to ${worst.end.map((v) => v.toFixed(1)).join(', ')}`);
       }
     }
   }, () => []);
@@ -575,7 +604,8 @@ const RAIL_KINDS = { nub: /has a nub of rail/, stud: /stud at .* is run into|mor
  * shape with its bump along an axis and it was passed over. Those two studs are left out there, the lip whole:
  * switch/base.ts lipFeet); sliver: a part of track under 1000 mm3 (none now: the yard's ladder had an end connector cut off as a part of its own); check: a
  * check rail with no bed or sleeper under it for more than 24 mm (none now: the R72 pass-through crossings' got a sleeper
- * under the track their long ties stop part way under).
+ * under the track their long ties stop part way under; the two dome crossings' of R104 and R120, 24.35 mm, their own
+ * rail's foot, crossing.ts underFoot).
  * ('the double slip as nail switches': nail-switch.test.ts's, the 22.5 degree double slip. The double slip monster
  * crossover had a stud at each three-way's toe, 0.61 mm2, as the wyes', till its levers were the reference's.)
  * (2026-11-21: the nubs a stepped fit-to-bed cut left come off as a straight cut's do (cutter.ts railNubsOff, on
@@ -654,11 +684,9 @@ export const EDGES_FEW = 4;
 // other designs, each still to be traced. docs/expert-mode.md, Not templates (1))
 Object.assign(EDGES, { 'Switch R104 base, left': 13, 'Switch R104 base, right': 10 });
 // (the combo and loop sets, first checked 2026-12-23. sliver: an end connector cut off as a part of its own, 821 mm3 (901 in the
-// R56 corner): no cut clear of it was found that fits the bed (app/build.ts bedCutHere). check: 24.x and 25 mm of check rail
-// between two sleepers, just over the 24.)
+// R56 corner): no cut clear of it was found that fits the bed (app/build.ts bedCutHere))
 Object.assign(RAIL_KNOWN, {
-  'Dome crossing R104 and R120': ['sliver', 'check'], 'Double dome crossing R104 and R120': ['sliver', 'check'], 'T-junction R104 and R120': ['sliver'], 'Double turnout R104 and R120, right': ['sliver'],
-  'Double pass-through turnout R72 and R40, right': ['check'], 'Double turnout R72 and R56, right': ['check'], 'Pass-through turnout R72 left': ['check'], 'Pass-through turnout R72 right': ['check'],
+  'Dome crossing R104 and R120': ['sliver'], 'Double dome crossing R104 and R120': ['sliver'], 'T-junction R104 and R120': ['sliver'], 'Double turnout R104 and R120, right': ['sliver'],
 });
 // (the combo and loop sets, first counted 2026-12-23: what's found and a tenth, 2 at least, none looked into yet. As the
 // others', they come and go between a set's two hands: 58 in the left R40 yards, 8 and none in the right)
