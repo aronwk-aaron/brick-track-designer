@@ -133,6 +133,13 @@ export function putTogether(w: Awaited<ReturnType<typeof kernel>>, pieces: Piece
       const [cx, cy] = p.turn.at, open = m.translate([-cx, -cy, 0]).rotate([0, 0, p.turn.by]).translate([cx, cy, 0]);
       if (!lift(open, false)) bad = '';
     }
+    // (narrow gauge's, both blades on one plate, each tucked under its own stock rail's head when it's closed: one or the
+    // other is at either end, so the pair goes on with the points half way over, the slider half way too)
+    if (bad && p.turn?.swing && !/-[ab]$/.test(p.name)) {
+      const [cx, cy] = p.turn.at, mid = m.translate([-cx, -cy, 0]).rotate([0, 0, p.turn.swing / 2]).translate([cx, cy, 0]);
+      const own = pieces.find((q) => q.slide && /throw\d*$/.test(q.name) && q.set === p.set), sl2 = own && man(own).translate([own.slide!.dir[0] * own.slide!.by / 2, own.slide!.dir[1] * own.slide!.by / 2, 0]);
+      if (!lift(mid, false) && !(sl2 && [0, 1, 2, 4].some((dz) => mid.translate([0, 0, dz]).intersect(sl2).volume() > 0.5))) bad = '';
+    }
     // (a sprung blade with a lip over its front goes in tilted, as the reference's: its heel up, its front on the bed
     // behind the lip, pushed in under it, the heel lowered onto its stud. Here the rail on past its heel is on the same
     // part, so its heel goes in over that rail's end: taken out the other way, tipped up about its front's bottom edge
