@@ -9,9 +9,9 @@ import { clipNear, M, R, T, type CS, type Man, type Scad } from './scad';
 import { flat } from './kernel';
 import { support } from './supports';
 import { technicHole } from './extras';
-import { AXLE_FIT, AXLE_W, PLATE_H, tongueLeans, type Track } from './track';
+import { AXLE_FIT, AXLE_W, PLATE_H, STUD, tongueLeans, type Track } from './track';
 import type { Route } from '../route/route';
-import { railOffsetOf, railPoint, routeLat, routeLength, routePose, sleeperLenOf } from '../route/route';
+import { hasRoll, railOffsetOf, railPoint, routeLat, routeLength, routePose, routeRoll, routeSOf, sleeperLenOf, worldToPose } from '../route/route';
 
 export type Joint = 'lego' | 'butt' | 'axle';
 /** A cut: through point p, along unit direction d; span: only the stretch from p + span[0] d to p + span[1] d gets couplers (a tile's edge, so the tiles either side agree). */
@@ -61,9 +61,17 @@ const MAX_AXLES = 6;
  * flangeways (a few mm long) is cut in two, each half a wedge 1 to 3.5 mm long at the part's very edge.
  */
 const NUB_AREA = 7.5;
+/** (mm) A peg's or a clip's block in a hollow bed (couplerBlock): half its length along the cut, how far in from it on the peg's side and on the clip's, and clear of the rails crossing the cut. */
+const BLOCK_HALF = 5.1, BLOCK_PEG = 3.6, BLOCK_CLIP = 3, BLOCK_RAIL_CLEAR = 11;
+/** (mm) The height to look for studs at: half way up one on the bed. */
+const STUD_LOOK = PLATE_H + 0.9;
 /** (mm) No rail-end tongue joint this near one an earlier cut made (jointsNear): each reaches 4.4 along its rail, its column 5.7. */
 const JOINT_GAP = 12;
 
+/** Where a cut put a rail-end tongue joint, or ('peg') a peg and clip in a hollow bed: for the cuts made after it. */
+export type JointAt = [number, number, 'peg'?];
+/** The pegs of those as places for a later straight cut to keep off (Keep): half of one would be on either part. */
+export const pegsKept = (taken: JointAt[]): [number, number, number, number][] => taken.filter((q) => q[2]).map((q) => [q[0], q[1], 7, 6]);
 /**
  * Where no rail-end tongue may go, an earlier cut's joints counted in (taken: where the cuts made so far of this piece
  * put theirs). A part cut again has the first cut's tongues on it, so a rail crossing the next cut a few mm on looked
@@ -71,9 +79,9 @@ const JOINT_GAP = 12;
  * it (a crossover's rail leaving its section's middle cut 5 mm before the cut across the next track: 23 mm3 of rail in
  * two parts). Such a rail is cut plain at the later cut.
  */
-const jointsNear = (noTongue: ((q: [number, number]) => boolean) | undefined, taken: [number, number][] | undefined) => {
+const jointsNear = (noTongue: ((q: [number, number]) => boolean) | undefined, taken: JointAt[] | undefined) => {
   if (!taken?.length) return noTongue;
-  const had = [...taken];
+  const had = taken.filter((p) => !p[2]);
   return (q: [number, number]) => !!noTongue?.(q) || had.some((p) => Math.hypot(p[0] - q[0], p[1] - q[1]) < JOINT_GAP);
 };
 
@@ -131,6 +139,16 @@ export function jointKit(s: Scad, t: Track, bz: number) {
   const zs = bz - 0.02, pegHeld = bz < -1 && t.o.cutSupports !== false;
   const withSupport = (m: Man, w: number, x: number) => (pegHeld ? s.union([m, support(s, T(t.railSupport(w, -zs - 0.2, false), [x, -1, zs]))]) : m);
   const couplerPart = (k: Joint, side: number): Man | undefined => (k === 'lego' ? (side > 0 ? withSupport(couplerPeg(), 3, -1.5) : R(withSupport(couplerTab(), 8, -4), [0, 0, 180])) : undefined);
+  // (in a bed with no ballast under it, hollow underneath as a LEGO plate: solid round the peg's recess and neck, and
+  // round the clip's socket, as an end connector's are (underside.ts connectorKeep), less the room of the two studs
+  // beside the peg. Only where the spot's midway between four of the baseplate's studs (gridSpots), as an end
+  // connector's are. From z 0, the underside: bz is a hair under it where the part has breakaway supports)
+  const blockCS = (side: number): CS => (side > 0
+    ? s.w.CrossSection.square([2 * BLOCK_HALF, BLOCK_PEG]).translate([-BLOCK_HALF, 0]).subtract(s.w.CrossSection.union([-4, 4].map((x) => s.w.CrossSection.circle(t.c.rowW / 2, 24).translate([x, 4]))))
+    : s.w.CrossSection.circle(BLOCK_CLIP, 32).intersect(s.w.CrossSection.square([2 * BLOCK_CLIP, BLOCK_CLIP]).translate([-BLOCK_CLIP, -BLOCK_CLIP])));
+  const couplerBlock = (side: number): Man => s.difference(T(s.extrude(blockCS(side), t.o.studH + 0.2 + 0.1), [0, 0, 0]), couplerCut('lego'));
+  /** (mm) The height to look for bed at over the hollow underneath; undefined on ballast, which is solid at the peg's height. */
+  const overHollow = bz > -1 ? t.o.studH + 0.5 : undefined;
   /** How far a coupler reaches: along the cut either way, and across it to the near side and to the far side (mm). */
   const couplerReach = (k: Joint): [number, number, number] => (k === 'lego' ? [4.5, 2.3, 3] : k === 'axle' ? [axleR + 0.05, axleHalf + 0.3, axleHalf + 0.3] : [0, 0, 0]);
   /** A rail-end tongue joint at a crossing r: what it takes away (both sides), and adds on a side. */
@@ -140,7 +158,7 @@ export function jointKit(s: Scad, t: Track, bz: number) {
   // (the levels an axle hole must be in solid at, and the wall it keeps round it: 1.2 mm, three perimeters)
   // (over and under it as much of that as there's room for: a loose hole on two layers of ballast has a little less)
   const axleWall = 1.2, over = axleR + Math.min(axleWall, axleRoom / 2 - axleR - 0.05), axleLevels = [axleZ, axleZ + over, axleZ - over];
-  return { axleFits, axleZ, axleHalf, axleWall, axleLevels, kindOf, tongues, couplerCut, couplerPart, couplerReach, tongueCut, tonguePart };
+  return { axleFits, axleZ, axleHalf, axleWall, axleLevels, kindOf, tongues, couplerCut, couplerPart, couplerBlock, blockCS, overHollow, couplerReach, tongueCut, tonguePart };
 }
 
 /**
@@ -174,6 +192,18 @@ export function railCrossings(s: Scad, routes: Route[], G: number, f: CutFrame, 
   return rails;
 }
 
+/** Is q on a banked stretch of a route (its bed tilted: no solid round a peg there)? */
+const onBank = (routes: Route[], q: [number, number]) => routes.some((rt) => hasRoll(rt) && Math.abs(routeLat(rt, q)) < sleeperLenOf(rt, 64) / 2 && Math.abs(routeRoll(rt, routeSOf(rt, q))) > 1e-9);
+/**
+ * Is there room for a peg's block and its clip's at u along the cut f: bed over the hollow all over both (roof: a slice
+ * through it there), and nothing standing on the bed across the cut (over: a slice through its studs). A stud there, on
+ * a sleeper that isn't square to the cut, goes whole to one part, the cut round it: through the peg's recess or its clip.
+ */
+const blockFits = (s: Scad, kit: ReturnType<typeof jointKit>, f: CutFrame, u: number, roof: CS, over?: CS) => [1, -1].every((side) => {
+  const b = kit.blockCS(side).rotate(f.phi).translate(f.at(u));
+  return b.subtract(roof).area() < 0.05;
+}) && (!over || s.w.CrossSection.square([2 * BLOCK_HALF, 3], true).rotate(f.phi).translate(f.at(u)).intersect(over).area() < 0.01);
+
 /** Is there floor (cross-section fl) all over the square of half-side r round q? */
 /** (mm) Half a rail-end tongue joint's width along the cut. */
 const TONGUE_HALF = 4;
@@ -182,10 +212,10 @@ const COMB_REACH = 8;
 export const floorAt = (s: Scad, fl: CS, q: [number, number], r: number) => s.w.CrossSection.square([2 * r, 2 * r], true).translate(q).intersect(fl).area() > 4 * r * r * 0.95;
 
 /**
- * Where couplers go along a cut, from u lo to hi in 0.5 mm steps: on each
+ * Where couplers go along a cut, from u lo to hi in 0.5 mm steps (or step): on each
  * stretch where ok(u), up to 3, from its middle out, at least 16 mm apart.
  */
-export function pickSpots(lo: number, hi: number, ok: (u: number) => boolean): number[] {
+export function pickSpots(lo: number, hi: number, ok: (u: number) => boolean, step = 0.5): number[] {
   const out: number[] = [];
   let run: number[] = [];
   const flush = () => {
@@ -195,9 +225,25 @@ export function pickSpots(lo: number, hi: number, ok: (u: number) => boolean): n
       if (got.length < 3 && got.every((g2) => Math.abs(g2 - u) >= COUPLER_GAP)) got.push(u);
     out.push(...got); run = [];
   };
-  for (let u = lo; u <= hi; u += 0.5) { if (ok(u)) run.push(u); else flush(); }
+  for (let u = lo; u <= hi; u += step) { if (ok(u)) run.push(u); else flush(); }
   flush();
   return out;
+}
+
+/**
+ * Where a peg and clip can go along a cut (frame f, from u lo to hi) in a bed that's hollow underneath: midway between
+ * four of the baseplate's studs, a stud apart, so the solid round them (jointKit couplerBlock) is clear of every stud, as
+ * an end connector's is. None on a cut that isn't between two rows of studs. ok: what else a spot must be.
+ */
+function gridSpots(t: Track, f: CutFrame, lo: number, hi: number, ok: (u: number) => boolean): number[] {
+  const grid = t.o.studGrid;
+  if (!grid) return [];
+  const a = worldToPose(grid, f.p), b = worldToPose(grid, f.at(STUD)), k = Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1]) ? 0 : 1;
+  const off = (v: number) => Math.abs(v - Math.round(v / STUD) * STUD);
+  if (Math.abs(b[1 - k] - a[1 - k]) > 0.01 || off(a[1 - k]) > 0.05) return [];
+  // (the first of them at or past lo)
+  const u0 = -a[k] * Math.sign(b[k] - a[k]);
+  return pickSpots(u0 + Math.ceil((lo - u0) / STUD) * STUD, hi, ok, STUD);
 }
 
 /**
@@ -244,14 +290,14 @@ const tongueOk = (t: Track) => (r: RailCross) => t.o.tongueMaxAngle === undefine
 /** noTongue: where no rail-end tongue may go (beside loose blades: a set of points' stretch), the rail cut plain there. */
 /** holes: where it puts axle holes, to keep later cuts clear of ([x, y, r] along each). */
 /** taken: where the cuts of this piece so far put rail-end tongue joints (none here within JOINT_GAP of one); this cut's are added. */
-export function cutPiece(s: Scad, t: Track, body: Man, routes: Route[], lines: CutLine[], joint: Joint = 'lego', flatRails = false, noTongue0?: (q: [number, number]) => boolean, holes?: [number, number, number][], fits?: (m: Man) => boolean, taken?: [number, number][]): Man[] {
+export function cutPiece(s: Scad, t: Track, body: Man, routes: Route[], lines: CutLine[], joint: Joint = 'lego', flatRails = false, noTongue0?: (q: [number, number]) => boolean, holes?: [number, number, number][], fits?: (m: Man) => boolean, taken?: JointAt[]): Man[] {
   if (!lines.length) return [body];
   const noTongue = jointsNear(noTongue0, taken);
   const G = t.c.railOffset, half = t.c.sleeperLen / 2;
   const kit = jointKit(s, t, body.boundingBox().min[2]), tongued = tongueOk(t);
 
   // where the piece has floor (a slice through its bed), for the couplers
-  const floor = body.slice(1.0);
+  const floor = body.slice(1.0), roof = kit.overHollow === undefined || !t.o.studGrid ? undefined : body.slice(kit.overHollow), over = roof && body.slice(STUD_LOOK);
   // (and where it has rail: none where a loose blade lies on the bed, so no rail-end tongue there)
   const railSl = body.slice(PLATE_H + 4.5);
   // (an axle hole all in solid, at its height: it may pass under a rail, inside the bed)
@@ -272,9 +318,10 @@ export function cutPiece(s: Scad, t: Track, body: Man, routes: Route[], lines: C
     // floor took minutes on a big layout)
     // (and each spot against the strip near it only: clipNear)
     const strip = floor.intersect(band), nearStrip = clipNear(s.w, strip, 4);
+    const onTrack = (u: number) => { const q = f.at(u); return routes.some((rt) => Math.abs(routeLat(rt, q)) <= sleeperLenOf(rt, 2 * half) / 2 - 5); };
     const onBed = (u: number) => {
-      const q = f.at(u), a = f.at(u, 2.5), b = f.at(u, -2.5);
-      return routes.some((rt) => Math.abs(routeLat(rt, q)) <= sleeperLenOf(rt, 2 * half) / 2 - 5) && floorAt(s, nearStrip(a), a, 2.5) && floorAt(s, nearStrip(b), b, 2.5);
+      const a = f.at(u, 2.5), b = f.at(u, -2.5);
+      return onTrack(u) && floorAt(s, nearStrip(a), a, 2.5) && floorAt(s, nearStrip(b), b, 2.5);
     };
     // (along the whole of the piece the line crosses: by the rails crossing it missed a cut that runs along between tracks, crossing none)
     const ends = [[fb.min[0], fb.min[1]], [fb.max[0], fb.min[1]], [fb.min[0], fb.max[1]], [fb.max[0], fb.max[1]]].map(([x, y]) => (x - L.p[0]) * L.d[0] + (y - L.p[1]) * L.d[1]);
@@ -301,11 +348,21 @@ export function cutPiece(s: Scad, t: Track, body: Man, routes: Route[], lines: C
       // (and 9 mm clear of the rails crossing the cut: their tongue joints' columns go down through the bed there)
       ? spreadSpots(lo, hi, (u) => us.every((r) => Math.abs(u - r) >= RAIL_CLEAR) && floorAt(s, strip, f.at(u, 2.5), 2.5) && floorAt(s, strip, f.at(u, -2.5), 2.5) && axleOk(u) && offCombs(u), breaks, kit.couplerReach('axle')[0] + kit.couplerReach('axle')[1] + 2)
       : pickSpots(lo, hi, (u) => onBed(u) && offCombs(u) && offCuts(u) && us.every((r) => Math.abs(u - r) >= RAIL_CLEAR));
+    // (and in a bed hollow underneath, where there was no floor for one: between the baseplate's studs, solid round it)
+    const blocks: number[] = [];
+    if (kind === 'lego' && !L.comb && roof) {
+      // (the studs not looked at on a block's edge (span): the blocks either side don't always stand the same ones by it, and one had its
+      // peg where the other had no clip)
+      const nearRoof = clipNear(s.w, roof.intersect(band), 8), nearOver = clipNear(s.w, over!.intersect(band), 8);
+      blocks.push(...gridSpots(t, f, lo, hi, (u) => onTrack(u) && !onBank(routes, f.at(u)) && offCombs(u) && offCuts(u) && us.every((r) => Math.abs(u - r) >= BLOCK_RAIL_CLEAR) && couplers.every((c) => Math.abs(c - u) >= COUPLER_GAP) && blockFits(s, kit, f, u, nearRoof(f.at(u)), L.span ? undefined : nearOver(f.at(u)))));
+      couplers.push(...blocks);
+    }
     if (holes && kind === 'axle') for (const u of couplers) for (let o = -kit.axleHalf; o <= kit.axleHalf + 1e-9; o += 4) holes.push([...f.at(u, o), 4]);
-    return { L, ...f, rails, couplers, kind, tongues: kit.tongues(L.joint ?? joint, flatRails) };
+    return { L, ...f, rails, couplers, blocks, kind, tongues: kit.tongues(L.joint ?? joint, flatRails) };
   });
 
   if (taken) for (const f of frames) if (f.tongues) for (const r of f.rails.filter(tongued)) taken.push(f.at(r[0]));
+  if (taken) for (const f of frames) for (const u of f.blocks) taken.push([...f.at(u), 'peg']);
   // material removed at every cut: the rails round each joint, the notches and sockets on the far side (taken off each
   // part once it's cut, only those near it: taken off the whole piece first, a big piece's one boolean took minutes)
   const removals = frames.flatMap((f) => [
@@ -415,6 +472,7 @@ export function cutPiece(s: Scad, t: Track, body: Man, routes: Route[], lines: C
       for (const u of f.couplers) {
         const side = sideAt(u, kit.couplerReach(f.kind)[0]), part = side ? kit.couplerPart(f.kind, side) : undefined;
         if (part) joints.push(f.place(part, u));
+        if (side && f.blocks.includes(u)) joints.push(f.place(kit.couplerBlock(side), u));
       }
     }
     // (and nothing loose: bits under a few mm3 a cut left over)
@@ -477,13 +535,13 @@ function oneWay<J extends { k: number; tongue: boolean }>(joints: J[], n: [numbe
  * cut plain). Side +1: left of the runs (d turned left). Returns what to
  * take away from body before it's split, and what each side gets.
  */
-export function pathJoints(s: Scad, t: Track, body: Man, routes: Route[], runs: Run[], joint: Joint, flatRails: boolean, noTongue0?: (q: [number, number]) => boolean, taken?: [number, number][]) {
+export function pathJoints(s: Scad, t: Track, body: Man, routes: Route[], runs: Run[], joint: Joint, flatRails: boolean, noTongue0?: (q: [number, number]) => boolean, taken?: JointAt[]) {
   // (taken: the joints the cuts of this piece so far made, as cutPiece's; this cut's own are returned (tongueAt))
-  const noTongue = jointsNear(noTongue0, taken), tongueAt: [number, number][] = [];
+  const noTongue = jointsNear(noTongue0, taken), tongueAt: JointAt[] = [];
   const G = t.c.railOffset, half = t.c.sleeperLen / 2;
   const kit = jointKit(s, t, body.boundingBox().min[2]);
   const kind = kit.kindOf(joint, flatRails), tongues = kit.tongues(joint, flatRails), [ra, rn0, rn1] = kit.couplerReach(kind);
-  const floor = body.slice(1.0), railSl = body.slice(PLATE_H + 4.5);
+  const floor = body.slice(1.0), railSl = body.slice(PLATE_H + 4.5), roof = kind !== 'lego' || kit.overHollow === undefined || !t.o.studGrid ? undefined : body.slice(kit.overHollow), over = roof && body.slice(STUD_LOOK);
   // (an axle hole all in solid, at its height: not into a hollow, a pocket, or another cut's hole)
   const solids = kind === 'axle' ? kit.axleLevels.map((z) => body.slice(z)) : [floor], wall = kind === 'axle' ? kit.axleWall : 1;
   const fs = runs.map((r) => ({ ...cutFrame(r.p, r.d), len: r.len }));
@@ -500,7 +558,7 @@ export function pathJoints(s: Scad, t: Track, body: Man, routes: Route[], runs: 
     return b.intersect(Math.hypot(a, Math.max(n0, n1)) < 23 ? nearOf(cs)(q) : cs).area() > b.area() * 0.99;
   };
   // (every joint along the cut: the run it's on, what it takes away and what each side gets)
-  const joints: { k: number; q: [number, number]; cut: Man[]; far: Man[]; near: Man[]; tongue: boolean }[] = [];
+  const joints: { k: number; q: [number, number]; cut: Man[]; far: Man[]; near: Man[]; tongue: boolean; block?: boolean }[] = [];
   // the rails crossing each run (where they have rail: none under a loose blade)
   const rails = fs.map((f) => {
     const band = s.polygon([f.at(-10, -7), f.at(f.len + 10, -7), f.at(f.len + 10, 7), f.at(-10, 7)]);
@@ -522,12 +580,12 @@ export function pathJoints(s: Scad, t: Track, body: Man, routes: Route[], runs: 
   });
   const got: [number, number][] = [];
   const holes: [number, number, number][] = [];
-  const place = (k: number, u: number) => {
+  const place = (k: number, u: number, block = false) => {
     const q = fs[k].at(u);
     got.push(q);
     if (kind === 'axle') for (let o = -kit.axleHalf; o <= kit.axleHalf + 1e-9; o += 4) holes.push([...fs[k].at(u, o), 4]);
-    const part = (side: number) => { const m = kit.couplerPart(kind, side); return m ? [fs[k].place(m, u)] : []; };
-    joints.push({ k, q, cut: kit.couplerCut(kind).map((m) => fs[k].place(m, u)), far: part(1), near: part(-1), tongue: false });
+    const part = (side: number) => { const m = kit.couplerPart(kind, side); return m ? [fs[k].place(m, u), ...(block ? [fs[k].place(kit.couplerBlock(side), u)] : [])] : []; };
+    joints.push({ k, q, cut: kit.couplerCut(kind).map((m) => fs[k].place(m, u)), far: part(1), near: part(-1), tongue: false, block });
   };
   if (kind === 'axle') {
     // (axles as far apart as they'll go over the whole cut: the two furthest apart, then each next the furthest from those taken, while 64 mm clear)
@@ -564,9 +622,15 @@ export function pathJoints(s: Scad, t: Track, body: Man, routes: Route[], runs: 
       if (got.some((p) => Math.hypot(p[0] - q[0], p[1] - q[1]) < COUPLER_GAP)) continue;
       place(k, u);
     }
+    // (and in a bed hollow underneath, where there was no floor for one: between the baseplate's studs, solid round it)
+    if (roof) for (const u of gridSpots(t, f, 0, f.len, (v) => {
+      const q = f.at(v);
+      return railPts.every(({ q: p }) => Math.hypot(p[0] - q[0], p[1] - q[1]) >= BLOCK_RAIL_CLEAR) && got.every((p) => Math.hypot(p[0] - q[0], p[1] - q[1]) >= COUPLER_GAP)
+        && clear(k, v, BLOCK_HALF, BLOCK_CLIP, BLOCK_PEG) && routes.some((rt) => Math.abs(routeLat(rt, q)) <= sleeperLenOf(rt, 2 * half) / 2 - 5) && !onBank(routes, q) && blockFits(s, kit, f, v, nearOf(roof)(q), nearOf(over!)(q));
+    })) place(k, u, true);
   });
   const made = kind === 'lego' ? oneWay(joints, fs.map((f) => f.n)) : joints;
-  tongueAt.push(...made.filter((j) => j.tongue).map((j) => j.q));
+  tongueAt.push(...made.filter((j) => j.tongue).map((j): JointAt => j.q), ...made.filter((j) => j.block).map((j): JointAt => [...j.q, 'peg']));
   const cut = made.flatMap((j) => j.cut), add: [Man[], Man[]] = [made.flatMap((j) => j.far), made.flatMap((j) => j.near)];
-  return { cut: cut.length ? s.union(cut) : undefined, add, couplers: made.filter((j) => !j.tongue).length, tongues: tongueAt.length, holes, tongueAt };
+  return { cut: cut.length ? s.union(cut) : undefined, add, couplers: made.filter((j) => !j.tongue).length, tongues: made.filter((j) => j.tongue).length, holes, tongueAt };
 }

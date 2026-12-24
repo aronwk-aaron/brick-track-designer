@@ -31,7 +31,7 @@ import type { CheckRail, Split } from '../route/solver';
 import { planSections } from './sections';
 import type { Route } from '../route/route';
 import { meetRoutes, type Move, movePose } from '../route/meet';
-import { cutPiece, type CutLine, facePlanes, jointKit, tidy } from '../geom/cutter';
+import { cutPiece, type CutLine, facePlanes, type JointAt, jointKit, pegsKept, tidy } from '../geom/cutter';
 import { type DesignCuts, designCuts, designPaths, handCutsFor } from './handcuts';
 import { type NoCut, gridPath, pathProblem, pathTracks } from './cutpaths';
 import { hasPartOwn, partGroups, withoutPartOwn } from './overrides';
@@ -1638,7 +1638,7 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
   /** Fits a part to the bed: its pieces that don't touch apart, and one too big split along stepped paths (pathsplit.ts), as often as it takes. */
   /** holes: the axle holes the cuts so far put in (cutter.ts), kept clear of: more are added as it goes. */
   /** taken: the rail-end tongue joints the cuts so far made (cutter.ts jointsNear): none put near one; each split's are added. */
-  const fitter = (pieceRoutes: Route[], holes: Keep[] = [], taken: [number, number][] = []) => {
+  const fitter = (pieceRoutes: Route[], holes: Keep[] = [], taken: JointAt[] = []) => {
     // a part still too big: split along a stepped path on the stud grid that
     // goes only where a cut can be made (pathsplit.ts), as often as it takes
     // (pieces of track that don't touch are parts of their own; the small bits, the breakaway supports, stay with the biggest)
@@ -1737,10 +1737,12 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
   /** taken: the rail-end tongue joints earlier cuts of the piece m is a part of made (cutter.ts jointsNear). */
   /** after: the studs put on the parts once they're cut (standStuds), counted with the rest. */
   /** keep: more places no cut goes (a section's own track ends inside it: endKeeps). */
-  const bedCut = (m: Man, pieceRoutes: Route[], taken: [number, number][] = [], keep: Keep[] = [], after: [number, number][] = []): Man[] => {
+  const bedCut = (m: Man, pieceRoutes: Route[], taken: JointAt[] = [], keep: Keep[] = [], after: [number, number][] = []): Man[] => {
     if (fitsBed(m)) return [m];
-    const avoid = keep.length ? [...pointsAvoid, ...keep] : pointsAvoid;
-    const bb = m.boundingBox(), plan = planCuts([bb.min[0], bb.min[1], bb.max[0], bb.max[1]], o.printBedX, o.printBedY, 0, 0, 0, avoid, pieceRoutes, bandHalf, jointRoom, track.c.railOffset, crossings);
+    const bb = m.boundingBox(), planned = (more: Keep[]) => planCuts([bb.min[0], bb.min[1], bb.max[0], bb.max[1]], o.printBedX, o.printBedY, 0, 0, 0, more.length ? [...pointsAvoid, ...more] : pointsAvoid, pieceRoutes, bandHalf, jointRoom, track.c.railOffset, crossings);
+    // (and off the pegs of the cuts so far, where it can be)
+    const pegs = pegsKept(taken).filter((q) => q[0] > bb.min[0] - 8 && q[0] < bb.max[0] + 8 && q[1] > bb.min[1] - 8 && q[1] < bb.max[1] + 8), off = pegs.length ? planned([...keep, ...pegs]) : undefined;
+    let plan = off ?? planned(keep);
     const cutAt = (cuts: [number[], number[]]) => {
       const took = [...taken];
       const lines: CutLine[] = [...cuts[0].map((x): CutLine => ({ p: [x, 0], d: [0, 1] })), ...cuts[1].map((y): CutLine => ({ p: [0, y], d: [1, 0] }))];
@@ -1749,6 +1751,7 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
       return { cuts, took, parts: cells.filter((c2) => c2.numTri() > 0).flatMap((c2) => fit(c2)) };
     };
     let best = cutAt([plan.xs, plan.ys]);
+    if (off && !best.parts.every((p2) => fitsBed(p2))) { const by = planned(keep); if (JSON.stringify([by.xs, by.ys]) !== JSON.stringify([off.xs, off.ys])) { const got = cutAt([by.xs, by.ys]); if (got.parts.every((p2) => fitsBed(p2))) { best = got; plan = by; } } }
     // (a cut along a face of the piece (cutter.ts facePlanes) a stud on or back, if no stud is lost by it: the parts cut
     // both ways, the studs left whole on them counted (studs.ts studsLeft). Nor any more parts, or one too big for the bed)
     const onFace = plan.beside && plan.xs.length + plan.ys.length ? facePlanes(m) : undefined;
@@ -2237,10 +2240,10 @@ function addTrack(b: PieceBuild, name: string, world0: Man, pieceRoutes: Route[]
     if (b.beds) { b.beds.put.push(...linesIn(lines, r)); return { plan, all: [] as Man[] }; }
     b.prog.steps++; b.prog.step(plan.why === 'bed' ? `Cutting ${name} to fit the print bed` : `Cutting ${name} at the baseplate edges`);
     const world = rebuild && lines.length ? rebuild(lines) : world0;
-    const cut = cached(`cut:${bp}:${o.joint}:${o.tongueRails ?? 'all'}:${JSON.stringify(lines)}:${JSON.stringify(pieceRoutes)}:${sizeKey(world)}`, () => arena(w, () => { const holes: Keep[] = [], taken: [number, number][] = []; return { cells: cutPiece(scad, track, world, pieceRoutes, lines, cx.join.joint, cx.join.flatRails, cx.noTongue, holes as [number, number, number][], cx.fitsBed, taken), holes, taken }; }, (r2) => r2.cells), true);
+    const cut = cached(`cut:${bp}:${o.joint}:${JSON.stringify(track.o.studGrid ?? 0)}:${o.tongueRails ?? 'all'}:${JSON.stringify(lines)}:${JSON.stringify(pieceRoutes)}:${sizeKey(world)}`, () => arena(w, () => { const holes: Keep[] = [], taken: JointAt[] = []; return { cells: cutPiece(scad, track, world, pieceRoutes, lines, cx.join.joint, cx.join.flatRails, cx.noTongue, holes as [number, number, number][], cx.fitsBed, taken), holes, taken }; }, (r2) => r2.cells), true);
     const cells = cut.cells, ek = ends.length ? `ends${JSON.stringify(ends)}:` : '';
     const fitAll = cx.fitter(pieceRoutes, [...ends, ...cut.holes], [...cut.taken]);
-    const all = cached(`fit:${o.printBedX}x${o.printBedY}:${bp}:${o.joint}:${o.tongueRails ?? 'all'}:${JSON.stringify(lines)}:${JSON.stringify(pieceRoutes)}:${ek}${sizeKey(world)}`, () => {
+    const all = cached(`fit:${o.printBedX}x${o.printBedY}:${bp}:${o.joint}:${JSON.stringify(track.o.studGrid ?? 0)}:${o.tongueRails ?? 'all'}:${JSON.stringify(lines)}:${JSON.stringify(pieceRoutes)}:${ek}${sizeKey(world)}`, () => {
       // (and each part gripping along its cut edges too)
       const parts0 = cells.flatMap((m) => arena(w, () => fitAll(m), (r2) => r2)); // (each cell's leftovers freed as it goes)
       if (parts0.length < 2) return parts0;
@@ -2528,7 +2531,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
    * clear of every moving part, not down a rail, through a frog's V if it must. Undefined: no such line within 6 studs
    * of the middle, or the grid isn't square to the plan.
    */
-  const midCut = (m: Man, rts: Route[], taken: [number, number][]): Man[] | undefined => {
+  const midCut = (m: Man, rts: Route[], taken: JointAt[]): Man[] | undefined => {
     const ct = b.overlay.cutting;
     if (!ct || Math.abs(Math.sin((2 * ct.grid[2] * Math.PI) / 180)) > 1e-6) return undefined;
     const bb = m.boundingBox(), ax = bb.max[0] - bb.min[0] >= bb.max[1] - bb.min[1] ? 0 : 1, o = 1 - ax;
@@ -2583,7 +2586,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
       return ownEnds.filter((e) => inside(e.P)).flatMap((e) => endKeep(b, e.rt, e.P, e.into, near));
     };
     /** A part too big for the bed cut (bedCut), clear of its tracks' end connectors inside it; and where that leaves one cut off (cutOff), no nearer those ends than their last sleepers, if it fits the bed and leaves none that way. */
-    const bedCutHere = (m: Man, tk: [number, number][], after: [number, number][]): Man[] => {
+    const bedCutHere = (m: Man, tk: JointAt[], after: [number, number][]): Man[] => {
       const had = [...tk], got = cx.bedCut(m, rts, tk, endKeeps(m, true), after), keep = b.sleepered ? endKeeps(m) : [];
       if (!keep.length || !got.some((p) => cutOff(b, p, keep))) return got;
       const tk2 = [...had], better = cx.bedCut(m, rts, tk2, keep, after);
@@ -2723,7 +2726,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
       // the edges it crosses, planSections)
       let parts2 = [body];
       // (where this section's cuts so far put rail-end tongue joints: no later cut puts one near (cutter.ts jointsNear))
-      const taken: [number, number][] = [];
+      const taken: JointAt[] = [];
       // (cut along the hand paths first: every part they leave is then as any other, cut again only if it's too big for the bed)
       let pathsDone: HandPathDone[] | undefined, jointsDone: { id: string; made: boolean }[] | undefined;
       if (jcs.length) {
@@ -2880,7 +2883,7 @@ function tiled(b: PieceBuild, name: string, all: Route[], checks: CheckRail[], s
       const step = <T extends Man | Man[]>(f: () => T): T => arena(w, f, (r) => (Array.isArray(r) ? r : [r]));
       const body0 = step(() => seatRoom(b, networkBody(scad, cr.routes, { crossings: [], grooves: [], splits: [], checkRails: cr.checks }, copt, tileSplits, grips, { cuts: tileCuts, keeps: tileKeeps, innerEnds: tileInner, gridPose, after, ...(b.sleepered ? { bedAt: lines } : beds.length > 0 && { bedAt: cutBeds(beds) }), ...(tileFuse.size > 0 && { fuse: tileFuse }) }), cr.routes, beds, after));
       const body = nearSw ? step(() => yielded(b, body0, switchKeepOut(b, kbox), PLATE_H + 0.01)) : body0;
-      const holes: [number, number, number][] = [], taken: [number, number][] = [];
+      const holes: [number, number, number][] = [], taken: JointAt[] = [];
       const got = step(() => cutPiece(scad, track, body, cr.routes, lines, join.joint, join.flatRails, cx.noTongue, holes, cx.fitsBed, taken).filter((m) => {
         const bb = m.boundingBox(), cx2 = (bb.min[0] + bb.max[0]) / 2, cy = (bb.min[1] + bb.max[1]) / 2;
         return cx2 > R[0] && cx2 < R[2] && cy > R[1] && cy < R[3];
@@ -2920,7 +2923,7 @@ function switchByHand(b: PieceBuild, tag: string, whole: Man, rts: Route[], key:
   const { w, scad, o, track, cut: cx } = b, hps = pathsIn(b, routesBox(rts, cx.bandHalf + 8));
   if (!hps.length) return false;
   const got = cached(`swhand:${JSON.stringify({ key, hps, joint: o.joint, bed: [o.printBedX, o.printBedY], sc: o.studsAtCuts })}`, () => {
-    const taken: [number, number][] = [], g = cutOnPaths(scad, whole, rts, hps, cx.join, taken, (m) => flat(w, m)), bottom = whole.boundingBox().min[2] + 0.02;
+    const taken: JointAt[] = [], g = cutOnPaths(scad, whole, rts, hps, cx.join, taken, (m) => flat(w, m)), bottom = whole.boundingBox().min[2] + 0.02;
     return { done: g.done, parts: g.parts.length > 1 ? cx.whole(whole, g.parts).map((m) => (b.alongTrack ? m : edgeGrip(scad, track, m, b.gridPose, bottom, o.grip))) : [] };
   });
   for (const pd of got.done) if (!b.pathsDone?.get(pd.id)?.made) (b.pathsDone ??= new Map()).set(pd.id, pd);
@@ -3416,7 +3419,7 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
     // (expert, stage 5c: a points set with its own blade shape or moving blades: a network piece, which plans each set with its own)
     || Object.values(tw.points ?? {}).some((e) => !!(e.bladeStyle || e.blades || (e.mech && e.mech !== (params.mechStyle ?? 'plates')))));
   const bedWarnings = new Set<string>();
-  const track = new Track(scad, { ...TRACK_DEFAULTS, gaugeStuds: design.gaugeStuds, studFit: o.studFit, antistudFit: o.antistudFit, sleeperWidthStuds: o.sleeperWidthStuds, axleStuds: o.axleStuds, axleFit: o.axleFit, flangewayDepth: o.flangewayDepth, ...(o.tongueRails === 'square' && { tongueMaxAngle: 12 }), ...(o.endSupports === false && { cutSupports: false }) });
+  const track = new Track(scad, { ...TRACK_DEFAULTS, gaugeStuds: design.gaugeStuds, studFit: o.studFit, antistudFit: o.antistudFit, sleeperWidthStuds: o.sleeperWidthStuds, axleStuds: o.axleStuds, axleFit: o.axleFit, flangewayDepth: o.flangewayDepth, ...(o.tongueRails === 'square' && { tongueMaxAngle: 12 }), ...(o.endSupports === false && { cutSupports: false }), ...(o.ballast === 'none' && o.undersideGrid !== 'track' && { studGrid: gridPose }) });
   {
     // (expert: a pair of tracks that run this close on purpose, accept.ts: marked on the plan, not warned of)
     const idOf = (k: number) => routes[k].id.replace(/[~:]\d+$/, ''), all = tracksOverEachOther(routes, sol, track.c.sleeperLen), gap = track.c.sleeperLen;
