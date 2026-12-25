@@ -6,14 +6,15 @@
 //   pnpm build && npx tsx scripts/touch-smoke.mts      (CHROME: the browser to use; PORT: preview's; SHOTS: a folder for screenshots)
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
-import { chromium, type CDPSession, type Page } from 'playwright-core';
+import type { CDPSession, Page } from 'playwright-core';
+import { closeBrowser, launchBrowser, tellBrowser } from './smoke-browser';
 
 const root = new URL('../', import.meta.url).pathname, port = process.env.PORT ?? '4734', shots = process.env.SHOTS;
 const chrome = process.env.CHROME ?? ['/usr/bin/google-chrome-stable', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => existsSync(p));
 const preview = spawn('npx', ['vite', 'preview', '--port', port, '--strictPort'], { cwd: root, stdio: 'ignore', detached: true });
 const stopPreview = () => { try { process.kill(-preview.pid!, 'SIGTERM'); } catch { /* (gone already) */ } };
 let at = 'starting';
-const limit = setTimeout(() => { console.error(`::error::the touch smoke test ran past its time and was stopped (at: ${at})`); stopPreview(); process.exit(124); }, Number(process.env.SMOKE_MINUTES ?? 6) * 60_000);
+const limit = setTimeout(() => { console.error(`::error::the touch smoke test ran past its time and was stopped (at: ${at})`); tellBrowser(); stopPreview(); process.exit(124); }, Number(process.env.SMOKE_MINUTES ?? 6) * 60_000);
 const fails: string[] = [];
 const check = (ok: boolean, what: string) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fails.push(what); };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -39,7 +40,7 @@ class Fingers {
 
 const url = `http://localhost:${port}/`;
 for (let k = 0; ; k++) { try { if ((await fetch(url)).ok) break; } catch { /* (not up yet) */ } if (k > 100) throw new Error('vite preview did not start'); await sleep(200); }
-const browser = await chromium.launch({ executablePath: chrome, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser(chrome, () => at, fails);
 type C = { scale: number; ox: number; oy: number; active: unknown; isPlacing: boolean; selection(): number[]; toScreen(x: number, y: number): [number, number]; toWorld(x: number, y: number): [number, number];
   hitTest(w: [number, number]): { kind: string; route?: number } | undefined; nearTrack(w: [number, number], reach: number, skip?: number): unknown; itemAt(w: [number, number]): unknown; leverAt(w: [number, number]): unknown; handleAt(w: [number, number]): unknown; host: { design(): { routes: { x: number; y: number; segs: unknown[] }[] } } };
 
@@ -689,11 +690,12 @@ async function tablet(width: number, height: number, tag: string) {
   check(errors.length === 0, `[${tag}] no errors on the page${errors.length ? `: ${errors.join(' | ').slice(0, 400)}` : ''}`);
   await ctx.close();
 }
+let stopped: unknown;
 try {
   if (process.env.ONLY !== 'portrait') await tablet(1180, 820, 'landscape');
   await tablet(820, 1180, 'portrait');
 } catch (err) {
-  fails.push(`${at}: ${err instanceof Error ? err.message : err}`);
-} finally { await browser.close(); stopPreview(); clearTimeout(limit); }
+  stopped = err; fails.push(`${at}: ${err instanceof Error ? err.message : err}`);
+} finally { await closeBrowser(browser, stopped); stopPreview(); clearTimeout(limit); }
 if (fails.length) { console.error(`::error::touch smoke test failed: ${fails.join('; ').slice(0, 900)}`); process.exit(1); }
 console.log('touch smoke test passed');

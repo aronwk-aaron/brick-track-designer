@@ -5,22 +5,24 @@
 //   pnpm build && npx tsx scripts/browser-smoke.mts      (CHROME: the browser to use; PORT: preview's)
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { chromium, type Page } from 'playwright-core';
+import type { Page } from 'playwright-core';
 import { readFileSync } from 'node:fs';
 import { unzip } from '../src/geom/unzip';
+import { closeBrowser, launchBrowser, tellBrowser } from './smoke-browser';
 
 const root = new URL('../', import.meta.url).pathname, port = process.env.PORT ?? '4733';
 const chrome = process.env.CHROME ?? ['/usr/bin/google-chrome-stable', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => existsSync(p));
 const preview = spawn('npx', ['vite', 'preview', '--port', port, '--strictPort'], { cwd: root, stdio: 'ignore', detached: true });
 const stopPreview = () => { try { process.kill(-preview.pid!, 'SIGTERM'); } catch { /* (gone already) */ } };
-const limit = setTimeout(() => { console.error(`::error::the browser smoke test ran past its time and was stopped (at: ${at})`); stopPreview(); process.exit(124); }, Number(process.env.SMOKE_MINUTES ?? 6) * 60_000);
+const limit = setTimeout(() => { console.error(`::error::the browser smoke test ran past its time and was stopped (at: ${at})`); tellBrowser(); stopPreview(); process.exit(124); }, Number(process.env.SMOKE_MINUTES ?? 6) * 60_000);
 let at = 'starting';
 const fails: string[] = [];
 const check = (ok: boolean, what: string) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fails.push(what); };
 
 const url = `http://localhost:${port}/`;
 for (let k = 0; ; k++) { try { if ((await fetch(url)).ok) break; } catch { /* (not up yet) */ } if (k > 100) throw new Error('vite preview did not start'); await new Promise((r) => setTimeout(r, 200)); }
-const browser = await chromium.launch({ executablePath: chrome, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser(chrome, () => at, fails);
+let stopped: unknown;
 try {
   const page: Page = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
   const errors: string[] = [];
@@ -963,7 +965,7 @@ try {
 
   check(errors.length === 0, `no errors on the page${errors.length ? `: ${errors.join(' | ').slice(0, 600)}` : ''}`);
 } catch (err) {
-  fails.push(`${at}: ${err instanceof Error ? err.message : err}`);
-} finally { await browser.close(); stopPreview(); clearTimeout(limit); }
+  stopped = err; fails.push(`${at}: ${err instanceof Error ? err.message : err}`);
+} finally { await closeBrowser(browser, stopped); stopPreview(); clearTimeout(limit); }
 if (fails.length) { console.error(`::error::browser smoke test failed: ${fails.join('; ').slice(0, 900)}`); process.exit(1); }
 console.log('browser smoke test passed');
