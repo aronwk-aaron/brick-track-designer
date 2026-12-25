@@ -192,6 +192,17 @@ export function sprungOnGrid<T extends SwitchParams>(p: T): { p: T; angled: bool
   return { p: { ...p, sprungThin: true }, angled: true };
 }
 
+/**
+ * A three-way's blades on one slider (threeWayLevers 1) are sprung, whatever Blade shape says. With one blade open the
+ * slider has gone on past where the other's shut, by a throw: a spring in the blade takes that up. A rigid blade's post is
+ * in a plain hole, so the two moved as one: in the middle, the straight route, both stood a throw off their stock rails.
+ */
+export function oneSliderSprung<T extends SwitchParams>(p: T): { p: T; changed: boolean } {
+  return p.mechStyle === 'plates' && p.bladeStyle !== 'sprung' ? { p: { ...p, bladeStyle: 'sprung' }, changed: true } : { p, changed: false };
+}
+/** What the build says where it did that (at: where the switches are, in studs). */
+export const oneSliderSaid = (at: string[]) => `a three-way switch with one lever has sprung blades, not rigid ones: the closed blade must stay shut while the slider goes on to open the other, which takes a spring (the switches at ${at.slice(0, 4).join('; ')}${at.length > 4 ? ' …' : ''}, in studs; Three-way switches worked by: Two levers has rigid ones)`;
+
 /** Values for the whole switch (not per set). */
 import { scadParity as scadParityNow } from '../geom/track';
 

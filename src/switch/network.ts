@@ -16,7 +16,7 @@ import type { Solution } from '../route/solver';
 import { reversedRoute } from './reverse';
 import { type BaseParams, fdbFootprint, lipFeet, type SetOver, type SetSpec, switchGeometry, switchPlan, type SwitchPlan, thirdRailAt } from './base';
 import { bladeEdit, gridLever, sharedLead, subRoute, type ThrowEdit, toFrame, twoLevers } from './pieces';
-import { gridIn, sprungOnGrid, switchGlobals } from './context';
+import { gridIn, oneSliderSaid, oneSliderSprung, sprungOnGrid, switchGlobals } from './context';
 
 export interface NetworkPart { name: string; color: number; local: Man; world: Man; turn?: { at: [number, number]; by: number; swing?: number; tilt?: [[number, number], [number, number]] };
   /** (a slider; a lever) how it moves from as assembled to its other end: build.ts Piece */
@@ -250,7 +250,9 @@ export function networkSplits(s: Scad, routes: Route[], sol: Solution, p: BasePa
     const p1 = ed?.bladeStyle || ed?.blades || (ed?.mech && !C && ed.mech !== p00.mechStyle) ? { ...p00, ...(ed.mech && !C && { mechStyle: ed.mech }), ...(ed.bladeStyle && { bladeStyle: ed.bladeStyle }), ...(ed.blades && { pointBlades: ed.blades }) } : p00;
     // (thrown by hand, no lever: a nail switch, this set alone)
     const p0 = ed?.nail && !C ? { ...p1, throwNail: true, nailNoSpring: true } : p1;
-    const pg = sprungOnGrid(gw ? { ...p0, grid: gridIn(P, gw) } : p0);
+    // (a three-way on one slider: sprung blades, whatever was asked for)
+    const one = three && blade === undefined ? oneSliderSprung(p0) : { p: p0, changed: false };
+    const pg = sprungOnGrid(gw ? { ...one.p, grid: gridIn(P, gw) } : one.p);
     const choose = (keep: Pt[][]) => {
       let pp = pg.p, plan = switchPlan(rts, [used], pp, 1, foreign, keep), how: 'rigid' | 'tines' | 'angled' | undefined = pg.angled ? 'angled' : undefined;
       // (and where a dual-gauge track's third rail runs between the stock rails: a sprung plate cut back clear of it has no
@@ -267,7 +269,7 @@ export function networkSplits(s: Scad, routes: Route[], sol: Solution, p: BasePa
       return { pp, plan, how };
     };
     const c0 = choose([]);
-    return { gr, blade, sp, i, j, j2, P, A, B, rts, three, own, ed, foreign, blockedOf, specOf, choose, keep: [] as Pt[][], how: c0.how, gm: undefined as { plan: SwitchPlan; gm: ReturnType<typeof switchGeometry> } | undefined, alone: !blockedOf(c0.plan), st: { tside, over, used, plan: c0.plan, pp: c0.pp } };
+    return { gr, blade, sp, i, j, j2, P, A, B, rts, three, own, ed, foreign, blockedOf, specOf, choose, sprungOne: one.changed, keep: [] as Pt[][], how: c0.how, gm: undefined as { plan: SwitchPlan; gm: ReturnType<typeof switchGeometry> } | undefined, alone: !blockedOf(c0.plan), st: { tside, over, used, plan: c0.plan, pp: c0.pp } };
   };
   const preps = groups.flatMap((gr) => {
     const halves = twoLevers(p) && gr.kids.length ? [prepOf(gr, 0), prepOf(gr, 1)] : [];
@@ -316,6 +318,8 @@ export function networkSplits(s: Scad, routes: Route[], sol: Solution, p: BasePa
   // (a note, not ringed on the plan as a problem: the places not in studsAt's words)
   const rigidAt = preps.filter((q) => q.how === 'rigid').map((q) => studsAt(q.gr.main).replace(' (studs)', ''));
   if (rigidAt.length) warnings.push(`some points' blades are rigid: the chosen shape's plate doesn't fit beside the other track's rails or the next points' blades there (the points at ${rigidAt.slice(0, 4).join('; ')}${rigidAt.length > 4 ? ' …' : ''}, in studs)`);
+  const sprungAt = preps.filter((q) => q.sprungOne).map((q) => studsAt(q.gr.main).replace(' (studs)', ''));
+  if (sprungAt.length) warnings.push(oneSliderSaid(sprungAt));
   const angledAt = preps.filter((q) => q.how === 'angled').map((q) => studsAt(q.gr.main).replace(' (studs)', ''));
   if (angledAt.length) warnings.push(`some points' sprung blades are on thinner plates (2.3 mm), their slider over the studs: at an angle to the baseplate grid it can't lie between them (the points at ${angledAt.slice(0, 4).join('; ')}${angledAt.length > 4 ? ' …' : ''}, in studs; Underside lined up with: The track itself keeps the full plates)`);
   if (preps.some((q) => q.how === 'tines')) warnings.push("a double slip's points are built on tines under the bed, the blades notched for the other track's flanges: blades on top don't fit between its rails");
