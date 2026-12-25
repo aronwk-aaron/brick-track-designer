@@ -92,6 +92,8 @@ const RAIL_ROOT = 0.05;
 const BED_END = 8;    // the track bed stops here (the connector's base is the rest)
 /** (mm) With sleepers, a check rail may run this far over no sleeper, tie or bed (a gap between sleepers crossed at a slant); further, it gets bed under it. */
 export const CHECK_UNHELD = 24;
+/** (mm) How far from a cut's line its joint reaches: a rail's tongues' room is 8 square, its corners 5.7 out (cutter.ts tongueCut). */
+const CUT_JOINT = 6;
 /** (mm) A long tie crosses a gap wider than this to the next track beside (sleeper end to sleeper end: two studs) only if it gets to it. */
 const TIE_GAP = 16;
 /** (mm3) With sleepers, a bit of check rail smaller than this, cut off by other routes' flangeways and over nothing, is taken out: it would be loose. */
@@ -907,6 +909,48 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
   // (with sleepers: a check rail sits on bed. One that runs further than CHECK_UNHELD over no sleeper, tie or bed (in the
   // gap between two long ties, where another route's ties were left out) has a sleeper put under its middle: it was a loose
   // length of rail in the part)
+  /**
+   * A check rail held somewhere along it (by: the parts by it; held: is there a tie or bed at a point), but with a
+   * stretch longer than CHECK_UNHELD over nothing: along that stretch the foot of the running rail beside it reaches on
+   * under it, in the track's own gauge and clear of the studs' next row in. Only where the bed at an end of the stretch
+   * is under both rails, and no cut's joint there parts them, so it joins nothing on that wasn't one already (an R40
+   * switch's on a 150 mm bed are in two parts). The stretch is measured between its flares, which lean out off its line;
+   * the foot goes on beside them, to the bed or the check rail's end.
+   */
+  const underFoot = (cr: Solution['checkRails'][number], by: () => Man[], held: (q: Vec2) => boolean) => {
+    const i = cr.route, rt = routes[i], L = routeLength(rt), mid = cr.offset + cr.width / 2, sd = mid > 0 ? 1 : -1;
+    const inner = sd * (sd > 0 ? cr.offset : cr.offset + cr.width);
+    if (hasRoll(rt) || inner < gOf[i] - 5.5) return;
+    const flare = o.checkRailFlare ?? 1.5, off = flare && cr.s1 - cr.s0 >= 12 ? 4 * Math.max(0, 1 - cr.width / 2 / flare) : 0;
+    const a0 = Math.max(0, cr.s0) + off, b0 = Math.min(L, cr.s1) - off, n = Math.ceil((b0 - a0) / 0.5), at = (k: number) => Math.min(b0, a0 + k * 0.5);
+    // (by the ties and beds as laid first, nothing asked of the kernel: every solid it works out early shifts how it
+    // triangulates the piece. Those miss an end's connector or the points' bed, never the other way)
+    let run0 = -1, long = 0;
+    for (let k = 0; k <= n; k++) if (held(railPoint(rt, at(k), mid) as Vec2)) run0 = -1; else { if (run0 < 0) run0 = at(k); long = Math.max(long, at(k) - run0); }
+    if (long < CHECK_UNHELD - 1) return;
+    const rings = by().flatMap((m) => { const cs = m.slice(PLATE_H - 0.3), ps = cs.toPolygons() as [number, number][][]; cs.delete(); return [ps]; });
+    const over = (q: Vec2) => rings.some((ps) => { let inside = false; for (const ring of ps) for (let a = 0, b = ring.length - 1; a < ring.length; b = a++) { const [xa, ya] = ring[a], [xb, yb] = ring[b]; if ((ya > q[1]) !== (yb > q[1]) && q[0] < xa + ((q[1] - ya) * (xb - xa)) / (yb - ya)) inside = !inside; } return inside; });
+    const bare = (v: number) => !over(railPoint(rt, v, mid) as Vec2);
+    // (where it leaves its bed or comes onto it, between one with nothing under it and one with)
+    const edge = (off1: number, on: number) => { for (let k = 0; k < 14; k++) { const m = (off1 + on) / 2; if (bare(m)) off1 = m; else on = m; } return off1; };
+    let from: number | undefined;
+    for (let k = 0; k <= n + 1; k++) {
+      if (k <= n && bare(at(k))) { from ??= k ? edge(at(k), at(k - 1)) : at(0); continue; }
+      const to = k > n ? b0 : from === undefined ? 0 : edge(at(k - 1), at(k));
+      if (from !== undefined && to - from > CHECK_UNHELD + 0.0005) {
+        while (from <= a0 && from > cr.s0 && bare(from)) from -= 0.25;
+        let end = to;
+        while (end >= b0 && end < cr.s1 && bare(end)) end += 0.25;
+        // (the bed there, up to 4 mm in from its edge, a tie's at a slant: from the one rail across to the other)
+        const one = (v: number) => v >= 0 && v <= L && [0, 0.25, 0.5, 0.75, 1].every((f) => over(railPoint(rt, v, mid + (sd * gOf[i] - mid) * f) as Vec2));
+        const byCut = (v: number) => { const q = railPoint(rt, v, mid); return (x.bedAt ?? []).some((ln) => { const t2 = (q[0] - ln.p[0]) * ln.d[0] + (q[1] - ln.p[1]) * ln.d[1]; return Math.abs((q[0] - ln.p[0]) * -ln.d[1] + (q[1] - ln.p[1]) * ln.d[0]) < CUT_JOINT && (ln.len === undefined || (t2 > -CUT_JOINT && t2 < ln.len + CUT_JOINT)); }); };
+        if (byCut(from) || byCut(end) || ![0.5, 2, 4].some((d) => one(from! - d) || one(end + d))) { from = undefined; continue; }
+        const a = Math.max(from - 0.5, connPlan[i].noConn0 ? 0 : BED_END), b = Math.min(end + 0.5, connPlan[i].noConn1 ? L : L - BED_END), foot = gOf[i] - 2.8;
+        if (b > a) parts.push(sweepRoute(s, sd > 0 ? rect(inner, foot, 0, PLATE_H) : rect(-foot, -inner, 0, PLATE_H), rt, a, b));
+      }
+      from = undefined;
+    }
+  };
   if (sleepered) for (const cr of checkRails) {
     const i = cr.route, rt = routes[i], L = routeLength(rt), mid = cr.offset + cr.width / 2;
     const held = (q: Vec2) => routes.some((r2, k) => Math.abs(routeLat(r2, q)) <= lenOf[k] / 2 && inZone(k, routeSOf(r2, q)))
@@ -915,11 +959,12 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     for (let v = Math.max(0, cr.s0); v <= Math.min(L, cr.s1) + 1e-9; v += 1) { run = held(railPoint(rt, v, mid) as Vec2) ? 0 : run + 1; worst = Math.max(worst, run); }
     if (worst <= CHECK_UNHELD) continue;
     // (and only one held by nothing at all, which would be loose: a slab just under it, in none of the piece's sleepers,
-    // ties, bed or points. One held somewhere along it is left as it is: a detachable section's branch, its check rail
-    // over the gap to the straight's module, got a sleeper that joined the two modules into one part)
+    // ties, bed or points. One held somewhere along it gets none: a detachable section's branch, its check rail
+    // over the gap to the straight's module, got a sleeper that joined the two modules into one part. Its own rail's foot
+    // is made wider there instead, underFoot)
     const s0c = Math.max(0, cr.s0), s1c = Math.min(L, cr.s1), slab = sweepRoute(s, rect(cr.offset - 0.5, cr.offset + cr.width + 0.5, PLATE_H - 0.05, PLATE_H + 0.01), rt, s0c, s1c), sb = slab.boundingBox();
-    const meets = (m: Man) => { const q = m.boundingBox(); return [0, 1, 2].every((k) => q.min[k] <= sb.max[k] && sb.min[k] <= q.max[k]) && slab.intersect(m).volume() > 1e-4; };
-    if ([...parts.filter((_, k) => k !== railsAt[i]), ...(x.adds ?? [])].some(meets)) continue;
+    const others = [...parts.filter((_, k) => k !== railsAt[i]), ...(x.adds ?? [])], near = (m: Man) => { const q = m.boundingBox(); return [0, 1, 2].every((k) => q.min[k] <= sb.max[k] && sb.min[k] <= q.max[k]); };
+    if (others.some((m) => near(m) && slab.intersect(m).volume() > 1e-4)) { underFoot(cr, () => others.filter(near), held); continue; }
     // (a sleeper of its own track under its middle, as the others are made, its studs clear of it: not a stretch of bed
     // as wide as the track, which beside another track's part (a detachable section's branch by its straight) joined the
     // two into one; nor one near an end, where the connector holds it)
