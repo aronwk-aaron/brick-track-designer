@@ -1350,8 +1350,8 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       // on the baseplate's grid (hollowGrid). A bed kept across a cut, or where tracks meet, ends where it ends, not
       // between two rows of studs: 11 mm3 of its wall in a stud's place, and the part stood on the stud)
       const bites = wallBites(hollow);
-      if (kept.length) hollow = hollow.subtract(s.w.CrossSection.union(kept.map((q) => q.cs)));
       if (bites.length) hollow = s.w.CrossSection.union([hollow, ...bites]);
+      if (kept.length) hollow = hollow.subtract(s.w.CrossSection.union(kept.map((q) => q.cs)));
       cutsT.push(T(s.extrude(tidy(hollow), cavH), [0, 0, -0.01]));
     }
     return s.difference(body, [...roofed(cutsT), ...(x.cuts ?? [])]);
