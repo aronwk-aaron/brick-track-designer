@@ -383,8 +383,8 @@ export function pointsSet(routes: Route[], ps: PointsSet, p: SwitchParams, defau
     // (the stand: its yoke, and its handle lying toward the track, clear of the stock rail's foot)
     stand ? Math.max(leverTravel / 2 + STAND.eccD / 2 + 2 * p.pointClearance + 1.2 + 1.5, STAND.handleLen + 1.5) : 0),
     p.throwModule ? g.sleeperLen / 2 + 1.5 * STUD + 0.2 : 0, // (a bracket, 3 studs square, clear of the sleepers (the top of the bed): over a ballast's lower steps is fine)
-    // (the snap clamp with sprung blades lies on the arm (switch/base.ts snapOnArm): room for it between the stock rail's foot and the fork's opening)
-    p.throwAction === 'snap' && low && !p.throwModule && !stand && !p.throwNail
+    // (the snap clamp with sprung blades lies on the arm (switch/base.ts snapOnArm): room for it between the stock rail's foot and the fork's opening. A three-way's one slider has none: leverTravel its own)
+    p.throwAction === 'snap' && over.leverTravel === undefined && low && !p.throwModule && !stand && !p.throwNail
       ? throwDir * throwFaceX + snapGeo(leverTravel, p.pointClearance).back + snapGeo(leverTravel, p.pointClearance).front + leverTravel / 2 + g.leverTipD / 2 + g.forkWall + 4 * p.pointClearance + 1 : 0);
   // (the cross-bar housing: the lever in its end block, a 4 x 3 stud block on the bar's other end too)
   const crossbar = p.leverHousing === 'crossbar' && p.mechStyle === 'plates' && !p.throwModule && !stand && !p.throwNail && !p.throwBt && !corner;
