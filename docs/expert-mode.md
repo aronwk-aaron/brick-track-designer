@@ -886,7 +886,9 @@ Aaron's answers and need build work.
   up (above the underside's 2 mm hollow, so the anti-studs stay as they are), and what of one lies off every track's band
   (`trackBands`) and touches this part only, its whole height, standing on the bed (no supports), run 0.3 mm into the
   part (D4: a rail across a track with its ends past the sleepers is all that track's part). In a gap between the
-  part's own sleepers it's the part's too (`ownBand`), with room for the baseplate's studs under it. What's left, off every
+  part's own sleepers it's the part's too (`ownBand`), with room for the baseplate's studs under it. Past the track's sides, or off
+  it, on the baseplate (no ballast), it has an underside of its own (`onStuds`): a sleeper hollow with its tubes, a rail
+  with the studs' room out of its foot. What's left, off every
   part or touching two tracks' parts, is a part of its own each piece (but a scrap beside a joint, `freeLeftovers` in buildAll, lying on the bed:
   `free-f1`, `free-f1-2`). In every part's key (copt.free) only when there are some: designs without are built and keyed
   as before. Editor: `Item { kind: 'free', id }`, picked with Rails (a rail) or Sleepers (a sleeper); + Rail (press
