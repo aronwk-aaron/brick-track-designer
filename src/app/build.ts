@@ -926,9 +926,9 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
     const bought = seatOver(q, h + ballastH).square, along = o.ballast === 'none' && o.undersideGrid === 'track';
     const studs = plain || (o.ballast !== 'none' && o.bottomStyle === 'float') ? undefined : bought || along ? 'middle' as const : base;
     return { plates, add: () => {
-      const key = `tlow:${JSON.stringify([+up.toFixed(3), slope.map((v) => +v.toFixed(5)), on.map((v) => +v.toFixed(3)), Array.isArray(studs) ? studs.map((v) => +v.toFixed(3)) : studs, o.grip, o.studFit, o.antistudFit])}`;
-      const sp = cachedData(key, () => arena(w, () => { const m = lowSupport(scad, track, up, slope, on, studs, o.grip)!; return { stl: stlBytes(m.getMesh(), true), positions: meshPositions(m.getMesh()) }; }, () => []));
-      pieces.push({ name: `track-low-support${++lowN}`, color: 0x5a6470, positions: standing(sp.positions, q, plates * 3.2), stl: sp.stl.slice(), low: { high: up, plates } });
+      const key = `tlow:${JSON.stringify([+up.toFixed(3), slope.map((v) => +v.toFixed(5)), on.map((v) => +v.toFixed(3)), Array.isArray(studs) ? studs.map((v) => +v.toFixed(3)) : studs, o.grip, o.studFit, o.antistudFit, bed])}`;
+      const sp = cachedData(key, () => arena(w, () => baked(lowSupport(scad, track, up, slope, on, studs, o.grip)!), () => []));
+      pieces.push({ name: `track-low-support${++lowN}`, color: 0x5a6470, positions: standing(sp.positions, q, plates * 3.2), stl: sp.stl.slice(), ...(sp.turn && { bedTurn: sp.turn }), low: { high: up, plates } });
       if (!fitsOrSaid(sp.positions, q)) lowWide++;
     } };
   };
@@ -938,6 +938,12 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
     for (let i = 0; i < pos.length; i += 3) { const x = pos[i], y = pos[i + 1]; pos[i] = q[0] + x * c - y * sn; pos[i + 1] = q[1] + x * sn + y * c; pos[i + 2] += z; }
     return pos;
   };
+  /** Its file as it prints (turned to lie within the bed where it fits only on the slant, as every part's: cutContext turnOf), and its corners as made. */
+  const baked = (m: Man) => {
+    const mesh = m.getMesh(), positions = meshPositions(mesh), f = bedFit(positions, o.printBedX, o.printBedY, 3), turn = f.fits && !f.square ? f.angle : 0;
+    return { stl: stlBytes(mesh, true, turn), positions, turn };
+  };
+  const bed = [o.printBedX, o.printBedY];
   /** Does it fit the bed? Too big for it, however it's turned: ringed where it stands, as any other part is. */
   const fitsOrSaid = (ps: Float32Array, q: Pose) => {
     if (bedFit(ps, o.printBedX, o.printBedY, 3).fits) return true;
@@ -994,11 +1000,8 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
       }
       continue;
     }
-    const sp = cachedData(`tpillar:${JSON.stringify([levels.map((h) => +h.toFixed(2)), slopes.map((k) => k.map((v) => +v.toFixed(5))), plain])}`, () => arena(w, () => {
-      const m = trainPillars(scad, levels, PILLAR_X, PILLAR, BEAM_T, slopes, plain);
-      return { stl: stlBytes(m.getMesh(), true), positions: meshPositions(m.getMesh()) };
-    }, () => []));
-    pieces.push({ name: `track-support${++n}`, color: 0x5a6470, positions: standing(sp.positions, q), stl: sp.stl.slice() });
+    const sp = cachedData(`tpillar:${JSON.stringify([levels.map((h) => +h.toFixed(2)), slopes.map((k) => k.map((v) => +v.toFixed(5))), plain, bed])}`, () => arena(w, () => baked(trainPillars(scad, levels, PILLAR_X, PILLAR, BEAM_T, slopes, plain)), () => []));
+    pieces.push({ name: `track-support${++n}`, color: 0x5a6470, positions: standing(sp.positions, q), stl: sp.stl.slice(), ...(sp.turn && { bedTurn: sp.turn }) });
     if (!fitsOrSaid(sp.positions, q)) wide++;
   }
   if (thin) warnings.push(`${thin} of the places under raised track ${thin === 1 ? 'has' : 'have'} nothing put there: the track is only about ${LOW_MIN} mm up, too low for a support that prints`);
@@ -1019,7 +1022,7 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
       supVol += (v[i] * (v[i + 4] * v[i + 8] - v[i + 5] * v[i + 7]) - v[i + 1] * (v[i + 3] * v[i + 8] - v[i + 5] * v[i + 6]) + v[i + 2] * (v[i + 3] * v[i + 7] - v[i + 4] * v[i + 6])) / 6;
   }
   const size = mn[0] < Infinity ? [0, 1, 2].map((k) => mx[k] - mn[k]) : res.info.size;
-  return { ...res, overlay: { ...res.overlay, issues: [...res.overlay.issues, ...issues] }, pieces, info: { ...res.info, warnings, size, volume: res.info.volume + Math.abs(supVol), pieces: pieces.length } };
+  return { ...res, overlay: { ...res.overlay, issues: [...res.overlay.issues, ...issues] }, pieces, info: { ...res.info, warnings, size, volume: res.info.volume + Math.abs(supVol), pieces: pieces.length, turned: pieces.filter((p) => p.bedTurn && !p.lego).length } };
 }
 
 /**

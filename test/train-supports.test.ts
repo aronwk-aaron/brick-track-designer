@@ -7,7 +7,7 @@ import { type Design, OPTION_DEFAULTS, type PieceOptions, TEMPLATES, toRoutes } 
 import { arena, kernel } from '../src/geom/kernel';
 import { routeLength, routePose } from '../src/route/route';
 import { Scad } from '../src/geom/scad';
-import { drop, mates, overlaps, parts } from './assembled.shared';
+import { drop, mates, overlaps, parts, prints } from './assembled.shared';
 
 const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
 /** Half a LEGO train's width and a little, and how tall it is over its track's bottom (mm). */
@@ -86,6 +86,23 @@ describe('raised train track on pillars', { timeout: 600000 }, () => {
       for (const p of apart.sup) expect(top(p) - 1.8, `${ballast}: ${p.name}`).toBeCloseTo(apart.under, 1);
       expect(apart.sup.map((p) => top(p))).toEqual(one.sup.map((p) => top(p)));
     }
+    clearBuildCache();
+  });
+  it('on a bed a pillar part fits only corner to corner (119.8 x 31.8 mm), its file lies turned to fit it', async () => {
+    const w = await kernel(), turned = (bed: number) => {
+      clearBuildCache();
+      const b = buildDesign(w, { version: 1, gaugeStuds: 4, options: { legoTrack: 'print', printBedX: bed, printBedY: bed }, routes: [{ name: 'A', x: 0, y: 0, heading: 0, monoHeight: 9, segs: [{ kind: 'straight', studs: 32 }] }] });
+      const sup = b.pieces.filter((p) => /^track-support/.test(p.name));
+      expect(sup.length).toBeGreaterThan(0);
+      // (none too big for the bed, by the build's own word; and each file within it as it lies)
+      expect(b.info.warnings.filter((q) => /printed pillars/.test(q))).toEqual([]);
+      for (const p of b.pieces) expect(prints(w, p, bed, bed), `${p.name}, ${bed} mm`).toEqual([]);
+      expect(b.info.turned).toBe(b.pieces.filter((p) => p.bedTurn).length);
+      return sup.map((p) => !!p.bedTurn);
+    };
+    for (const bed of [108, 112, 119]) expect(turned(bed), `${bed} mm`).not.toContain(false);
+    // (one it fits as it is: not turned)
+    expect(turned(120)).not.toContain(true);
     clearBuildCache();
   });
   it('a beam\'s top is tilted to its track\'s grade (its underside level), so the track sits flat on it; level track\'s as it was', async () => {
