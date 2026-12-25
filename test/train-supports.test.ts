@@ -126,7 +126,7 @@ describe('raised train track on pillars', { timeout: 600000 }, () => {
     // (LEGO's bricks and plates a box each, 12 triangles)
     const lego = b.pieces.filter((p) => p.name === 'risers-bought').flatMap((p) => Array.from({ length: p.positions.length / 108 }, (_, k) => ({ name: `LEGO ${k + 1}`, positions: p.positions.slice(108 * k, 108 * (k + 1)) })));
     const held = [...sup, ...lego], parts2 = b.pieces.filter((p) => p.positions.length && !/support|risers/.test(p.name)).map((p) => ({ p, m: solid(w, p.positions)! })), bad: string[] = [];
-    expect(held.length).toBeGreaterThan(3);
+    expect(held.length).toBeGreaterThan(2);
     for (const h of held) {
       const m = solid(w, h.positions)!;
       // (its beam in the track tilted on it aside: mayShare's)

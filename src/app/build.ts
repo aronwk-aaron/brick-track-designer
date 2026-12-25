@@ -917,27 +917,31 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
       return Math.abs(lx) < bedHalf(rt, lx) - 0.5 && (Math.abs(ly) < 0.5 || (sv > 1 && sv < L - 1));
     });
   });
-  // (the same in the bed of raised track lower than below there, or within room mm of it. Looked for all along it, not where it's nearest: round a
+  // (the same in the bed of raised track lower than below there. Looked for all along it, not where it's nearest: round a
   // helix its turns are at the same place)
   const BED_STEP = 4;
-  const beds = rts.flatMap(({ r, rt }) => { const L = routeLength(rt), n = Math.ceil(L / BED_STEP), left = bedHalf(rt, -1), right = bedHalf(rt, 1); return Array.from({ length: n + 1 }, (_, k) => ({ p: routePose(rt, (L * k) / n), h: gradeAt(r, L, (L * k) / n), left, right })); });
-  const inRaised = (q: Pose, x0: number, x1: number, y: number, below: number, room = -0.5) => {
+  const beds = rts.flatMap(({ r, rt }) => { const L = routeLength(rt), n = Math.ceil(L / BED_STEP), left = bedHalf(rt, -1) - 0.5, right = bedHalf(rt, 1) - 0.5; return Array.from({ length: n + 1 }, (_, k) => ({ p: routePose(rt, (L * k) / n), h: gradeAt(r, L, (L * k) / n), left, right })); });
+  const inRaised = (q: Pose, x0: number, x1: number, y: number, below: number) => {
     const cs = spread(q, x0, x1, y), far = Math.hypot(Math.max(Math.abs(x0), Math.abs(x1)), y);
-    return beds.some(({ p, h, left, right }) => h < below && Math.hypot(p[0] - q[0], p[1] - q[1]) < far + Math.max(left, right) + 1
-      && cs.some((c) => { const [lx, ly] = worldToPose(p, c); return Math.abs(ly) <= BED_STEP / 2 + 0.01 && lx > -left - room && lx < right + room; }));
+    return beds.some(({ p, h, left, right }) => h < below && Math.hypot(p[0] - q[0], p[1] - q[1]) < far + Math.max(left, right)
+      && cs.some((c) => { const [lx, ly] = worldToPose(p, c); return Math.abs(ly) <= BED_STEP / 2 + 0.01 && lx > -left && lx < right; }));
   };
   // (how far to each side the pillars stand: as they always have, beside sleepers 8 studs long; where they go up past a
-  // wider bed, on ballast say, as far as clears it, on LEGO's own studs (a 2 x 14 plate's, or a 2 x 16's; no wider), or
-  // printed half a mm more, for a curve's bulge between a foot's corners)
-  const widest = Math.ceil((Math.max(...[...rts.map((x) => x.rt), ...ground].flatMap((rt) => [bedHalf(rt, -1), bedHalf(rt, 1)])) - 1e-6) / STUD) * STUD + STUD;
-  const pillarXs = widest <= PILLAR_X || (o.raisedOn === 'lego' && widest > 56) ? [PILLAR_X] : [PILLAR_X, widest + (o.raisedOn === 'lego' ? 0 : 0.4)];
+  // wider bed, on ballast say, as far as clears it, or a little further where the track over it isn't right along it. On
+  // LEGO by its studs, and no wider than a beam of 2 x 16 plates; printed half a mm more, for a curve's bulge between a
+  // foot's corners)
+  const past = Math.ceil((Math.max(...[...rts.map((x) => x.rt), ...ground].flatMap((rt) => [bedHalf(rt, -1), bedHalf(rt, 1)])) - 1e-6) / STUD) * STUD + STUD;
+  const pillarXs = [PILLAR_X, ...(past <= PILLAR_X ? [] : o.raisedOn === 'lego' ? [past, past + STUD].filter((v) => v <= 56) : [past + 0.4, past + 4.4])];
   /** Is there room for a stack under the track's middle at q, a 2 x 8 across? and for pillars beside it, their feet? */
   const midRoom = (q: Pose) => !ground.length || !inGround(q, -32, 32, 8), pillarRoom = (q: Pose, x: number) => !ground.length || (!inGround(q, x - PILLAR / 2, x + 16, 16) && !inGround(q, -x - 16, -x + PILLAR / 2, 16));
   // (pillars x to each side of a place, up to h: clear of the trains on lower raised track, each off its bed, and the feet
-  // off the bed of track that near the baseplate, a mm to spare where there is)
+  // off the bed of track that near the baseplate, nor past its end, where the next track joins on)
   const clear = (q: Pose, h: number, x: number) => [-1, 1].every((sd) => !lowerNear(poseToWorld(q, [sd * x, 0]) as [number, number], h + underH, TRAIN_HW + PILLAR / 2).length
+    && [-1, 0, 1].every((e) => !lowerNear(poseToWorld(q, [sd * (PILLAR_X - PILLAR / 2), e * 16]) as [number, number], h + underH, 33).some((l) => l.h < 12))
     && !inRaised(q, sd * x - PILLAR / 2, sd * x + PILLAR / 2, PILLAR / 2, h + underH - GRADE_APART)
-    && !inRaised(q, Math.min(sd * (x - PILLAR / 2), sd * (x + 16)), Math.max(sd * (x - PILLAR / 2), sd * (x + 16)), 16, Math.min(12 + underH, h + underH - GRADE_APART), x - PILLAR / 2 > widest - STUD + 1 ? 1 : undefined));
+    && !inRaised(q, Math.min(sd * (x - PILLAR / 2), sd * (x + 16)), Math.max(sd * (x - PILLAR / 2), sd * (x + 16)), 16, Math.min(12 + underH, h + underH - GRADE_APART)));
+  /** Is a stack under the middle, up to h, clear of lower raised track's bed? */
+  const stackClear = (q: Pose, h: number) => !inRaised(q, -32, 32, 8, h + underH - GRADE_APART);
   let skipped = 0, wide = 0;
   const issues: Overlay['issues'] = [];
   /** A place put on pillars already there (near enough along, the same way or back along it): true if it is; 'no room' if they can't go up to it past what's under it. */
@@ -970,9 +974,12 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
     const mids = (c: Spot) => (o.raisedOn === 'lego' ? !lowerNear([c.q[0], c.q[1]], c.h + underH, 40).length && midRoom(c.q) : c.h < 9.6 - 1e-6);
     // (by pillars that couldn't be carried up to it: its feet clear of theirs)
     const near = [0, 16, -16, 32, -32, 48, -48, 64, -64].map((d) => sp.near(d)).filter((c) => on !== 'no room' || towers.every((t) => Math.hypot(t.q[0] - c.q[0], t.q[1] - c.q[1]) > 32));
-    let at: Spot | undefined, x = PILLAR_X, mid = false;
-    for (const v of pillarXs) if (!at) { at = near.find((c) => clear(c.q, c.h, v) && (mids(c) ? midRoom(c.q) : pillarRoom(c.q, v))); x = v; }
-    if (!at && ground.length) { at = near.find((c) => midRoom(c.q) && !lowerNear([c.q[0], c.q[1]], c.h + underH, 64).length); mid = !!at; }
+    const fits = (c: Spot, v: number) => (mids(c) ? midRoom(c.q) && stackClear(c.q, c.h) : clear(c.q, c.h, v) && pillarRoom(c.q, v));
+    // (one moved to where this track's held already is no place more: last)
+    const held = (c: Spot) => c !== sp && towers.some((t) => Math.abs(t.levels[t.levels.length - 1] - c.h) < GRADE_APART && Math.hypot(t.q[0] - c.q[0], t.q[1] - c.q[1]) < SNAP), adds = near.filter((c) => !held(c)), rest = near.filter(held);
+    let at = adds.find((c) => fits(c, PILLAR_X)), x = PILLAR_X, mid = false;
+    if (!at) for (const c of [...adds, ...rest]) { const v = pillarXs.find((v2) => fits(c, v2)); if (v !== undefined) { at = c; x = v; break; } }
+    if (!at) { at = near.find((c) => midRoom(c.q) && stackClear(c.q, c.h) && !lowerNear([c.q[0], c.q[1]], c.h + underH, 64).length); mid = !!at; }
     if (!at) { skipped++; continue; }
     // (moved along to where pillars stand already, the lower turn's moved there the same way: on those)
     if (at !== sp && on !== 'no room') {
