@@ -1285,11 +1285,11 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
   const wallBites = (hollow: CS): CS[] => {
     const R0 = t.o.studD / 2 + 0.1, solid = clipNear(s.w, body.slice(cavH / 2).subtract(hollow), 4), out: CS[] = [];
     for (const [i, rt] of routes.entries()) for (let sAt = STUD / 2; sAt < routeLength(rt); sAt += STUD) {
-      // (round a curve no baseplate has studs on its rows)
-      if ((sleepered && !inZone(i, sAt, -STUD)) || Math.abs(routePose(rt, Math.min(routeLength(rt), sAt + STUD / 2))[2] - routePose(rt, sAt - STUD / 2)[2]) > 0.01) continue;
+      if (sleepered && !inZone(i, sAt, -STUD)) continue;
       for (let lt = STUD / 2; lt < lenOf[i] / 2; lt += STUD) for (const sd of [-1, 1]) {
         const q = railPoint(rt, sAt, sd * lt) as [number, number];
-        if (inConn(q)) continue;
+        // (only where that's a stud of the baseplate the design is on: a track at an angle to it has none on its own rows)
+        if (inConn(q) || worldToPose(p0, q).some((v) => { const e = (((v - STUD / 2) % STUD) + STUD) % STUD; return Math.min(e, STUD - e) > 0.05; })) continue;
         const c = s.w.CrossSection.circle(R0, 24).rotate(routePose(rt, sAt)[2] + 7.5).translate(q);
         if (c.intersect(solid(q)).area() > 0.01) out.push(c);
       }
