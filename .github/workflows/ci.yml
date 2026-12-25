@@ -15,12 +15,8 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        v: [xyard, all-apart, all-ballast, all-none, all-apart150, all-ballast150, f3-apart, f3-apart150]
-        shard: [0, 1, 2, 3]
-        exclude:
-          - { v: xyard, shard: 1 }
-          - { v: xyard, shard: 2 }
-          - { v: xyard, shard: 3 }
+        v: [d5]
+        shard: [0]
     steps:
       - uses: actions/checkout@v7
         with: { ref: "${{ github.event.pull_request.head.sha }}", fetch-depth: 0 }
@@ -33,10 +29,10 @@ jobs:
           B='"printBedX":150,"printBedY":150'; A='"trackBallast":"apart"'; L='"ballast":"ballast"'
           H=$PWD; S=$PWD/out-$V-${{ matrix.shard }}; mkdir -p $S
           run() { node --max-old-space-size=4000 --import $H/scratch-sweep/stub.mjs --import $H/node_modules/tsx/dist/loader.mjs $H/scratch-sweep/sweep.mts $H "$@"; }
-          if [ $V = xyard ]; then cp -r scratch-sweep/v/f2/. .; export DUMP=1 SHARE=0/1; run $S/none '{"ballast":"none"}' 1 99999 '^X yard' & run $S/apart "{$L,$A}" 1 99999 '^X yard' & wait; exit 0; fi
-          cp -r scratch-sweep/v/${V%%-*}/. .
-          case ${V#*-} in none) O='{}';; ballast) O="{$L}";; apart) O="{$L,$A}";; ballast150) O="{$L,$B}";; apart150) O="{$L,$A,$B}";; esac
-          for i in 1 2 3; do (for k in $(seq 60); do run $S/m "$O" 2 99999 && break; done) & sleep 1; done; wait
+          M=/tmp/main; git worktree add -q --detach $M 7fcf692; ln -s $H/node_modules $M/node_modules; cp -r $M/src /tmp/f4src; mkdir /tmp/f4; mv /tmp/f4src /tmp/f4/src; cp scratch-sweep/v/all/src/app/design.ts /tmp/f4/src/app/; ln -s $H/node_modules /tmp/f4/node_modules; cp package.json tsconfig.json /tmp/f4/
+          X="node --max-old-space-size=4000 --import $H/scratch-sweep/stub.mjs --import $H/node_modules/tsx/dist/loader.mjs"
+          $X scratch-sweep/stl4.mts $M /tmp/f4 > $S/stl4.txt 2>&1 || true
+          cp -r scratch-sweep/v/d5/. $M/; mkdir -p out-d5; $X scratch-sweep/d5.mts $M > $S/d5.txt 2>&1 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "out-${{ matrix.v }}-${{ matrix.shard }}", path: "out-*/**/*" }
