@@ -2930,7 +2930,9 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
         // (each half a solid of its own (kernel.ts flat): cut again with its record of what it was cut from, a half of a
         // big piece took many minutes)
         const cutUp = (got: ReturnType<typeof halved>) => {
-          const tk = [...got.tongueAt], bottom = got.body.boundingBox().min[2] + 0.02;
+          // (the joints at its tracks' own ends counted in, as in every other cut: left out here, a cut 8 mm from an end had a
+          // joint of its own there, and the two met in a slice of rail 0.05 mm long in the next part)
+          const tk = [...taken, ...got.tongueAt], bottom = got.body.boundingBox().min[2] + 0.02;
           return step(() => cx.whole(got.body, got.halves.flatMap((m) => step(() => bedCutHere(m, tk, after)))).map((m) => (b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip))));
         };
         const got = halved(body, buildBody, step), over = (ms: Man[]) => ms.filter((m) => !fitsBed(m)).length;

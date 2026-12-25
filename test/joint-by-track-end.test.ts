@@ -24,4 +24,17 @@ describe('a cut a few mm from the end of a track', { timeout: 600000 }, () => {
       try { expect(arena(w, () => overlaps(w, ps, o), () => []).join('; ')).toBe(''); } finally { for (const q of ps) drop(q.m); }
     } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
   });
+  it('a section cut in two, then to fit the bed, on ballast: no rail joint 8 mm from its track\'s end (0.58 mm3 of rail in the next part, twice)', async () => {
+    const saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const w = await kernel(), d = structuredClone(TEMPLATES['Single pass-through crossover R40, right']), o = { ...APP, ...d.options, ballast: 'ballast' as const };
+      clearBuildCache();
+      const pieces = buildDesign(w, { ...d, options: o }).pieces;
+      clearBuildCache();
+      const ps = parts(w, pieces.filter((p) => /^track\d+$/.test(p.name))).parts;
+      expect(ps.length).toBeGreaterThan(10);
+      try { expect(arena(w, () => overlaps(w, ps, o), () => []).join('; ')).toBe(''); } finally { for (const q of ps) drop(q.m); }
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+  });
 });
