@@ -1,7 +1,8 @@
 // The warnings about points (warnings.shared.ts): the ones not already asserted where their feature is tested
 // (forced points and branches taken out: switch-edits; throws that meet: double-slip, nail-switch; a blade kept:
 // single-point; points at an angle to the grid: slider-grid; a rail through a tandem's points: fdb-plates).
-import { describe, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import type { FreeItem } from '../src/app/freeparts';
 import { C, D, fires, R, S, SWITCH, THREE_WAY } from './warnings.shared';
 
 describe('warnings: points', { timeout: 600000 }, () => {
@@ -30,5 +31,18 @@ describe('warnings: points', { timeout: 600000 }, () => {
   it('another track\'s rail through the points (a tandem\'s second set too near the first)', async () => {
     const tandem = (y: number) => D([R('Straight', 0, 0, 0, [S(36)]), R('Left', 0, 0, 0, [C(40, 22.5), S(23)]), R('Right', 0, y, 0, [C(40, -22.5), S(14)])]);
     await fires(/the points at 0, 2 \(studs\) have another track's rail between their stock rails/, tandem(2), tandem(8));
+  });
+  it('a rail laid by hand through the points: left as laid, and said, with what it\'s in the way of', async () => {
+    const laid = (free: FreeItem[], options = {}) => D(SWITCH(), options, { expert: { free } }), rail = (a: [number, number], b: [number, number]): FreeItem => ({ id: 'f1', kind: 'rail', a, b });
+    const what = /the points at 0, 0 \(studs\) have a rail laid by hand in the way of their blades/;
+    for (const options of [{}, { ballast: 'ballast' as const }, { mechStyle: 'tines' as const }, { cutParts: 'no' as const }]) {
+      const { issues, warnings, pieces } = await fires(what, laid([rail([1, 1], [1, 12])], options), laid([rail([2, 18], [2, 26])], options));
+      expect(warnings.filter((s) => what.test(s)), 'said once').toHaveLength(1);
+      expect(issues.filter((q) => what.test(q.text)).map((q) => q.at), 'and ringed there').toEqual([[0, 0]]);
+      // (its own rail, still there: nothing of it cut off or moved)
+      expect(pieces.some((p) => { for (let i = 0; i < p.positions.length; i += 3) if (Math.abs(p.positions[i] - 8) < 1.3 && Math.abs(p.positions[i + 1] - 8) < 0.01 && p.positions[i + 2] > 9) return true; return false; }), 'the rail').toBe(true);
+    }
+    // (across the slider's arm beside the track, clear of the blades; and a sleeper in the slider's way)
+    await fires(/the points at 0, 0 \(studs\) have a sleeper laid by hand in the way of their slider: they can't be thrown/, laid([{ id: 'f1', kind: 'sleeper', at: [0, 4], heading: 0, len: 8 }]), laid([{ id: 'f1', kind: 'sleeper', at: [0, 24], heading: 0, len: 8 }]));
   });
 });
