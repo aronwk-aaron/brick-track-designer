@@ -813,6 +813,13 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
   // for a foot and a beam), under nothing else: LEGO 2 x 8 bricks and plates under the track's middle, as before)
   const o = { ...OPTION_DEFAULTS, ...design.options };
   const ballastH = o.ballast === 'buddy' ? 6.4 : o.ballast === 'ballast' ? 3.2 : 0;
+  // (where the baseplate is, as heights go: under the ballast of the track that lies on it, or climbs from it, whose own
+  // height is 0 at its sleepers. Taken as 0, the supports of a grade on ballast were a ballast's height short, and stood
+  // that far over the baseplate. With no track on it, a Height is from the baseplate itself)
+  const lies = (r: Design['routes'][number]) => !isMono(r) && r.segs.length > 0 && Math.min(r.monoHeight ?? 0, r.monoHeightEnd ?? r.monoHeight ?? 0) <= 0;
+  const plateZ = design.routes.some(lies) ? -ballastH : 0;
+  // (from the baseplate up, what stands under track at a height is that less this)
+  const underH = ballastH + plateZ;
   const risers: LegoPart[] = []; const stacks: number[] = [];
   const addPart = (part: string, name: string, qty: number) => { if (qty <= 0) return; const e = risers.find((x) => x.part === part); if (e) e.qty += qty; else risers.push({ part, name, qty }); };
   // (the places, the lowest first: each one over another's, near enough along the same way, put on its pillars)
@@ -863,7 +870,7 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
       for (let n2 = 0; n2 < 4; n2++) { const c = routePose(rt, v), a = (c[2] * Math.PI) / 180; v = Math.min(L, Math.max(0, v - (st.q[0] - c[0]) * Math.sin(a) + (st.q[1] - c[1]) * Math.cos(a))); }
       return v;
     };
-    const spotAt = (sv: number): Spot => ({ q: routePose(rt, sv), h: gradeAt(r, L, sv) - ballastH, slope: slopeAt(sv), at: (d) => spotAt(Math.min(L, Math.max(0, sv + d))), near: (d) => spotAt(snap(Math.min(L, Math.max(0, sv + d)))) });
+    const spotAt = (sv: number): Spot => ({ q: routePose(rt, sv), h: gradeAt(r, L, sv) - underH, slope: slopeAt(sv), at: (d) => spotAt(Math.min(L, Math.max(0, sv + d))), near: (d) => spotAt(snap(Math.min(L, Math.max(0, sv + d)))) });
     for (let sv = 0; sv <= L + 1e-6; sv += 128) { const sp = spotAt(snap(Math.min(L, sv))); if (sp.h >= 3.2 - 1e-6) spots.push(sp); else if (sp.h > STACK_OFF) lows.push(sp); }
   }
   spots.sort((a, b) => a.h - b.h);
@@ -895,7 +902,7 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
     let h = sp.h, bd = Infinity;
     for (let d = -SNAP; d <= SNAP; d += 2) { const c = sp.at(d), dd = Math.hypot(c.q[0] - t.q[0], c.q[1] - t.q[1]); if (dd < bd) { bd = dd; h = c.h; } }
     // (else as good as the same place, the same height: one beam holds it)
-    if (h - t.levels[t.levels.length - 1] >= GRADE_APART) { t.levels.push(h); t.slopes.push(turnDiff(t.q[2], sp.q[2]) > 90 ? [-sp.slope[1], -sp.slope[0]] : sp.slope); t.plain.push(seatOver(t.q, h + ballastH).plain); }
+    if (h - t.levels[t.levels.length - 1] >= GRADE_APART) { t.levels.push(h); t.slopes.push(turnDiff(t.q[2], sp.q[2]) > 90 ? [-sp.slope[1], -sp.slope[0]] : sp.slope); t.plain.push(seatOver(t.q, h + underH).plain); }
     return true;
   };
   for (const sp of spots) {
@@ -903,14 +910,14 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
     // (a place over other track not on pillars of its own: its pillars beside it clear of that track's trains; else a
     // little along, up to half the way to the next place)
     // (and its feet off the sleepers of track on the baseplate there, 4 studs either side of it)
-    const clear = (c: Spot) => [-1, 1].every((sd) => !lowerNear(poseToWorld(c.q, [sd * PILLAR_X, 0]) as [number, number], c.h + ballastH, TRAIN_HW + PILLAR / 2).length
-      && !lowerNear(poseToWorld(c.q, [sd * (PILLAR_X - PILLAR / 2), 0]) as [number, number], c.h + ballastH, 33).some((l) => l.h < 12)
-      && [-1, 1].every((e) => !lowerNear(poseToWorld(c.q, [sd * (PILLAR_X - PILLAR / 2), e * 16]) as [number, number], c.h + ballastH, 33).some((l) => l.h < 12)));
+    const clear = (c: Spot) => [-1, 1].every((sd) => !lowerNear(poseToWorld(c.q, [sd * PILLAR_X, 0]) as [number, number], c.h + underH, TRAIN_HW + PILLAR / 2).length
+      && !lowerNear(poseToWorld(c.q, [sd * (PILLAR_X - PILLAR / 2), 0]) as [number, number], c.h + underH, 33).some((l) => l.h < 12)
+      && [-1, 1].every((e) => !lowerNear(poseToWorld(c.q, [sd * (PILLAR_X - PILLAR / 2), e * 16]) as [number, number], c.h + underH, 33).some((l) => l.h < 12)));
     const at = [0, 16, -16, 32, -32, 48, -48, 64, -64].map((d) => sp.near(d)).find(clear);
     if (!at) { skipped++; continue; }
     // (moved along to where pillars stand already, the lower turn's moved there the same way: on those)
     if (at !== sp && onTower(at)) continue;
-    towers.push({ q: at.q, levels: [at.h], slopes: [at.slope], plain: [seatOver(at.q, at.h + ballastH).plain] });
+    towers.push({ q: at.q, levels: [at.h], slopes: [at.slope], plain: [seatOver(at.q, at.h + underH).plain] });
   }
   const scad = new Scad(w);
   let n = 0, unseated = 0;
@@ -932,7 +939,7 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
     if (!lowPrints(up, slope)) return undefined;
     // (the studs it stands on, in its own frame: LEGO's 2 x 8, or the baseplate's)
     const g = worldToPose(grid, [q[0], q[1]]), turn = grid[2] - q[2], base = [...poseToWorld([0, 0, turn], [-mod(g[0]), -mod(g[1])]), turn] as Pose, on: Pose = plates ? [0, 0, 0] : base;
-    const bought = seatOver(q, h + ballastH).square, along = o.ballast === 'none' && o.undersideGrid === 'track';
+    const bought = seatOver(q, h + underH).square, along = o.ballast === 'none' && o.undersideGrid === 'track';
     const studs = plain || (o.ballast !== 'none' && o.bottomStyle === 'float') ? undefined : bought || along ? 'middle' as const : base;
     return { plates, add: () => {
       const key = `tlow:${JSON.stringify([+up.toFixed(3), slope.map((v) => +v.toFixed(5)), on.map((v) => +v.toFixed(3)), Array.isArray(studs) ? studs.map((v) => +v.toFixed(3)) : studs, o.grip, o.studFit, o.antistudFit, bed])}`;
@@ -944,7 +951,7 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
   /** A part's corners, made in its place's own frame, where it stands: z up from the baseplate. */
   const standing = (ps: Float32Array, q: Pose, z = 0) => {
     const pos = ps.slice(), a = (q[2] * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
-    for (let i = 0; i < pos.length; i += 3) { const x = pos[i], y = pos[i + 1]; pos[i] = q[0] + x * c - y * sn; pos[i + 1] = q[1] + x * sn + y * c; pos[i + 2] += z; }
+    for (let i = 0; i < pos.length; i += 3) { const x = pos[i], y = pos[i + 1]; pos[i] = q[0] + x * c - y * sn; pos[i + 1] = q[1] + x * sn + y * c; pos[i + 2] += plateZ + z; }
     return pos;
   };
   /** Its file as it prints (turned to lie within the bed where it fits only on the slant, as every part's: cutContext turnOf), and its corners as made. */
@@ -981,7 +988,7 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
     if (lowAt.some((l) => Math.hypot(l.q[0] - sp.q[0], l.q[1] - sp.q[1]) < SNAP) || towers.some((tw) => tw.levels[0] < sp.h + GRADE_APART && Math.hypot(tw.q[0] - sp.q[0], tw.q[1] - sp.q[1]) < SNAP) || inBed(sp.q)) continue;
     lowAt.push(sp);
     if (sp.h < LOW_MIN - 1e-6 || (3.2 - sp.h > STACK_OFF && !lowPrints(sp.h, sp.slope))) thin++;
-    else stack(sp.q, sp.h, sp.slope, seatOver(sp.q, sp.h + ballastH).plain);
+    else stack(sp.q, sp.h, sp.slope, seatOver(sp.q, sp.h + underH).plain);
   }
   for (const tw of towers) {
     // (a level under other track's too low for a beam under it: on the middle's stack too, the pillars for the ones over it.
@@ -991,7 +998,7 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
     if (from === tw.levels.length) continue;
     const q = tw.q, levels = tw.levels.slice(from), slopes = tw.slopes.slice(from), plain = tw.plain.slice(from), top = levels[levels.length - 1];
     // (one level, lower than a brick and a beam: under the track's middle, printed or not)
-    if (levels.length === 1 && (o.raisedOn === 'lego' ? !lowerNear([q[0], q[1]], top + ballastH, 40).length : top < 9.6 - 1e-6)) { stack(q, top, slopes[0], plain[0]); continue; }
+    if (levels.length === 1 && (o.raisedOn === 'lego' ? !lowerNear([q[0], q[1]], top + underH, 40).length : top < 9.6 - 1e-6)) { stack(q, top, slopes[0], plain[0]); continue; }
     if (o.raisedOn === 'lego') {
       // (2 x 2 brick pillars up to the top beam, a beam of two 2 x 14 plates under each level; heights to the plate, and
       // where that's off, a printed low support on the beam)
@@ -1017,7 +1024,7 @@ function graded(w: Wasm, design: Design, res: Omit<ReturnType<typeof buildLevel>
   if (skipped) warnings.push(`${skipped} of the places a raised track crosses over other track: nothing's put there to hold it up (its pillars would stand in the lower track's way): cross where the track below runs alongside, or carry it on a bridge`);
   if (stacksOff) warnings.push(`${stacksOff} of the ${stacksUp} LEGO stacks under raised track ${stacksOff === 1 ? 'is' : 'are'} up to ${worstOff.toFixed(1)} mm higher or lower than the track is drawn there (LEGO goes up in whole plates, 3.2 mm): the track climbs in steps over them, not evenly, and no support printed at its height fits under it there. It's even where it climbs whole plates every 16 studs${o.raisedOn === 'lego' ? ', or on printed pillars a brick or more up' : ''}`);
   if (unseated) warnings.push(`${unseated} of the beams under raised bought track ${unseated === 1 ? 'isn\'t' : 'aren\'t'} under one of its sleepers (the track shares the pillars of the track below it): put tiles on the beam there, so the track rests on it`);
-  if (risers.length) pieces.push({ name: 'risers-bought', color: LEGO_COLOR, positions: Float32Array.from(stacks), stl: new Uint8Array(0), lego: risers });
+  if (risers.length) pieces.push({ name: 'risers-bought', color: LEGO_COLOR, positions: Float32Array.from(stacks, (v, k) => (k % 3 === 2 ? v + plateZ : v)), stl: new Uint8Array(0), lego: risers });
   if (wide) warnings.push(`${wide === n ? 'the' : `${wide} of the ${n}`} printed pillars under raised track don't fit the ${o.printBedX} x ${o.printBedY} print bed: they aren't cut (Raised track stands on: LEGO bricks needs none printed)`);
   if (lowWide) warnings.push(`${lowWide === lowN ? 'the' : `${lowWide} of the ${lowN}`} printed low supports under raised track don't fit the ${o.printBedX} x ${o.printBedY} print bed: they aren't cut`);
   // (the size as it stands, lifted, with what it stands on; the printed pillars' volume with the track's)
