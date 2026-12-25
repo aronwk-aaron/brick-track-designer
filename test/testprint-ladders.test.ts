@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { kernel } from '../src/geom/kernel';
 import { buildDesign, clearBuildCache, type Piece } from '../src/app/build';
 import { ANTISTUD_LADDER, type Design, FIT_LADDER, OPTION_DEFAULTS, type PieceOptions, STUD_LADDER, TEMPLATES } from '../src/app/design';
+import { drop, overlaps, parts } from './assembled.shared';
 import { studFaults, studsOf } from './studs-apart.shared';
 
 const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
@@ -70,6 +71,22 @@ describe('fit-ladder test prints', { timeout: 600000 }, () => {
       expect(mx[0] - mn[0]).toBeLessThan(256);
       expect(mx[1] - mn[1]).toBeLessThan(256);
       clearBuildCache();
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+  });
+  // (on ballast: a coupon's reaches a stud past its sleepers' ends each side, two with the buddy layer. 7 studs apart, ten pairs
+  // of neighbours stood in each other, 514 to 531 mm3 each)
+  for (const [on, options] of [['ballast in one part with the track', { ballast: 'ballast' }], ['ballast printed apart', { ballast: 'ballast', trackBallast: 'apart' }]] as [string, Partial<PieceOptions>][]) it(`Test print 10 on ${on}: no coupon stands in the next one's ballast, and all of them fit one bed`, async () => {
+    const saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const w = await kernel(), d = structuredClone(TEMPLATES['Test print 10: LEGO tolerance']);
+      clearBuildCache();
+      const b = buildDesign(w, { ...d, options: { ...d.options, ...options } }), ps = parts(w, b.pieces).parts;
+      expect(new Set(ps.map((q) => q.p.kit)).size).toBe(14);
+      expect(overlaps(w, ps, { ...APP, ...d.options, ...options })).toEqual([]);
+      const bb = ps.map((q) => q.m.boundingBox());
+      for (const k of [0, 1]) expect(Math.max(...bb.map((q) => q.max[k])) - Math.min(...bb.map((q) => q.min[k]))).toBeLessThan(256);
+      for (const q of ps) drop(q.m);
     } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
   });
   it('Test print 1: its rungs are about today\'s fits, the anti-stud fit\'s too (the pins of its single rows)', () => {
