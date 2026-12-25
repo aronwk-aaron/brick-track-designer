@@ -1189,10 +1189,11 @@ function seatsOwn(w: Wasm, o: PieceOptions, gaugeStuds: number, routes: Route[],
     if (!m) continue;
     // (does a track part stand in it? Looked at in two slices first, a few times quicker than the solids: half way up the
     // step's studs, and over the track's hollow underside)
-    if (!arena(w, () => {
-      const at = [TRACK_DEFAULTS.studH / 2, PLATE_H - 0.6].map((z) => ({ z, cs: m.slice(z) }));
-      return near.some((q) => { const x = got.get(q.p); return !q.moves && !!x && at.some(({ z, cs }) => x.slice(z).intersect(cs).area() > 0.02) && x.intersect(m).volume() > SEAT_IN; });
-    }, () => [])) { m.delete(); continue; }
+    const trackIn = (b: Man) => {
+      const at = [TRACK_DEFAULTS.studH / 2, PLATE_H - 0.6].map((z) => ({ z, cs: b.slice(z) }));
+      return near.some((q) => { const x = got.get(q.p); return !q.moves && !!x && at.some(({ z, cs }) => x.slice(z).intersect(cs).area() > 0.02) && x.intersect(b).volume() > SEAT_IN; });
+    };
+    if (!arena(w, () => trackIn(m), () => [])) { m.delete(); continue; }
     for (const q of near) load(q);
     arena(w, () => {
       const open = (cs: CS) => cs.offset(-SEAT_FIN / 2, 'Miter', 2).offset(SEAT_FIN / 2 + 0.01, 'Miter', 2);
@@ -1211,7 +1212,10 @@ function seatsOwn(w: Wasm, o: PieceOptions, gaugeStuds: number, routes: Route[],
         return Math.abs(x - y) < 0.1 && Math.abs(x - 2 * r) < 0.2 && cs.area() > 0.9 * Math.PI * r * r && !cs.intersect(room).isEmpty();
       }).map((cs) => { const bb = cs.bounds(); return w.CrossSection.circle(r + 0.05, 32).translate([(bb.min[0] + bb.max[0]) / 2, (bb.min[1] + bb.max[1]) / 2]); });
       const full = fill.isEmpty() ? m : scad.union([m, T(scad.extrude(fill.offset(0.02, 'Miter', 2).intersect(floor), PLATE_H + 0.3), [0, 0, -0.3])]);
-      const cut = scad.difference(full, [scad.extrude((studs.length ? w.CrossSection.union([room, ...studs]) : room).simplify(1e-6), 200)]);
+      const off = scad.extrude(studs.length ? w.CrossSection.union([room, ...studs]) : room, 200), once = scad.difference(full, [off]);
+      // (the kernel's cut can leave ballast where there was none, in the track: 35 mm3 on one part of all the templates'.
+      // The same cut made again takes it away)
+      const cut = trackIn(once) ? scad.difference(once, [off]) : once;
       const { positions, clean, volume } = viewOf(w, cut), loose = p.supports && solidOf(p.supports), f = bedFit(positions, o.printBedX!, o.printBedY!, 3), turn = f.fits && !f.square ? f.angle : 0;
       const { bedTurn: _t, ...rest } = p;
       pieces[k] = { ...rest, positions, stl: stlBytes((loose ? w.Manifold.compose([clean, loose]) : clean).getMesh(), true, turn), ...(turn && { bedTurn: turn }) };
