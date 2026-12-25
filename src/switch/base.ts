@@ -514,6 +514,11 @@ export function lipFeet(plan: SwitchPlan): [number, number, number, number][] {
     return [[Math.min(xStock, xIn + side), Math.max(xStock, xIn + side), yF - c - lipOf(p).thick, yF - c] as [number, number, number, number]];
   }));
 }
+/** Where a plan's blades' plates start (y, its frame), and the lip over them where there's one: past the end connector where the toe's at a part's end, though the points' toe is before it (fdbBladePart's yFront). */
+export function fdbFront(plan: SwitchPlan): number {
+  const p = plan.p, c = p.pointClearance, yF = Math.max(plan.sets[0].toeY - 1, 8 + c);
+  return fdbLipOn(p) ? yF - c - lipOf(p).thick : yF;
+}
 export function fdbFootprint(plan: SwitchPlan): { plates: Pt[][]; rails: Pt[][] } {
   return fdbFootprintOf(plan.sets[0] as SetLike, plan.p);
 }

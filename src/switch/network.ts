@@ -14,7 +14,7 @@ import type { Pose, Pt, Route } from '../route/route';
 import { poseToWorld, railOffsetOf, railPoint, routeLat, routeLength, routePose, routeSOf, worldToPose } from '../route/route';
 import type { Solution } from '../route/solver';
 import { reversedRoute } from './reverse';
-import { type BaseParams, fdbFootprint, lipFeet, type SetOver, type SetSpec, switchGeometry, switchPlan, type SwitchPlan, thirdRailAt } from './base';
+import { type BaseParams, fdbFootprint, fdbFront, lipFeet, type SetOver, type SetSpec, switchGeometry, switchPlan, type SwitchPlan, thirdRailAt } from './base';
 import { bladeEdit, gridLever, sharedLead, subRoute, type ThrowEdit, toFrame, twoLevers } from './pieces';
 import { gridIn, sprungOnGrid, switchGlobals } from './context';
 
@@ -267,12 +267,22 @@ export function networkSplits(s: Scad, routes: Route[], sol: Solution, p: BasePa
       return { pp, plan, how };
     };
     const c0 = choose([]);
-    return { gr, blade, sp, i, j, j2, P, A, B, rts, three, own, ed, foreign, blockedOf, specOf, choose, keep: [] as Pt[][], how: c0.how, gm: undefined as { plan: SwitchPlan; gm: ReturnType<typeof switchGeometry> } | undefined, alone: !blockedOf(c0.plan), st: { tside, over, used, plan: c0.plan, pp: c0.pp } };
+    return { gr, blade, sp, i, j, j2, P, A, B, rts, three, own, ed, foreign, blockedOf, specOf, choose, asked: pg.p, keep: [] as Pt[][], how: c0.how, gm: undefined as { plan: SwitchPlan; gm: ReturnType<typeof switchGeometry> } | undefined, alone: !blockedOf(c0.plan), st: { tside, over, used, plan: c0.plan, pp: c0.pp } };
   };
   const preps = groups.flatMap((gr) => {
     const halves = twoLevers(p) && gr.kids.length ? [prepOf(gr, 0), prepOf(gr, 1)] : [];
     return halves[0] && halves[1] ? [halves[0], halves[1]] : [prepOf(gr, undefined)!];
   });
+  /**
+   * (blades on top) Is each moving blade's post far enough from its pin for the blade to follow its slider? The slider
+   * moved along toward the heels (throwShift) brings the post nearer the pin: 17 mm from it on the X yard's facing slips
+   * (2 studs in), the blade swung through twice the angle and caught on its slider as it went (1 mm3). Moves that left
+   * posts at 18.5 and 19.5 mm (Double crossover R40) and 21.5 and 22.6 (Double slip (22.5°)) go together, each blade
+   * following its slider (assembled.shared.ts moves); the app's own places are 28 mm and more. A move that leaves a
+   * post nearer than POST_R_MIN isn't made.
+   */
+  const POST_R_MIN = 18;
+  const postsFar = (pl: SwitchPlan) => pl.p.mechStyle !== 'plates' || !pl.sets[0].fdb || pl.sets[0].fdb.every((f, b) => b === pl.sets[0].fixed || f.blocked || Math.hypot(f.post[0] - f.pivot[0], f.post[1] - f.pivot[1]) >= POST_R_MIN);
   // (blades on plates: neighbouring points' plates (a slip's, the next set's) clear of each other wherever each is between
   // closed and open, with their lips on the bed. Each set's plates as first planned, turned over their swing (fdbFootprint):
   // where two sets' meet, the room shared out, each keeping what's nearer its own blades' rails than the other's; the
@@ -280,7 +290,10 @@ export function networkSplits(s: Scad, routes: Route[], sol: Solution, p: BasePa
   // or says it can't). Both planned against the other's first outline, so neither is left the less for going second;
   // that grown by 1, for a plate whose pin moves (it turns about another point))
   if (fdb || preps.some((q) => q.st.pp.mechStyle === 'plates')) {
-    const W = s.w, c = p.pointClearance, foot = preps.map((q) => {
+    const W = s.w, c = p.pointClearance;
+    // (front: each set's plates from their front on (fdbFront), as they're built, not from its toe: at a part's end the
+    // plates start past the end connector, up to 9 mm on from the toe)
+    const shares = (front: boolean) => { const foot = preps.map((q) => {
       if (q.st.pp.mechStyle !== 'plates') return undefined;
       const f = fdbFootprint(q.st.plan), wd = (r: Pt[]) => r.map((pt) => poseToWorld(q.P, pt) as [number, number]);
       if (!f.plates.length) return undefined;
@@ -290,7 +303,9 @@ export function networkSplits(s: Scad, routes: Route[], sol: Solution, p: BasePa
         const q = wd(r), nrm = q.map((_, k) => { const a = q[Math.max(0, k - 1)], e = q[Math.min(q.length - 1, k + 1)], l = Math.hypot(e[0] - a[0], e[1] - a[1]); return [-(e[1] - a[1]) / l * 0.1, (e[0] - a[0]) / l * 0.1]; });
         return s.polygon([...q.map((pt, k) => [pt[0] + nrm[k][0], pt[1] + nrm[k][1]] as [number, number]), ...q.map((pt, k) => [pt[0] - nrm[k][0], pt[1] - nrm[k][1]] as [number, number]).reverse()]);
       };
-      return { area, rails: W.CrossSection.union(f.rails.map(strip)) };
+      const past = front ? s.polygon(([[-500, fdbFront(q.st.plan) - 0.5], [500, fdbFront(q.st.plan) - 0.5], [500, 1000], [-500, 1000]] as Pt[]).map((pt) => poseToWorld(q.P, pt) as [number, number])) : undefined;
+      const cut = (cs: ReturnType<typeof W.CrossSection.union>) => (past ? cs.intersect(past) : cs);
+      return { area: cut(area), rails: cut(W.CrossSection.union(f.rails.map(strip))) };
     });
     const keeps = preps.map(() => [] as ReturnType<typeof W.CrossSection.union>[]);
     for (let a = 0; a < preps.length; a++) for (let b = a + 1; b < preps.length; b++) {
@@ -304,13 +319,31 @@ export function networkSplits(s: Scad, routes: Route[], sol: Solution, p: BasePa
       keeps[a].push(fb.area.offset(1, 'Round', 2, 24).subtract(nearA).intersect(fa.area.offset(6, 'Round', 2, 24)));
       keeps[b].push(fa.area.offset(1, 'Round', 2, 24).intersect(nearA).intersect(fb.area.offset(6, 'Round', 2, 24)));
     }
-    preps.forEach((q, k) => {
-      const kk = W.CrossSection.union(keeps[k]);
-      if (kk.area() < 1e-3) return;
-      q.keep = (kk.toPolygons() as [number, number][][]).map((ring) => ring.map((pt) => worldToPose(q.P, pt)));
+    return keeps.map((k, n) => { const kk = W.CrossSection.union(k); return kk.area() < 1e-3 ? [] : (kk.toPolygons() as [number, number][][]).map((ring) => ring.map((pt) => worldToPose(preps[n].P, pt) as Pt)); }); };
+    shares(false).forEach((keep, k) => {
+      if (!keep.length) return;
+      const q = preps[k];
+      q.keep = keep;
       const ch = q.choose(q.keep);
       q.st.plan = ch.plan; q.st.pp = ch.pp; q.how = ch.how;
     });
+    // (sets still with no room for their plates (a tandem's on ballast: its two sets end to end, the first branch's rail
+    // between its second points' stock rails, its foot's flare above the bed there and so wider beside the plates): beside
+    // the other sets' plates from their fronts on, where they really are; and the slider a stud or two further from the
+    // toe, where that rail's further in from the blade. The blades as asked for, else rigid. As they were where none of it helps)
+    const none = preps.filter((q) => q.st.pp.mechStyle === 'plates' && q.blockedOf(q.st.plan));
+    const fronts = none.length ? shares(true) : [];
+    for (const q of none) {
+      const keep = fronts[preps.indexOf(q)], asked = q.asked.bladeStyle ?? 'simple';
+      const tries = [...new Set([asked, 'simple' as const])].flatMap((bladeStyle) => (q.ed?.throwShift === undefined ? [0, 1, 2] : [0]).map((sh) => ({ bladeStyle, sh })));
+      for (const { bladeStyle, sh } of tries) {
+        const pp = { ...q.asked, bladeStyle }, over = { ...q.st.over, ...(sh && { throwShift: sh }) }, used = q.specOf(over, q.st.tside), plan = switchPlan(q.rts, [used], pp, 1, q.foreign, keep);
+        if (q.blockedOf(plan) || !postsFar(plan)) continue;
+        q.keep = keep; q.how = bladeStyle !== asked ? 'rigid' : q.how === 'rigid' ? undefined : q.how;
+        Object.assign(q.st, { pp, over, used, plan });
+        break;
+      }
+    }
   }
   // (said once each, where)
   // (a note, not ringed on the plan as a problem: the places not in studsAt's words)
@@ -321,16 +354,6 @@ export function networkSplits(s: Scad, routes: Route[], sol: Solution, p: BasePa
   if (preps.some((q) => q.how === 'tines')) warnings.push("a double slip's points are built on tines under the bed, the blades notched for the other track's flanges: blades on top don't fit between its rails");
   const crowded = preps.filter((q) => q.alone && q.keep.length && q.blockedOf(q.st.plan)).map((q) => studsAt(q.gr.main));
   if (crowded.length) warnings.push(`the points at ${crowded.slice(0, 4).join('; ')}${crowded.length > 4 ? ' …' : ''} have no room for their blades' plates beside the next points' blades: they'd hit; move them apart, or use 'tines' points`);
-  /**
-   * (blades on top) Is each moving blade's post far enough from its pin for the blade to follow its slider? The slider
-   * moved along toward the heels (throwShift) brings the post nearer the pin: 17 mm from it on the X yard's facing slips
-   * (2 studs in), the blade swung through twice the angle and caught on its slider as it went (1 mm3). Moves that left
-   * posts at 18.5 and 19.5 mm (Double crossover R40) and 21.5 and 22.6 (Double slip (22.5°)) go together, each blade
-   * following its slider (assembled.shared.ts moves); the app's own places are 28 mm and more. A move that leaves a
-   * post nearer than POST_R_MIN isn't made.
-   */
-  const POST_R_MIN = 18;
-  const postsFar = (pl: SwitchPlan) => pl.p.mechStyle !== 'plates' || !pl.sets[0].fdb || pl.sets[0].fdb.every((f, b) => b === pl.sets[0].fixed || f.blocked || Math.hypot(f.post[0] - f.pivot[0], f.post[1] - f.pivot[1]) >= POST_R_MIN);
   /** How many places a points set's lever has clear of trains on other track (its side or the other, its slider moved along). */
   // (how many clear places a lever has, to place the ones with fewest first: counted as before, whatever the posts (POST_R_MIN):
   // the order the levers are placed in left as it was, so a design whose levers fit stays as it was)
