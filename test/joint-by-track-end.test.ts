@@ -37,4 +37,18 @@ describe('a cut a few mm from the end of a track', { timeout: 600000 }, () => {
       try { expect(arena(w, () => overlaps(w, ps, o), () => []).join('; ')).toBe(''); } finally { for (const q of ps) drop(q.m); }
     } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
   });
+  it('a section cut across its middle by a joint at its track\'s end: no second rail joint 4 mm from it, through it into the next part (41.7 and 13.7 mm3 of rail and bed)', async () => {
+    const saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const w = await kernel(), d = structuredClone(TEMPLATES['Wide switched triple parallel curve section']), o = { ...APP, ...d.options, ballast: 'ballast' as const };
+      clearBuildCache();
+      const pieces = buildDesign(w, { ...d, options: o }).pieces;
+      clearBuildCache();
+      const near = pieces.filter((p) => { if (/^track/.test(p.name)) for (let k = 0; k < p.positions.length; k += 3) if (Math.hypot(p.positions[k] + 557, p.positions[k + 1] - 808) < 8) return true; return false; });
+      expect(near.length).toBeGreaterThan(2);
+      const ps = parts(w, near).parts;
+      try { expect(arena(w, () => overlaps(w, ps, o), () => []).join('; ')).toBe(''); } finally { for (const q of ps) drop(q.m); }
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+  });
 });

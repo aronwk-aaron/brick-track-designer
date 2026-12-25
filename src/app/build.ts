@@ -2436,6 +2436,8 @@ function endsInside(b: PieceBuild, routes: Route[], box: Rect): Keep[] {
   }));
 }
 
+/** (mm) A section's middle cut puts no rail-end tongue this near the joint at a track's own end (halved). */
+const MID_JOINT_GAP = 6;
 /** (mm3) A bit of track smaller than this is an end connector, or less of one, cut off on its own (under 5 a cut drops it itself: cutter.ts tidy). */
 const CUT_OFF = 1000;
 /**
@@ -2900,7 +2902,11 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
     const halved = (body0: Man, build: (beds: BedKept[]) => Man, step: <T extends Man | Man[]>(f: () => T) => T, across = true) => {
       const mc = arena(w, () => lengthwiseCut(body0, rts) ?? middleCut(body0, sec, endKeeps(body0, true)), () => []);
       let beds = mc?.bedAt ?? [], tongueAt: JointAt[] = [];
-      const split = (m: Man, look = false) => (mc ? step(() => { const sp = splitOnPath(scad, m, rts, mc.path, mc.axis, join, undefined, look); tongueAt = sp.tongueAt; return look ? sp.parts : sp.parts.map((h) => flat(w, h)); }) : [m]);
+      // (no rail-end tongue within MID_JOINT_GAP of the joint at a track's own end: across the bed's corner by one, the rail there
+      // got a second tongue, 4 mm from the first and through it into the next part. The cuts after this one keep further off
+      // (cutter.ts jointsNear); a middle cut past that is as it always was)
+      const ends = endJoints(track, rts, secInner), midJoin = { ...join, noTongue: (q: [number, number]) => join.noTongue(q) || ends.some((e) => Math.hypot(e[0] - q[0], e[1] - q[1]) < MID_JOINT_GAP) };
+      const split = (m: Man, look = false) => (mc ? step(() => { const sp = splitOnPath(scad, m, rts, mc.path, mc.axis, midJoin, undefined, look); tongueAt = sp.tongueAt; return look ? sp.parts : sp.parts.map((h) => flat(w, h)); }) : [m]);
       if (!b.sleepered) return { body: body0, halves: split(body0), beds, tongueAt, across: false };
       // (where the halves will be cut again is seen on ones cut from the section as it is, so its bed is built once more, not
       // twice; no need to look where each half's box goes on the bed as it lies: its side of the path, and its joints')
