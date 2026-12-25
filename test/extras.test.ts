@@ -141,6 +141,28 @@ describe('the OpenSCAD extras', { timeout: 120000 }, () => {
       }
     }
   });
+  it('ballast printed apart under switches the track has built on their own: its seat is the track\'s own parts\' outline, no more', async () => {
+    // (the tandem three-way's ballast is one piece under both switches, its seat planned as one piece of track would lie:
+    // 6150 mm3 of the switches' bases stood in it, and it had pockets 3.2 mm deep, 7800 mm2 of them, with nothing over them)
+    const w = await kernel(), saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const o = { ...APP, ballast: 'ballast' as const, trackBallast: 'apart' as const };
+      clearBuildCache();
+      const ps = parts(w, buildDesign(w, { ...structuredClone(TEMPLATES['Three-way switch (tandem, two throws)']), options: o }).pieces).parts;
+      clearBuildCache();
+      const ballast = ps.filter((q) => /-ballast$/.test(q.p.name)), track = ps.filter((q) => !/-ballast$/.test(q.p.name));
+      expect(ballast.length).toBeGreaterThan(1);
+      expect(overlaps(w, ps, o).join('; ')).toBe('');
+      // (inside the ballast's step, a stud wide all round: all of it under ballast or track, but for the seat's fit)
+      const CS = w.CrossSection, floor = CS.union(ballast.map((q) => q.m.slice(-0.3))).offset(0.1, 'Miter', 2).offset(-8.6, 'Miter', 2);
+      const over = CS.union([...ballast.map((q) => q.m.slice(1.6)), ...track.map((q) => q.m.project())]).offset(0.6, 'Miter', 2);
+      const bare = floor.subtract(over).area();
+      expect(bare, 'mm2 of the seat with no track over it').toBeLessThan(400);
+      // (and each part one solid)
+      for (const q of ballast) expect(q.m.decompose().filter((x) => x.volume() > 1).length, `${q.p.name}'s bodies`).toBe(1);
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+  }, 300000);
   it('a crossover\'s ballast printed apart: its seat has room for the bed the track keeps at its cuts and joints', async () => {
     // (on sleepers, the track's bed is carried across each cut, over the gaps between them, and its pieces' ends are bed
     // too: the seat had only the sleepers, and those lay in the ballast, 160 to 1100 mm3 at six places. The second: cut
