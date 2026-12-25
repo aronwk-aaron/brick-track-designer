@@ -631,6 +631,8 @@ export const RAIL_KNOWN: Record<string, (keyof typeof RAIL_KINDS)[]> = { 'Double
  * track 118 to 103 (93). As found, so unchanged: the return loops (103, 102), Double crossover (R56) (101), T-junction
  * core R56 (35), the compact R40 corners (30, 22).)
  */
+// (2026-12-25: a slit between two walls a rounding apart, shut by the file's single precision, is taken out as the file is
+// written (geom/stl.ts closedUp): over all templates 1137 found before, 511 after. The allowances below are from before it)
 // ('X yard (6 tracks, double slips)': off the list again, 2026-11-21. Built as Aaron asked (Bought track: LEGO's only), a
 // printed switch's branch is two pieces in one part, and they ended face to face inside it, a wall of no thickness across
 // the track: 26 found (track10 and track11 at the corner switches, 7 and 17). The two are fused now (crossing.ts
