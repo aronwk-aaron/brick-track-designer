@@ -6,6 +6,7 @@ import { clipNear, Scad, R, T, type CS, type Man } from '../geom/scad';
 import { sweepRoute } from '../geom/sweep';
 import { DEFAULTS as TRACK_DEFAULTS, PLATE_H, RAIL_PROFILE, STUD, Track } from '../geom/track';
 import type { FreeItem } from './freeparts';
+import { freeInPoints } from './freeinpoints';
 import { CROSSING_DEFAULTS, crossingPiece, joinedEnds, ownSleeperSpots, ROW_CLEAR } from '../geom/crossing';
 import { axleCoupon } from '../geom/axlecoupon';
 import { fitCoupon } from '../geom/coupon';
@@ -589,12 +590,20 @@ const SCRAP = 200;
  * outlines): a part of its own each piece of it, lying on the bed as it prints (Aaron's D4: one that touches nothing
  * prints alone). What lies over a part is that part's already (withFree).
  */
-function freeLeftovers<R extends { pieces: Piece[]; info?: { volume?: number } }>(w: Wasm, design: Design, r: R): R {
+function freeLeftovers<R extends { pieces: Piece[]; info?: { volume?: number; warnings?: string[] }; overlay?: Overlay }>(w: Wasm, design: Design, r: R): R {
   const items = design.expert?.free;
   if (!items?.length || !r?.pieces) return r;
   const scad = new Scad(w), o = { ...OPTION_DEFAULTS, ...design.options };
   arena(w, () => {
     const fs = freeSolids(scad, items, o.sleeperWidthStuds ?? 2), boxOf = (P: Float32Array) => { const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]; for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 2; k++) { lo[k] = Math.min(lo[k], P[i + k]); hi[k] = Math.max(hi[k], P[i + k]); } return { lo, hi }; };
+    // (one laid through a switch's points is in the way of their blades: left as laid, and said. As it joins the parts: not
+    // along a running rail's line, where it gives way to that, withFree)
+    const lines = scad.extrude(railLines(scad, toRoutes(design), ((design.gaugeStuds + 1) * STUD) / 2), 200).translate([0, 0, -50]);
+    for (const { at, text } of freeInPoints(w, r.pieces, items.map((f, k) => ({ kind: f.kind, solid: scad.difference(fs[k].merge, [lines]) })))) {
+      if (r.info?.warnings?.includes(text)) continue;
+      r.info?.warnings?.push(text);
+      r.overlay?.issues.push({ at, r: 48, text });
+    }
     // (the ballast printed apart has a seat for it, not it: a bit over the ballast alone prints on its own and lies in that)
     const apart = o.trackBallast === 'apart' && o.ballast !== 'none';
     const parts = r.pieces.filter((p) => !p.lego && p.positions.length && !(apart && /-ballast\d*$/.test(p.name))).map((p) => ({ p, box: boxOf(p.positions) }));
