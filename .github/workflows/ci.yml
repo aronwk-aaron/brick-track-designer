@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       max-parallel: 9
       matrix:
-        v: [none, b150, f3none, f3b150, f2axle, f2axle150, flat, f2flat, two, f2two, f45none]
+        v: [f3none, f3b150, track, f6track]
         shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v7
@@ -29,7 +29,7 @@ jobs:
         run: |
           B='"printBedX":150,"printBedY":150'
           A='"ballast":"buddy","joint"'; X=99999; ROOT=$PWD; export NAMES=
-          case $V in none) O='{}'; C=0; NAMES=$PWD/scratch-sweep/loose.json;; b150) O="{$B}"; C=0; NAMES=$PWD/scratch-sweep/loose.json;; f3none) O='{}'; C=0; F=f3;; f3b150) O="{$B}"; C=2; F=f3;; f2axle) O="{$A:\"axle\"}"; C=0; F=f2;; f2axle150) O="{$A:\"axle\",$B}"; C=0; F=f2;; flat) O="{$A:\"flataxle\"}"; C=0;; f2flat) O="{$A:\"flataxle\"}"; C=0; F=f2;; two) O="{$A:\"axle\"}"; C=1; NAMES=$PWD/scratch-sweep/two.json;; f2two) O="{$A:\"axle\"}"; C=1; F=f2; NAMES=$PWD/scratch-sweep/two.json;; f45none) O='{}'; C=0; F=f45;; esac
+          case $V in none) O='{}'; C=0; NAMES=$PWD/scratch-sweep/loose.json;; b150) O="{$B}"; C=0; NAMES=$PWD/scratch-sweep/loose.json;; f3none) O='{}'; C=0; F=f3;; f3b150) O="{$B}"; C=2; F=f3;; f2axle) O="{$A:\"axle\"}"; C=0; F=f2;; f2axle150) O="{$A:\"axle\",$B}"; C=0; F=f2;; flat) O="{$A:\"flataxle\"}"; C=0;; f2flat) O="{$A:\"flataxle\"}"; C=0; F=f2;; two) O="{$A:\"axle\"}"; C=1; NAMES=$PWD/scratch-sweep/two.json;; f2two) O="{$A:\"axle\"}"; C=1; F=f2; NAMES=$PWD/scratch-sweep/two.json;; f45none) O='{}'; C=0; F=f45;; track) O='{"undersideGrid":"track"}'; C=0;; f6track) O='{"undersideGrid":"track"}'; C=0; F=f6;; esac
           if [ -n "$F" ]; then cp -r scratch-sweep/v/$F/. .; fi
           H=$PWD; S=$PWD/out-$V-${{ matrix.shard }}; mkdir -p $S
           for i in 1 2 3; do (for k in $(seq 60); do node --max-old-space-size=4000 --import $H/scratch-sweep/stub.mjs --import $H/node_modules/tsx/dist/loader.mjs $H/scratch-sweep/sweep.mts $H $S/m "$O" $C 99999 && break; done) & sleep 1; done; wait
