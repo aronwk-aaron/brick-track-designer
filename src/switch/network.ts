@@ -330,12 +330,13 @@ export function networkSplits(s: Scad, routes: Route[], sol: Solution, p: BasePa
     // (sets still with no room for their plates (a tandem's on ballast: its two sets end to end, the first branch's rail
     // between its second points' stock rails, its foot's flare above the bed there and so wider beside the plates): beside
     // the other sets' plates from their fronts on, where they really are; and the slider a stud or two further from the
-    // toe, where that rail's further in from the blade. The blades as asked for, else rigid. As they were where none of it helps)
+    // toe, where that rail's further in from the blade. The blades as asked for, else rigid
+    // (not a three-way's on one slider: rigid ones don't work there). As they were where none of it helps)
     const none = preps.filter((q) => q.st.pp.mechStyle === 'plates' && q.blockedOf(q.st.plan));
     const fronts = none.length ? shares(true) : [];
     for (const q of none) {
       const keep = fronts[preps.indexOf(q)], asked = q.asked.bladeStyle ?? 'simple';
-      const tries = [...new Set([asked, 'simple' as const])].flatMap((bladeStyle) => (q.ed?.throwShift === undefined ? [0, 1, 2] : [0]).map((sh) => ({ bladeStyle, sh })));
+      const tries = [...new Set(q.three && q.blade === undefined ? [asked] : [asked, 'simple' as const])].flatMap((bladeStyle) => (q.ed?.throwShift === undefined ? [0, 1, 2] : [0]).map((sh) => ({ bladeStyle, sh })));
       for (const { bladeStyle, sh } of tries) {
         const pp = { ...q.asked, bladeStyle }, over = { ...q.st.over, ...(sh && { throwShift: sh }) }, used = q.specOf(over, q.st.tside), plan = switchPlan(q.rts, [used], pp, 1, q.foreign, keep);
         if (q.blockedOf(plan) || !postsFar(plan)) continue;
