@@ -891,8 +891,8 @@ export const FIT_LADDER: [stud: number, antistud: number][] = [[0.08, 0.01], [0.
  */
 export const STUD_LADDER = [0.03, 0.08, 0.13, 0.18, 0.23, 0.28, 0.33];
 export const ANTISTUD_LADDER = [0.06, 0.01, -0.04, -0.09, -0.14, -0.19, -0.24];
-/** A tolerance coupon's place (Test print 10): three across, 10 studs apart (room for the widest ballast, two studs past a sleeper's ends each side), the rows 5 apart; the anti-stud ladder three rows down. All of them on one 256 mm bed. */
-const tolAt = (ladder: number, k: number) => ({ x: 10 * (k % 3), y: -5 * (3 * ladder + Math.floor(k / 3)) });
+/** A tolerance coupon's place (Test print 10): four across, 7 studs apart, the rows 6 apart; the anti-stud ladder two rows down. */
+const tolAt = (ladder: number, k: number) => ({ x: 7 * (k % 4), y: -6 * (2 * ladder + Math.floor(k / 4)) });
 /** The seat ladder (Test print 6): Track fit in the seat, mm, tightest to loosest, the default (0.2) in the middle. */
 export const SEAT_LADDER = [0.1, 0.2, 0.3];
 /** The clearance ladder (Test print 7): Clearance round the moving parts, mm, the default (0.3) in the middle. */

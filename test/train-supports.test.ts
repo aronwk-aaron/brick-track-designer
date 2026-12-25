@@ -7,7 +7,7 @@ import { type Design, OPTION_DEFAULTS, type PieceOptions, TEMPLATES, toRoutes } 
 import { arena, kernel } from '../src/geom/kernel';
 import { routeLength, routePose } from '../src/route/route';
 import { Scad } from '../src/geom/scad';
-import { drop, mates, overlaps, parts, prints, solid } from './assembled.shared';
+import { drop, mates, overlaps, parts, prints } from './assembled.shared';
 
 const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
 /** Half a LEGO train's width and a little, and how tall it is over its track's bottom (mm). */
@@ -104,46 +104,6 @@ describe('raised train track on pillars', { timeout: 600000 }, () => {
     // (one it fits as it is: not turned)
     expect(turned(120)).not.toContain(true);
     clearBuildCache();
-  });
-  // (the pillars that go up past track below, or stand beside it, off its bed: they stood 3.9 mm in ballast one stud past
-  // the sleepers, 82 mm3 a pillar and turn, and in the sleepers of track crossing 36 mm from their middle)
-  const st = (studs: number) => [{ kind: 'straight' as const, studs }], at = (h: number, segs: Design['routes'][number]['segs'], more = {}) => ({ name: `${h} up`, x: 0, y: 0, heading: 0, ...(h && { monoHeight: h, monoHeightEnd: h }), segs, ...more });
-  const turns = [0, 1, 2, 3].map(() => ({ kind: 'curve' as const, radius: 40, angle: 180 }));
-  const past: [string, Design['routes'], Partial<PieceOptions>, number][] = [
-    ['a helix on ballast', [at(0, turns, { monoHeight: 0, monoHeightEnd: 32 })], { ballast: 'ballast' }, 127.8 + 0.8],
-    ['one along another on ballast', [at(12, st(32)), at(48, st(32))], { ballast: 'ballast' }, 128.6],
-    ['one along another on ballast with its buddy layer', [at(12, st(32)), at(48, st(32))], { ballast: 'buddy' }, 144.6],
-    ['along track on the baseplate, on ballast', [at(0, st(32)), at(36, st(32))], { ballast: 'ballast' }, 128.6],
-    ['across another on ballast', [at(48, st(64)), at(12, st(48), { x: 24, y: 37, heading: 90 })], { ballast: 'ballast' }, 119.8],
-    ['across another on sleepers', [at(48, st(64)), at(12, st(48), { x: 24, y: 37, heading: 90 })], {}, 119.8],
-  ];
-  for (const [what, routes, options, wide] of past) for (const raisedOn of ['printed', 'lego'] as const) it(`raised track over raised track (${what}, on ${raisedOn === 'lego' ? 'LEGO' : 'printed pillars'}): what holds the upper one up stands clear of the lower one`, async () => {
-    const w = await kernel();
-    clearBuildCache();
-    const b = buildDesign(w, { version: 1, gaugeStuds: 4, options: { ...APP, legoTrack: 'print', raisedOn, ...options }, routes }), sup = b.pieces.filter((p) => /^track-support/.test(p.name));
-    clearBuildCache();
-    expect(b.info.warnings.filter((q) => !/climbs|built as if level/.test(q))).toEqual([]);
-    // (LEGO's bricks and plates a box each, 12 triangles)
-    const lego = b.pieces.filter((p) => p.name === 'risers-bought').flatMap((p) => Array.from({ length: p.positions.length / 108 }, (_, k) => ({ name: `LEGO ${k + 1}`, positions: p.positions.slice(108 * k, 108 * (k + 1)) })));
-    const held = [...sup, ...lego], parts2 = b.pieces.filter((p) => p.positions.length && !/support|risers/.test(p.name)).map((p) => ({ p, m: solid(w, p.positions)! })), bad: string[] = [];
-    expect(held.length).toBeGreaterThan(2);
-    for (const h of held) {
-      const m = solid(w, h.positions)!;
-      // (its beam in the track tilted on it aside: mayShare's)
-      for (const { p, m: q } of parts2) { const v = arena(w, () => m.intersect(q).volume(), () => []), tilt = p.lift ? 64 * 32 * Math.abs(p.lift.slope) : 0; if (v > tilt + 0.5) bad.push(`${h.name} in ${p.name}: ${v.toFixed(1)} mm3`); }
-      drop(m);
-    }
-    for (const { m } of parts2) drop(m);
-    expect(bad).toEqual([]);
-    // (no wider than clears that)
-    for (const p of sup) { const xs = [0, 1].map((k) => p.positions.filter((_, i) => i % 3 === k)), a = xs.map((v) => v.reduce((t, x) => Math.max(t, x), -Infinity) - v.reduce((t, x) => Math.min(t, x), Infinity)); if (what !== 'a helix on ballast') expect(Math.max(...a)).toBeCloseTo(wide, 1); }
-  });
-  it('where pillars have no room past the lower track, nothing is put there and the build says so', async () => {
-    // (on LEGO, ballast 4 studs past the sleepers: pillars clear of it stand further apart than a plate is long)
-    clearBuildCache();
-    const b = buildDesign(await kernel(), { version: 1, gaugeStuds: 4, options: { ...APP, legoTrack: 'print', raisedOn: 'lego', ballast: 'ballast', ballastLeftStuds: 4 }, routes: [at(12, st(32)), at(48, st(32))] });
-    clearBuildCache();
-    expect(b.info.warnings.filter((q) => /^3 of the places .*nothing's put there to hold it up/.test(q))).toHaveLength(1);
   });
   it('a beam\'s top is tilted to its track\'s grade (its underside level), so the track sits flat on it; level track\'s as it was', async () => {
     const s = new Scad(await kernel());

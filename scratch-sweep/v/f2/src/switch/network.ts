@@ -462,12 +462,13 @@ export function networkSplits(s: Scad, routes: Route[], sol: Solution, p: BasePa
     for (const q of failedAt.keys()) {
       const { own, ed, rts, foreign, P, blockedOf, specOf, st, keep } = q;
       if (ed?.leverOffset !== undefined || !onBlades(q, st.plan, 0)) continue;
-      const ka = armAt.get(q)!, sides = own === 'left' || own === 'right' ? [st.tside] : [st.tside, -st.tside], out0 = st.over.leverOffset ?? st.pp.leverOffset;
+      // (its slider under other track where it can't go, as it is: so it may be there)
+      const was = !!st.plan.sets[0].under && !st.plan.sets[0].underOk, ka = armAt.get(q)!, sides = own === 'left' || own === 'right' ? [st.tside] : [st.tside, -st.tside], out0 = st.over.leverOffset ?? st.pp.leverOffset;
       arms[ka] = [[1e9, 1e9], [1e9, 1e9]];
       const tries = Array.from({ length: 11 }, (_, k) => 8 * k).flatMap((ex) => (st.pp.mechStyle === 'plates' && ed?.throwShift === undefined ? [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5] : [0]).flatMap((sh) => sides.map((sd) => ({ ex, sh, sd }))));
       for (const { ex, sh, sd } of tries) {
         const o2 = { ...st.over, ...(sh && { throwShift: sh }), ...(ex && { leverOffset: out0 + ex }) }, used = specOf(o2, sd), pl = switchPlan(rts, [used], st.pp, 1, foreign, keep);
-        if ((ex && pl.sets[0].under && !pl.sets[0].underOk) || blockedOf(pl) || !postsFar(pl) || inWay(pl, foreign, P, ed?.leverAt !== undefined) === 'lever' || onBlades(q, pl, c + 1)) continue;
+        if ((!was && ex && pl.sets[0].under && !pl.sets[0].underOk) || blockedOf(pl) || !postsFar(pl) || inWay(pl, foreign, P, ed?.leverAt !== undefined) === 'lever' || onBlades(q, pl, c + 1)) continue;
         Object.assign(st, { tside: sd, over: o2, used, plan: pl });
         break;
       }
