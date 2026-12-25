@@ -1086,6 +1086,115 @@ export function trainPillars(s: Scad, levels: number[], x: number, side: number,
   return s.difference(s.union(parts), holes);
 }
 
+/** Triangles' corners (x, y, z each, three a triangle) as a mesh: each place once, the triangles by them. */
+function joinedCorners(v: Float32Array): { vertProperties: Float32Array; triVerts: Uint32Array } {
+  const n = v.length / 3, size = 2 ** Math.ceil(Math.log2(Math.max(2, 2 * n))), slots = new Int32Array(size).fill(-1), at = new Float32Array(v.length), bits = new Int32Array(at.buffer), triVerts = new Uint32Array(n);
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    // (+ 0: a minus nought is the same place as nought)
+    const c = 3 * count, x = (at[c] = v[3 * i] + 0, bits[c]), y = (at[c + 1] = v[3 * i + 1] + 0, bits[c + 1]), z = (at[c + 2] = v[3 * i + 2] + 0, bits[c + 2]);
+    let h = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);
+    h = (h ^ (h >>> 15)) & (size - 1);
+    while (slots[h] >= 0 && (bits[3 * slots[h]] !== x || bits[3 * slots[h] + 1] !== y || bits[3 * slots[h] + 2] !== z)) h = (h + 1) & (size - 1);
+    if (slots[h] < 0) slots[h] = count++;
+    triVerts[i] = slots[h];
+  }
+  return { vertProperties: at.slice(0, 3 * count), triVerts };
+}
+/** (mm) A strip of ballast thinner than this, left beside a track part's own room in the seat, goes with it: too thin to print. */
+const SEAT_FIN = 0.8;
+/** (mm) No ballast filled in this near a track's end or a joint of two of its pieces: the next piece's rail ends, peg and clip go in there. */
+const SEAT_END_ROOM = 9;
+/** (mm3) Less of a track part in the ballast than this is none (as the assembly checks have it): the same solids read back from their triangles touch along their faces. */
+const SEAT_IN = 0.5;
+/**
+ * (the track and the ballast printed apart) The ballast's parts with their seat cut from the track's own parts, as they
+ * were made. The seat is planned as the ballast's own track would lie, and that isn't always how the track was built:
+ * where the ballast of two switches meets, say, it's one piece under them, its long ties run as a crossing's, while the
+ * track's two switches, with room between them, are each built on its own with a switch's ties. So each part of the
+ * ballast that a track part stands in has its planned seat filled in along its tracks (routes), and the outline of the
+ * parts over it (track, with what moves in it) cut out instead, the seat's fit round it, from the bed's underside up. The
+ * rest stay as they are. joints: where the track's pieces join. out: what's taken away, mm3.
+ */
+function seatsOwn(w: Wasm, o: PieceOptions, gaugeStuds: number, routes: Route[], joints: () => BedKept[], track: Piece[], ballast: Piece[]): { pieces: Piece[]; out: number } {
+  const boxOf = (p: Piece) => { const b = [Infinity, Infinity, -Infinity, -Infinity], v = p.positions; for (let i = 0; i < v.length; i += 3) { b[0] = Math.min(b[0], v[i]); b[1] = Math.min(b[1], v[i + 1]); b[2] = Math.max(b[2], v[i]); b[3] = Math.max(b[3], v[i + 1]); } return b; };
+  const solidOf = (v: Float32Array): Man | undefined => {
+    const read = (mesh: InstanceType<Wasm['Mesh']>) => {
+      try { const m = new w.Manifold(mesh); if (m.status() === 'NoError' && m.volume() > 0) return m; m.delete(); } catch (err) { if (kernelBroke(err)) throw err; }
+      return undefined;
+    };
+    // (its corners joined where they're the same to the bit, as a part's own are; else as the kernel joins near ones, several times slower)
+    const near = () => { const mesh = new w.Mesh({ numProp: 3, vertProperties: new Float32Array(v), triVerts: Uint32Array.from({ length: v.length / 3 }, (_, i) => i) }); mesh.merge(); return mesh; };
+    return read(new w.Mesh({ numProp: 3, ...joinedCorners(v) })) ?? read(near());
+  };
+  // (a part's outline from above; a bought piece's stand-in that's no solid, from its triangles)
+  const outline = (p: Piece, m: Man | undefined): CS => {
+    if (m) return m.project();
+    const v = p.positions, tris: [number, number][][] = [];
+    for (let i = 0; i < v.length; i += 9) { const t: [number, number][] = [[v[i], v[i + 1]], [v[i + 3], v[i + 4]], [v[i + 6], v[i + 7]]], a = (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[2][0] - t[0][0]) * (t[1][1] - t[0][1]); if (Math.abs(a) > 1e-6) tris.push(a > 0 ? t : t.reverse()); }
+    return w.CrossSection.ofPolygons(tris, 'Positive');
+  };
+  const scad = new Scad(w), t = new Track(scad, { ...TRACK_DEFAULTS, gaugeStuds }), tol = o.trackFitTol ?? 0.2, r = (TRACK_DEFAULTS.studD + (o.studFit ?? 0.18)) / 2;
+  const over = track.filter((p) => p.positions.length).map((p) => ({ p, box: boxOf(p), moves: !isTrackPart(p) }));
+  // (each part's solid kept while the ballast beside it is looked at, let go once it's past: in order along x)
+  const got = new Map<Piece, Man | undefined>(), order = ballast.map((p, k) => ({ p, k, box: boxOf(p) })).sort((p, q) => p.box[0] - q.box[0]);
+  const pieces = [...ballast];
+  let out = 0, ends: [number, number][][] | undefined;
+  /** Where the track's ends and joints are, in plan: nothing's filled in there. */
+  const endRooms = () => {
+    ends ??= [...joints(), ...routes.flatMap((rt) => [0, routeLength(rt)].map((v) => bedAcross(rt, routePose(rt, v), t.c.sleeperLen)))].map(({ p, d, len }) => {
+      const at = (u: number, v: number): [number, number] => [p[0] + d[0] * u - d[1] * v, p[1] + d[1] * u + d[0] * v], h = SEAT_END_ROOM;
+      return [at(-1, -h), at(len + 1, -h), at(len + 1, h), at(-1, h)];
+    });
+    return w.CrossSection.union(ends.map((q) => scad.polygon(q)));
+  };
+  for (const { p, k, box } of order) {
+    if (!p.positions.length) continue;
+    for (const q of over) if (q.box[2] < box[0] - 1 && got.has(q.p)) { got.get(q.p)?.delete(); got.delete(q.p); }
+    const near = over.filter((q) => q.box[0] < box[2] && q.box[2] > box[0] && q.box[1] < box[3] && q.box[3] > box[1]);
+    if (!near.length) continue;
+    const load = (q: typeof near[number]) => { if (!got.has(q.p)) got.set(q.p, solidOf(q.p.positions)); };
+    for (const q of near) if (!q.moves) load(q);
+    const m = solidOf(p.positions);
+    if (!m) continue;
+    // (does a track part stand in it? Looked at in two slices first, a few times quicker than the solids: half way up the
+    // step's studs, and over the track's hollow underside)
+    if (!arena(w, () => {
+      const at = [TRACK_DEFAULTS.studH / 2, PLATE_H - 0.6].map((z) => ({ z, cs: m.slice(z) }));
+      return near.some((q) => { const x = got.get(q.p); return !q.moves && !!x && at.some(({ z, cs }) => x.slice(z).intersect(cs).area() > 0.02) && x.intersect(m).volume() > SEAT_IN; });
+    }, () => [])) { m.delete(); continue; }
+    for (const q of near) load(q);
+    arena(w, () => {
+      const open = (cs: CS) => cs.offset(-SEAT_FIN / 2, 'Miter', 2).offset(SEAT_FIN / 2 + 0.01, 'Miter', 2);
+      const own = w.CrossSection.union(near.filter((q) => !q.moves).map((q) => outline(q.p, got.get(q.p)))).offset(tol, 'Miter', 2);
+      const moving = near.filter((q) => q.moves).map((q) => outline(q.p, got.get(q.p)));
+      // (its planned seat: along its tracks, as wide as their sleepers, where it has a floor and no ballast on it; none of it
+      // where something moves (its travel round it), nor by a track's end or a joint)
+      const floor = m.slice(-0.3), lay = m.slice(PLATE_H / 2);
+      const bands = trackBands(scad, routes.filter((rt) => { const b = routesBox([rt], t.c.sleeperLen); return b[0] < box[2] && b[2] > box[0] && b[1] < box[3] && b[3] > box[1]; }), t.c.sleeperLen).offset(tol, 'Miter', 2);
+      const kept = moving.length ? w.CrossSection.union([own, w.CrossSection.union(moving).offset(4, 'Round', 2, 24)]) : own;
+      const fill = open(bands.intersect(floor).subtract(lay).subtract(kept).subtract(endRooms()));
+      const all = lay.add(fill), fins = all.subtract(own).subtract(open(all.subtract(own))).intersect(open(all)), room = own.add(fins.offset(0.01, 'Miter', 2));
+      // (a stud on the ballast's step that it takes part of goes whole)
+      const studs = m.slice(TRACK_DEFAULTS.studH / 2).decompose().filter((cs) => {
+        const bb = cs.bounds(), x = bb.max[0] - bb.min[0], y = bb.max[1] - bb.min[1];
+        return Math.abs(x - y) < 0.1 && Math.abs(x - 2 * r) < 0.2 && cs.area() > 0.9 * Math.PI * r * r && !cs.intersect(room).isEmpty();
+      }).map((cs) => { const bb = cs.bounds(); return w.CrossSection.circle(r + 0.05, 32).translate([(bb.min[0] + bb.max[0]) / 2, (bb.min[1] + bb.max[1]) / 2]); });
+      const full = fill.isEmpty() ? m : scad.union([m, T(scad.extrude(fill.offset(0.02, 'Miter', 2).intersect(floor), PLATE_H + 0.3), [0, 0, -0.3])]);
+      const cut = scad.difference(full, [scad.extrude(studs.length ? w.CrossSection.union([room, ...studs]) : room, 200)]);
+      const { positions, clean, volume } = viewOf(w, cut), loose = p.supports && solidOf(p.supports), f = bedFit(positions, o.printBedX!, o.printBedY!, 3), turn = f.fits && !f.square ? f.angle : 0;
+      const { bedTurn: _t, ...rest } = p;
+      pieces[k] = { ...rest, positions, stl: stlBytes((loose ? w.Manifold.compose([clean, loose]) : clean).getMesh(), true, turn), ...(turn && { bedTurn: turn }) };
+      out += m.volume() - volume;
+    }, () => []);
+    m.delete();
+  }
+  for (const m of got.values()) m?.delete();
+  return { pieces, out };
+}
+/** A piece of track itself, printed or bought, not one that moves in it. */
+const isTrackPart = (p: Piece) => p.color === TRACK_COLOR || !!p.lego;
+
 /** The train track's build, all of it level. */
 function buildLevel(w: Wasm, design: Design, report: (what: string, frac: number) => void = () => {}, early?: (overlay: unknown) => void, opts: BuildOpts = {}) {
   const o = { ...OPTION_DEFAULTS, ...design.options };
@@ -1117,13 +1226,15 @@ function buildLevel(w: Wasm, design: Design, report: (what: string, frac: number
   if (planned) throw PLANNED;
   const [a, b] = runs as ReturnType<typeof buildOne>[];
   const isBase = (p: Piece) => p.color === TRACK_COLOR;
-  const pieces = [...a.pieces.map((p) => (isBase(p) ? { ...p, name: `${p.name}-track` } : p)), ...b.pieces.filter(isBase).map((p) => ({ ...p, name: `${p.name}-ballast` }))];
+  // (with rails or sleepers laid by hand, whose room is cut in the seat too, none of it's filled in)
+  const seats = seatsOwn(w, o, design.gaugeStuds, design.expert?.free?.length ? [] : toRoutes(a.met).filter((rt, i) => rt.segments.length > 0 && !isMono(a.met.routes[i])), trackKept.joints, a.pieces, b.pieces.filter(isBase));
+  const pieces = [...a.pieces.map((p) => (isBase(p) ? { ...p, name: `${p.name}-track` } : p)), ...seats.pieces.map((p) => ({ ...p, name: `${p.name}-ballast` }))];
   const warnings = [...new Set([...a.info.warnings.filter((wn) => !/^layered points need ballast/.test(wn)), ...b.info.warnings,
     ...(o.pointsModule === 'layers' ? ['the track and ballast printed apart: the points built into the track, going in from below (not layered)'] : [])])];
   // (the design as the track's build met it, with the design's own settings: the track's build has no ballast, and raised
   // track's pillars, stood after this (graded), were a ballast's height too tall)
   return { met: { ...a.met, options: design.options }, overlay: { ...a.overlay, issues: [...a.overlay.issues, ...b.overlay.issues.filter((q) => !a.overlay.issues.some((r) => r.text === q.text && Math.hypot(r.at[0] - q.at[0], r.at[1] - q.at[1]) < 1))] },
-    pieces, info: { ...a.info, ms: a.info.ms + b.info.ms, volume: a.info.volume + b.info.volume, size: a.info.size.map((v, k) => Math.max(v, b.info.size[k])), pieces: pieces.length, warnings } };
+    pieces, info: { ...a.info, ms: a.info.ms + b.info.ms, volume: a.info.volume + b.info.volume - seats.out, size: a.info.size.map((v, k) => Math.max(v, b.info.size[k])), pieces: pieces.length, warnings } };
 }
 
 /** A build's progress: steps done of the steps there are, worked out as the plan firms up. */
