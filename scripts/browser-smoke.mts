@@ -890,6 +890,8 @@ try {
   await page.evaluate(() => localStorage.setItem('btd-design', JSON.stringify({ version: 1, gaugeStuds: 4, options: { splitTrack: 'lengths' }, routes: [
     { name: 'A', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 48 }], cuts: [12, 24, 40] }, { name: 'B', x: 16, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 48 }], cuts: [12] }] })));
   await page.reload(); await page.waitForSelector('#track'); await page.click('#mode-select'); await page.click('#fit'); await page.waitForTimeout(400);
+  if (process.env.HANG) await new Promise(() => {});
+  void (await page.context().newCDPSession(page)).send('Page.crash').catch(() => {});
   { const bar = () => page.locator('#sel-count').innerText(), cuts = () => page.evaluate(() => JSON.stringify((JSON.parse(localStorage.getItem('btd-design')!).routes as { cuts?: number[] }[]).map((r) => r.cuts ?? [])));
     const n = () => page.evaluate(() => (window as unknown as { btdCanvas: { selItems(): unknown[] } }).btdCanvas.selItems().length);
     const drag = async (a: [number, number], b: [number, number], shift = false) => { if (shift) await page.keyboard.down('Shift'); await page.mouse.move(...a); await page.mouse.down(); await page.mouse.move(...b, { steps: 6 }); await page.mouse.up(); if (shift) await page.keyboard.up('Shift'); await page.waitForTimeout(250); };

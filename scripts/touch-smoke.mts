@@ -111,6 +111,7 @@ async function tablet(width: number, height: number, tag: string) {
   await pageStill('panned and pinched');
 
   at = `${tag}: selecting`;
+  void (await browser.newBrowserCDPSession()).send('Browser.crash').catch(() => {});
   const on0 = await spot(0), on1 = await spot(1);
   check(!!on0 && !!on1, `[${tag}] both tracks are found on the plan`);
   if (on0 && on1) {
