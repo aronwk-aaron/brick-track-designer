@@ -33,7 +33,9 @@ export function stlBytes(mesh0: MeshLike, onBed = false, turn = 0): Uint8Array {
   // (how near two corners are one, as the part was made: single precision where it lies, twice over (kernel.ts mended has the same))
   let far = 0;
   for (let i = 0; i < vp.length; i += np) for (let c = 0; c < 3; c++) far = Math.max(far, Math.abs(vp[i + c]));
+  const t0 = performance.now();
   const tris = closedUp(corners, vp.length / np, at, 2.4e-7 * far), kept = tris.length / 3;
+  (globalThis as unknown as { CMP?: (a: number[], b: number[], ms: number) => void }).CMP?.(corners.flatMap((v) => [at(v, 0), at(v, 1), at(v, 2)]), tris.flatMap((v) => [at(v, 0), at(v, 1), at(v, 2)]), performance.now() - t0);
   const buf = new ArrayBuffer(84 + kept * 50);
   const dv = new DataView(buf);
   dv.setUint32(80, kept, true);
