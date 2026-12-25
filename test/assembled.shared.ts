@@ -164,7 +164,8 @@ export function moves(w: Wasm, ps: Part[], o: PieceOptions, seen?: Seen) {
         const b2 = slid(barM, sl, sl.by * f);
         const best = Math.min(...Array.from({ length: 49 }, (_, k) => shared(turned(q.m, t.at, (t.swing! * k) / 48), b2)));
         // (at the travel's end the blade's shut on its stock rail, the post pressed on by the preload, as the closed one's as assembled: mayShare's)
-        if (best > (f === 1 ? Math.max(may, 3 * (o.springPreload ?? 1)) : may) + 0.1) { out.push(`${q.p.name} can't follow its slider ${(sl.by * f).toFixed(1)} mm along: ${best.toFixed(2)} mm3 in it at best (${rest.toFixed(2)} at rest)`); break; }
+        // (and so in the middle of a three-way's one slider: both blades are shut there, each pressed by the preload)
+        if (best > (f === 1 || (f === 0.5 && o.threeWayLevers === 1 && blades.length === 2) ? Math.max(may, 3 * (o.springPreload ?? 1)) : may) + 0.1) { out.push(`${q.p.name} can't follow its slider ${(sl.by * f).toFixed(1)} mm along: ${best.toFixed(2)} mm3 in it at best (${rest.toFixed(2)} at rest)`); break; }
       }
       if (![0, ...STEPS].some((f) => shared(q.m, slid(barM, sl, sl.by * f)) > OVERLAP)) out.push(`${q.p.name} isn't moved by its slider: left where it was, it's clear of the slider all the way to its other end`);
     }

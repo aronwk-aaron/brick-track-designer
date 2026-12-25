@@ -16,7 +16,7 @@ import { Scad } from '../src/geom/scad';
 import { sweepRoute } from '../src/geom/sweep';
 import type { Route } from '../src/route/route';
 import { BASE_DEFAULTS, type BaseParams, type SetSpec, switchGeometry, switchPlan } from '../src/switch/base';
-import { assembledProblems } from './assembled.shared';
+import { assembledProblems, goesTogether, solid } from './assembled.shared';
 
 const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
 
@@ -78,7 +78,8 @@ describe('a three-way with a lever to each blade', { timeout: 600000 }, () => {
     for (const name of ['Three-way switch (one throw)', 'Three-way R40']) {
       const d = TEMPLATES[name], one = buildDesign(w, { ...d, options: { ...d.options, threeWayLevers: 1 } }), two = buildDesign(w, { ...d, options: { ...d.options, threeWayLevers: 2 } });
       const moving = (b: typeof one) => b.pieces.map((q) => q.name).filter((n) => /points|throw|lever/.test(n)).map((n) => n.replace(/^switch-/, ''));
-      expect(moving(one)).toEqual(name === 'Three-way R40' ? ['points-a', 'points-b', 'points-throw', 'points-lever'] : ['points-a', 'points-b', 'throw', 'lever']);
+      // (rigid blades here, so sprung ones with one lever: the generic template's switch is too short for theirs on its own, and is built as part of the track)
+      expect(moving(one)).toEqual(['points-a', 'points-b', 'points-throw', 'points-lever']);
       expect(moving(two)).toEqual(name === 'Three-way R40' ? ['points1', 'points1-throw', 'points1-lever', 'points2', 'points2-throw', 'points2-lever'] : ['points1', 'throw1', 'lever1', 'points2', 'throw2', 'lever2']);
       expect(two.info.switches).toBe(1);
       expect(two.info.warnings).toEqual([]);
@@ -86,7 +87,7 @@ describe('a three-way with a lever to each blade', { timeout: 600000 }, () => {
     // (the default, every three-way: the generic template, with nothing set, has a lever each side; its one-throw twin one)
     const names = (b: ReturnType<typeof buildDesign>) => b.pieces.map((q) => q.name).filter((n) => /points|throw|lever/.test(n)).map((n) => n.replace(/^switch-/, ''));
     expect(names(buildDesign(w, structuredClone(TEMPLATES['Three-way switch'])))).toEqual(['points1', 'throw1', 'lever1', 'points2', 'throw2', 'lever2']);
-    expect(names(buildDesign(w, structuredClone(TEMPLATES['Three-way switch (one throw)'])))).toEqual(['points-a', 'points-b', 'throw', 'lever']);
+    expect(names(buildDesign(w, structuredClone(TEMPLATES['Three-way switch (one throw)'])))).toEqual(['points-a', 'points-b', 'points-throw', 'points-lever']);
     // (on tines under the bed there's one slider: the choice is left as one lever)
     const d = TEMPLATES['Three-way switch (one throw)'], tines = (n: 1 | 2) => buildDesign(w, { ...d, options: { ...d.options, mechStyle: 'tines', threeWayLevers: n } });
     expect(tines(2).pieces.map((q) => q.name)).toEqual(tines(1).pieces.map((q) => q.name));
@@ -197,4 +198,44 @@ describe('a three-way as nail switches', { timeout: 900000 }, () => {
     expect(f.off!({ o: { ...OPTION_DEFAULTS, ...d.options }, ballast: false, fdb: true, switches: true })).toMatch(/Nail switch/);
     expect(f.off!({ o: { ...OPTION_DEFAULTS, ...t.options }, ballast: false, fdb: true, switches: true })).toBeUndefined();
   });
+});
+
+// A three-way worked by one lever (threeWayLevers 1): one slider under both blades, three positions. In the middle, the
+// straight route, both blades are shut; from there it goes on either way to open one, the other staying shut, its spring
+// taking up what the slider goes on. The blades on top were moved as if each opened by a throw either way from the
+// middle: there both stood 2 to 3 mm off their stock rails, and no train could pass straight on. Rigid blades have
+// no spring to take it up (their post in a plain hole; a prototype blade "can't follow its slider", 2.4 mm3): sprung ones are built, and said.
+const ONE = 'Three-way switch (one throw)', said = /a three-way switch with one lever has sprung blades, not rigid ones/;
+
+describe('a three-way worked by one lever', { timeout: 600000 }, () => {
+  for (const ballast of ['none', 'ballast'] as const) for (const bladeStyle of ['sprung', 'simple', 'prototype'] as const)
+    it(`${bladeStyle} blades, ballast ${ballast}: goes together; in the middle both blades are pressed shut, at each end one's open`, async () => {
+      const saved = { ...OPTION_DEFAULTS }, d = structuredClone(TEMPLATES[ONE]);
+      d.options = { ...d.options, ballast, bladeStyle };
+      await goesTogether(ONE, d);
+      Object.assign(OPTION_DEFAULTS, APP);
+      try {
+        const w = await kernel();
+        clearBuildCache();
+        const b = buildDesign(w, d), slider = b.pieces.find((p) => p.slide)!, bar = solid(w, slider.positions)!, blades = b.pieces.filter((p) => p.turn?.swing);
+        expect(b.info.warnings.some((q) => said.test(q))).toBe(bladeStyle !== 'sprung');
+        expect(blades).toHaveLength(2);
+        /**
+         * Where a blade is at rest with the slider f of the way over: its springs either side of the post touch it no more,
+         * and would further open and further shut (degrees from shut). None: pressed shut (or, past its open end, open).
+         */
+        const rests = (p: (typeof blades)[number], f: number) => {
+          const { at, by, swing } = p.turn!, m = solid(w, p.positions)!, sl = slider.slide!, there = bar.translate([sl.dir[0] * sl.by * f, sl.dir[1] * sl.by * f, 0]);
+          // (from shut (0) on past open: shut as assembled (by), or at its other end)
+          const open = by !== 0 ? swing! : -swing!, shut = by !== 0 ? 0 : swing!, v = Array.from({ length: 61 }, (_, k) => m.translate([-at[0], -at[1], 0]).rotate([0, 0, shut + (open * k) / 48]).translate([at[0], at[1], 0]).intersect(there).volume());
+          return v.flatMap((x, k) => (x < 0.05 && v.slice(0, k).some((y) => y > 0.2) && v.slice(k + 1).some((y) => y > 0.2) ? [(Math.abs(open) * k) / 48] : []));
+        };
+        for (const p of blades) {
+          const shutAt = p.turn!.by !== 0 ? 0 : 1;
+          expect(rests(p, 0.5), `${p.name} in the middle rests open (degrees)`).toEqual([]);
+          const r = rests(p, 1 - shutAt), mid = r.reduce((t, x) => t + x, 0) / r.length;
+          expect(mid, `${p.name} at its open end (degrees)`).toBeGreaterThan(0.9 * Math.abs(p.turn!.swing!));
+        }
+      } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+    });
 });
