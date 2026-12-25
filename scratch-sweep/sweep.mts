@@ -20,7 +20,7 @@ function pairs(pieces: any[], o: any) {
   return out;
 }
 const tubesOf = (ps: any[]) => { let n = 0; for (const p of ps) if (/^track|base/.test(p.name) && !p.lego && p.positions.length) { const m = solid(w, p.positions); if (!m) continue; n += m.slice(m.boundingBox().min[2] + 1).toPolygons().filter((r: any) => { const xs = r.map((q: any) => q[0]), ys = r.map((q: any) => q[1]); return [xs, ys].every((v) => { const a = Math.max(...v) - Math.min(...v); return a > 6 && a < 7; }) && r.reduce((s: number, q: any, k: number) => { const t = r[(k + 1) % r.length]; return s + q[0] * t[1] - t[0] * q[1]; }, 0) > 0; }).length; drop(m); } return n; };
-const only = process.env.NAMES ? new Set(JSON.parse(readFileSync(process.env.NAMES, 'utf8'))) : undefined, [si, sn] = (process.env.SHARE ?? '0/1').split('/').map(Number);
+const only = process.env.NAMES?.length ? new Set(JSON.parse(readFileSync(process.env.NAMES, 'utf8'))) : undefined, [si, sn] = (process.env.SHARE ?? '0/1').split('/').map(Number);
 const names = Object.keys(TEMPLATES).filter((q, k) => k % sn === si && (!only || only.has(q))).filter((q) => (!re || new RegExp(re).test(q)) && !/monorail/i.test(q) && !(TEMPLATES[q].routes ?? []).every((r: any) => r.system === 'monorail'));
 for (const name of names) {
   if ((Date.now() - t0) / 1000 > +dl) { console.log('deadline'); process.exit(3); }
