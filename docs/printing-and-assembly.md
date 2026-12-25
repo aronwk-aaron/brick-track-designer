@@ -254,6 +254,8 @@ beam has a 2 x 2 of studs on top that go up into the track's underside. Print th
 onto the baseplate, and set the track on the beams. The parts print as they stand: the beam is a bridge from pillar
 to pillar, the feet slope at 45 degrees. Or choose LEGO bricks: stacks of 2 x 8 bricks and plates, in the parts list.
 (Track less than a brick up is on those with printed pillars too.)
+The pillars keep clear of track on the baseplate: where it runs so close beside the raised track that they have no room
+(8 studs, middle to middle), a stack of LEGO 2 x 8 bricks and plates under the raised track takes their place.
 
 LEGO goes up in whole plates. Where that's more than 0.5 mm off the track's height (a grade that doesn't climb whole
 plates every 16 studs), a **low support** is printed at the exact height instead, `track-low-support1` and on, in the
