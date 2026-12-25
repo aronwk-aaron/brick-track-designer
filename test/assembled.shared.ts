@@ -570,10 +570,7 @@ export interface Known { problems: RegExp[]; warning?: RegExp; why: string }
  * What doesn't go together yet. Each is a fault found by these checks and not yet put right (why: what it is). (A
  * design limit the build says itself has a warning: nail-switch.test.ts has one, a double slip's middle points as nail switches.)
  */
-export const KNOWN: Record<string, Known> = {
-  'Modular triple crossover R40': { problems: [/^track[12] is 3\d\d x 2\d\d at its tightest: over the 256 x 256 print bed/], warning: /sections don't fit the 256 x 256 print bed/,
-    why: 'cut across only, its two sections three tracks wide (352 and 368 mm). Cut paths (expert) as the three-track R104 crossover has them don\'t fit it yet: between its frogs (14.4 and 19.4 studs along) only the line at 17 studs is 2 studs clear of both, and that line goes through three studs on the branches\' slanted sleepers that the stud finder misses (geom/studs.ts findStuds takes a stud\'s middle as the mean of its outline\'s points: two extra points on one side put it 0.1 mm off, over its 0.08 mm; docs/expert-mode.md, State, has the way to see it), found by the check that no stud is cut (cutpaths.shared.ts); and across alone leaves it 320 and 352 mm wide' },
-};
+export const KNOWN: Record<string, Known> = {};
 
 /**
  * 5. The parts known to be in more than one piece, by template or saved design: a loose bit of the part beside it
@@ -634,6 +631,8 @@ export const RAIL_KNOWN: Record<string, (keyof typeof RAIL_KINDS)[]> = { 'Double
  * track 118 to 103 (93). As found, so unchanged: the return loops (103, 102), Double crossover (R56) (101), T-junction
  * core R56 (35), the compact R40 corners (30, 22).)
  */
+// (2026-12-25: a slit between two walls a rounding apart, shut by the file's single precision, is taken out as the file is
+// written (geom/stl.ts closedUp): over all templates 1137 found before, 511 after. The allowances below are from before it)
 // ('X yard (6 tracks, double slips)': off the list again, 2026-11-21. Built as Aaron asked (Bought track: LEGO's only), a
 // printed switch's branch is two pieces in one part, and they ended face to face inside it, a wall of no thickness across
 // the track: 26 found (track10 and track11 at the corner switches, 7 and 17). The two are fused now (crossing.ts
