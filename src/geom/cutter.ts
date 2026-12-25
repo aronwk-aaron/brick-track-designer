@@ -597,19 +597,32 @@ export function pathJoints(s: Scad, t: Track, body: Man, routes: Route[], runs: 
       for (let u = 0; u <= f.len + 1e-9; u += 1) if (ok(u)) cand.push([k, u, f.at(u)]);
     });
     const dist = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-    const taken: typeof cand = [];
-    if (cand.length) {
+    const spread = (cs: typeof cand) => {
+      const some: typeof cand = [];
+      if (!cs.length) return some;
       let best: [number, number] = [0, 0], bd = -1;
-      for (let i = 0; i < cand.length; i++) for (let j = i + 1; j < cand.length; j++) { const dd = dist(cand[i][2], cand[j][2]); if (dd > bd) { bd = dd; best = [i, j]; } }
-      taken.push(cand[best[0]]); if (bd >= 8) taken.push(cand[best[1]]);
-      while (taken.length < MAX_AXLES) {
+      for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) { const dd = dist(cs[i][2], cs[j][2]); if (dd > bd) { bd = dd; best = [i, j]; } }
+      some.push(cs[best[0]]); if (bd >= 8) some.push(cs[best[1]]);
+      while (some.length < MAX_AXLES) {
         let pick = -1, pd = AXLE_GAP_PATH;
-        cand.forEach((c, i) => { const dd = Math.min(...taken.map((t2) => dist(t2[2], c[2]))); if (dd > pd) { pd = dd; pick = i; } });
+        cs.forEach((c, i) => { const dd = Math.min(...some.map((t2) => dist(t2[2], c[2]))); if (dd > pd) { pd = dd; pick = i; } });
         if (pick < 0) break;
-        taken.push(cand[pick]);
+        some.push(cs[pick]);
       }
+      return some;
+    };
+    // (an axle's in both parts, so they slide together along it and no other way: all the joints face one way, as a cut's
+    // with pegs do (oneWay). The axles spread again over the runs that face it, each way there is one tried)
+    const faces = (k: number, j: number) => fs[k].n[0] * fs[j].n[0] + fs[k].n[1] * fs[j].n[1] > 0.99;
+    let at = spread(cand);
+    if (at.length && ![...joints.map((j) => j.k), ...at.map((c) => c[0])].every((k) => faces(k, at[0][0]))) {
+      const ways = fs.map((_, k) => k).filter((k) => !fs.some((_f, j) => j < k && faces(j, k)));
+      const kept = ways.map((k) => ({ k, axles: spread(cand.filter((c) => faces(c[0], k))) })).filter((v) => v.axles.length)
+        .map((v) => ({ ...v, n: v.axles.length + joints.filter((j) => faces(j.k, v.k)).length })).reduce((b, v) => (v.n > b.n ? v : b));
+      at = kept.axles;
+      joints.splice(0, joints.length, ...joints.filter((j) => faces(j.k, kept.k)));
     }
-    for (const [k, u] of taken) place(k, u);
+    for (const [k, u] of at) place(k, u);
   } else if (kind !== 'butt') fs.forEach((f, k) => {
     const ok = (u: number) => {
       const q = f.at(u);
