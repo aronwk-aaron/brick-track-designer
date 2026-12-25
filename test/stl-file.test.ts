@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { buildDesign, clearBuildCache } from '../src/app/build';
 import { OPTION_DEFAULTS, type PieceOptions, TEMPLATES } from '../src/app/design';
 import { kernel } from '../src/geom/kernel';
-import { sharedEdges } from './assembly.shared';
+import { stlBytes } from '../src/geom/stl';
+import { sharedEdges, stlPositions } from './assembly.shared';
 
 const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
 /** The volume inside a triangle soup (9 numbers a triangle). */
@@ -25,6 +26,40 @@ describe('the parts\' files', { timeout: 300000 }, () => {
     expect(e).toHaveLength(1);
     expect(e[0].map((q) => q.join()).sort()).toEqual(['2,2,0', '2,2,2']);
     for (const m of [a, b, both]) m.delete();
+  });
+  // (the modular triple crossover: a blade's rail and its plate end at one corner, a rounding apart (two edges on each of two
+  // blades); the rim put on a cut part and the wall it carries on, 0.00007 mm (one, on a track part))
+  it('a slit its single precision shuts leaves no edge shared by four triangles; what only touches is left as it is', () => {
+    // (a box 10 mm a side, 300 mm out: corner 0 at (300, 300, 0))
+    const at: number[][] = [], box: number[][] = [];
+    for (let i = 0; i < 8; i++) at.push([300 + 10 * (i & 1), 300 + 10 * ((i >> 1) & 1), 10 * (i >> 2)]);
+    for (const [a, b, c, d] of [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]]) box.push([a, b, c], [a, c, d]);
+    const file = (v: number[][], t: number[][]) => stlPositions(stlBytes({ numProp: 3, vertProperties: Float32Array.from(v.flat()), triVerts: Uint32Array.from(t.flat()) }));
+    const soup = (v: number[][], t: number[][]) => t.flat().flatMap((i) => v[i].map(Math.fround)), plain = file(at, box);
+    expect(Array.from(plain)).toEqual(soup(at, box));
+    // (up the edge from corner 0 to 4, two triangles back to back, no wider than the edge)
+    const v1 = [...at, [300, 300, 4]], slit = [...box, [0, 4, 8], [4, 0, 8]];
+    expect(sharedEdges(soup(v1, slit))).toHaveLength(1);
+    expect(Array.from(file(v1, slit))).toEqual(Array.from(plain));
+    // (corner 0 twice, d apart up that edge: on the edge, and in the middle of the bottom's triangle)
+    const twice = (d: number) => {
+      const v = [...at, [300, 300, d], [300, 300, d]], t = box.flatMap((c) => {
+        if (c.join() === '0,2,3') return [[0, 2, 9], [2, 3, 9], [3, 0, 9]];
+        const k = c.findIndex((i, j) => [i, c[(j + 1) % 3]].sort().join() === '0,4');
+        if (k < 0) return [c];
+        const [a, b, o] = [c[k], c[(k + 1) % 3], c[(k + 2) % 3]];
+        return [[a, 8, o], [8, b, o]];
+      });
+      return [v, t] as const;
+    };
+    const near = twice(5e-5), far = twice(1e-3);
+    expect(sharedEdges(soup(...near))).toHaveLength(1);
+    const mended = file(...near);
+    expect(sharedEdges(mended)).toEqual([]);
+    expect(mended).toHaveLength(plain.length);
+    expect(vol(mended)).toBeCloseTo(1000, 1);
+    // (a step that can be printed, or two corners a real distance apart: as made)
+    expect(Array.from(file(...far))).toEqual(soup(...far));
   });
   it('the 45° double slip, track only: each file closed, no triangle without area, the part and its supports', async () => {
     const saved = { ...OPTION_DEFAULTS };
