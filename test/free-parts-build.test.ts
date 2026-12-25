@@ -56,7 +56,8 @@ describe('rails and sleepers laid by hand, built', { timeout: 600000 }, () => {
     expect(fr.map((p) => p.name).sort()).toEqual(['free-f1', 'free-f2']);
     for (const p of fr) expect(Math.abs(fileLow(p)), `${p.name} lies on the bed`).toBeLessThan(1e-3);
     expect(solidAt(b, 20 * 8 + 0.37, 5 * 8 + 0.37, HEAD)).toBe(true);
-    expect(solidAt(b, 30 * 8 + 0.37, 5 * 8 + 0.37, 1.6)).toBe(true);
+    // (over its hollow, which is 2 mm deep, as the track's own sleepers')
+    expect(solidAt(b, 30 * 8 + 0.37, 5 * 8 + 0.37, 2.6)).toBe(true);
     expect(loose(w, b)).toEqual([]);
   });
   it('a rail across the track, its ends past the sleepers: all of it the part\'s, its ends standing on the bed', async () => {
@@ -99,6 +100,24 @@ describe('rails and sleepers laid by hand, built', { timeout: 600000 }, () => {
     const studs = w.Manifold.union(Array.from({ length: 8 * L }, (_, k) => w.Manifold.cylinder(1.8, 2.4, 2.4, 24).translate([(k % 8) * 8 - 28, Math.floor(k / 8) * 8 + 4, 0])));
     const inStuds = (x: Built) => x.pieces.reduce((t, p) => t + solid(w, p.positions)!.intersect(studs).volume(), 0);
     expect(inStuds(b)).toBeLessThan(inStuds(none) + 0.5);
+  });
+
+  // (solid down to the baseplate, past the track's sides or off it: 32 mm3 of a sleeper in each stud's place, 11 of a
+  // rail's foot, so it stood on the studs, not over them)
+  const beside: [string, FreeItem[]][] = [
+    ['off the track', [{ id: 'f1', kind: 'rail', a: [16, 0], b: [16, 16] }, { id: 'f2', kind: 'sleeper', at: [16, 22], heading: 0, len: 8 }, { id: 'f3', kind: 'sleeper', at: [17, 28], heading: 30, len: 8, w: 1 }]],
+    ['past the track\'s sides', [{ id: 'f1', kind: 'rail', a: [-8, 10], b: [8, 10] }, { id: 'f2', kind: 'sleeper', at: [0, 20], heading: 0, len: 14 }, { id: 'f3', kind: 'sleeper', at: [0, 26], heading: 0, len: 14, w: 1 }]]];
+  for (const [what, free] of beside) for (const undersideGrid of ['baseplate', 'track'] as const) it(`rails and sleepers laid ${what} (underside on the ${undersideGrid}'s grid) go down over the baseplate's studs, a sleeper with its tubes`, async () => {
+    const w = await kernel();
+    clearBuildCache();
+    const b = buildDesign(w, { ...one(free), options: { legoTrack: 'print', splitTrack: 'lengths', sleepers: 'sleepers', undersideGrid } });
+    expect(loose(w, b)).toEqual([]);
+    const studs = w.Manifold.union(Array.from({ length: 32 * 34 }, (_, k) => w.Manifold.cylinder(1.8, 2.4, 2.4, 24).translate([(k % 32) * 8 - 76, Math.floor(k / 32) * 8 - 4, 0])));
+    for (const p of b.pieces) expect(solid(w, p.positions)!.intersect(studs).volume(), p.name).toBeLessThan(0.5);
+    // (between four studs under the sleeper: a tube's wall, 2.8 from its middle)
+    const [x, y] = what === 'off the track' ? [15, 22] : [-6, 20];
+    expect(solidAt(b, x * 8 + 2.8, y * 8 + 0.01, 1), 'a tube').toBe(true);
+    expect(solidAt(b, x * 8 + 0.1, y * 8 + 0.1, 1), 'open in the middle').toBe(false);
   });
 
   it('with the ballast printed apart: what\'s laid by hand is the track\'s, and has its room in the ballast', async () => {

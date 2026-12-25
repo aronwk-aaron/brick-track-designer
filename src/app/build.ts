@@ -41,7 +41,7 @@ import { sleeperWarnings } from './sleeperedits';
 import { railWarnings } from './railedits';
 import { accepted } from './accept';
 import { lowEdge, lowHollow, lowPrints, lowSupport, LOW_L, LOW_MIN, LOW_W } from '../geom/lowsupport';
-import { ANTISTUD_FIT, BOTTOM_WALL, edgeGrip, rowUnderside, TUBE_ID, TUBE_OD } from '../geom/underside';
+import { ANTISTUD_FIT, BOTTOM_WALL, edgeGrip, type Grip, hollowGrid, rowUnderside, TUBE_ID, TUBE_OD } from '../geom/underside';
 import { cutOnKerfs, cutOnPaths, type HandPath, type HandPathDone, type KerfCut, pathSplit, segDist, splitOnPath, type Keep } from '../geom/pathsplit';
 import { findStuds, wholeStuds, studsLeft, type Stud } from '../geom/studs';
 import { dualEndMismatches } from './routeedits';
@@ -604,6 +604,7 @@ function freeLeftovers<R extends { pieces: Piece[]; info?: { volume?: number; wa
       r.info?.warnings?.push(text);
       r.overlay?.issues.push({ at, r: 48, text });
     }
+    const track = new Track(scad, { ...TRACK_DEFAULTS, gaugeStuds: design.gaugeStuds, studFit: o.studFit, antistudFit: o.antistudFit });
     // (the ballast printed apart has a seat for it, not it: a bit over the ballast alone prints on its own and lies in that)
     const apart = o.trackBallast === 'apart' && o.ballast !== 'none';
     const parts = r.pieces.filter((p) => !p.lego && p.positions.length && !(apart && /-ballast\d*$/.test(p.name))).map((p) => ({ p, box: boxOf(p.positions) }));
@@ -618,7 +619,9 @@ function freeLeftovers<R extends { pieces: Piece[]; info?: { volume?: number; wa
       const rest = outlines.length ? scad.difference(f.whole, [scad.extrude(w.CrossSection.union(outlines), 200).translate([0, 0, -50])]) : f.whole;
       // (and what's left of one beside a joint, a strip by a rail's tongue or the width of a cut, is no part: left out)
       const all = f.whole.volume(), bits = rest.decompose().filter((m) => m.volume() > SCRAP || (m.volume() > 1 && m.volume() > 0.9 * all));
-      bits.forEach((m, k) => {
+      bits.forEach((bit, k) => {
+        // (track alone: on the baseplate, whose studs it goes down over. It was solid there, 32 mm3 of it in each stud's place)
+        const m = o.ballast === 'none' ? onStuds(scad, track, bit, f.kind, r.overlay?.cutting?.grid ?? [0, 0, 0], o.grip) : bit;
         const lo = m.boundingBox().min[2], local = m.translate([0, 0, -lo]);
         r.pieces.push({ name: `free-${f.id}${bits.length > 1 ? `-${k + 1}` : ''}`, color: TRACK_COLOR, positions: meshPositions(m.getMesh()), stl: stlBytes(local.getMesh(), true) });
         if (r.info && typeof r.info.volume === 'number') r.info.volume += m.volume();
@@ -2014,7 +2017,7 @@ interface PieceBuild {
   /** the ends of rts left on other track by points taken out (droppedInner) */
   dropInner: (rts: Route[], more?: Iterable<string>) => Set<string>;
   /** (expert, stage 4) the rails and sleepers laid by hand: whole, and as they join a part over it (from FREE_FLOOR up, above its underside's hollow) */
-  free?: { whole: Man; merge: Man }[];
+  free?: { kind: FreeItem['kind']; whole: Man; merge: Man }[];
   /** (the ballast printed apart, alone) room each side round the track in its seat, mm: what's laid by hand is the track's, and has its room here */
   seatTol?: number;
   /** (its part's build only to say where the track keeps its bed at its cuts, buildOne beds) put here */
@@ -2095,7 +2098,7 @@ const FREE_FLOOR = 2.2;
  * as one printed on its own is; and from FREE_FLOOR up, as one joins a part it lies on. A rail stands on the bed's
  * floor as the track's own do (its foot down to the underside: RAIL_PROFILE); a sleeper is the plate's height.
  */
-export function freeSolids(scad: Scad, items: readonly FreeItem[], sleeperWStuds: number): { id: string; whole: Man; merge: Man }[] {
+export function freeSolids(scad: Scad, items: readonly FreeItem[], sleeperWStuds: number): { id: string; kind: FreeItem['kind']; whole: Man; merge: Man }[] {
   const above = scad.cube([1e5, 1e5, 100]).translate([-5e4, -5e4, FREE_FLOOR]);
   return items.map((f) => {
     let whole: Man;
@@ -2108,8 +2111,25 @@ export function freeSolids(scad: Scad, items: readonly FreeItem[], sleeperWStuds
       const w = (f.w ?? sleeperWStuds) * STUD, l = f.len * STUD;
       whole = scad.cube([l, w, PLATE_H], true).translate([0, 0, PLATE_H / 2]).rotate([0, 0, f.heading]).translate([f.at[0] * STUD, f.at[1] * STUD, 0]);
     }
-    return { id: f.id, whole, merge: scad.intersection(whole, above) };
+    return { id: f.id, kind: f.kind, whole, merge: scad.intersection(whole, above) };
   });
+}
+/**
+ * The underside of what's laid by hand where it stands on the baseplate past the track (no ballast), so it goes down
+ * over the studs there: a sleeper hollow inside its wall with its anti-stud tubes, as the track's own are
+ * (underside.ts hollowGrid); a rail, its foot a channel already, with each stud's round room out of the foot's sides.
+ * grid: the studs' (at 4 + 8k in its frame).
+ */
+function onStuds(scad: Scad, track: Track, m: Man, kind: FreeItem['kind'], grid: Pose, grip?: Grip): Man {
+  const bb = m.boundingBox(), cavH = track.o.studH + 0.2, wd = (x: number, y: number) => poseToWorld(grid, [x, y]) as [number, number];
+  const c = [[bb.min[0], bb.min[1]], [bb.max[0], bb.min[1]], [bb.min[0], bb.max[1]], [bb.max[0], bb.max[1]]].map((q) => worldToPose(grid, [q[0], q[1]]));
+  const [i0, j0] = [0, 1].map((k) => Math.floor(Math.min(...c.map((q) => q[k])) / STUD) - 1), [i1, j1] = [0, 1].map((k) => Math.ceil(Math.max(...c.map((q) => q[k])) / STUD) + 1);
+  let cut: CS;
+  if (kind === 'sleeper') {
+    const foot = m.slice(cavH / 2), u = hollowGrid(scad, track, foot.offset(-BOTTOM_WALL, 'Miter', 4), wd, i0, i1, j0, j1, grip ?? 'edges', { foot, stubs: true });
+    cut = u.tubes ? u.cut.subtract(u.tubes) : u.cut;
+  } else cut = scad.w.CrossSection.union(Array.from({ length: (i1 - i0 + 1) * (j1 - j0 + 1) }, (_, k) => scad.w.CrossSection.circle(track.c.rowW / 2, 24).translate(wd((i0 + (k % (i1 - i0 + 1)) + 0.5) * STUD, (j0 + Math.floor(k / (i1 - i0 + 1)) + 0.5) * STUD))));
+  return cut.isEmpty() ? m : scad.difference(m, [scad.extrude(cut, cavH + 1).translate([0, 0, -1])]);
 }
 /** (mm) How near a running rail's line what's laid in a gap between sleepers comes, low down: 0.3 into the rail's foot (track.ts railFootHalfW). */
 const FOOT_IN = 3.6;
@@ -2159,12 +2179,22 @@ function ownBand(b: PieceBuild, outline: CS): CS | undefined {
 function studsUnder(b: PieceBuild, box: number[]): [number, number][] {
   const inBox = (q: [number, number]) => q[0] > box[0] - 3 && q[0] < box[2] + 3 && q[1] > box[1] - 3 && q[1] < box[3] + 3, out: [number, number][] = [];
   if (b.o.undersideGrid === 'track') {
-    for (const rt of b.trackRoutes) for (let s2 = STUD / 2; s2 < routeLength(rt); s2 += STUD) for (let x = -sleeperLenOf(rt, b.track.c.sleeperLen) / 2 + STUD / 2; x < sleeperLenOf(rt, b.track.c.sleeperLen) / 2; x += STUD) { const q = railPoint(rt, s2, x) as [number, number]; if (inBox(q)) out.push(q); }
+    // (the nearest track's rows run on as far as the box reaches: what's laid across a gap can go on past the track's sides)
+    const c: [number, number] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2], far = b.trackRoutes.map((rt) => { const p = routePose(rt, routeSOf(rt, c)); return Math.hypot(p[0] - c[0], p[1] - c[1]); }), first = far.indexOf(Math.min(...far));
+    const wide = (k: number, half: number) => (k === first ? half + STUD * Math.max(0, Math.ceil((far[k] + Math.hypot(box[2] - box[0], box[3] - box[1]) / 2 - half) / STUD)) : half);
+    for (const [k, rt] of b.trackRoutes.entries()) for (let s2 = STUD / 2, h = wide(k, sleeperLenOf(rt, b.track.c.sleeperLen) / 2); s2 < routeLength(rt); s2 += STUD) for (let x = -h + STUD / 2; x < h; x += STUD) { const q = railPoint(rt, s2, x) as [number, number]; if (inBox(q)) out.push(q); }
     return out;
   }
   const c = [[box[0], box[1]], [box[2], box[1]], [box[0], box[3]], [box[2], box[3]]].map((q) => worldToPose(b.gridPose, [q[0], q[1]])), lo = [0, 1].map((k) => Math.floor(Math.min(...c.map((q) => q[k])) / STUD) - 1), hi = [0, 1].map((k) => Math.ceil(Math.max(...c.map((q) => q[k])) / STUD) + 1);
   for (let i = lo[0]; i <= hi[0]; i++) for (let j = lo[1]; j <= hi[1]; j++) { const q = poseToWorld(b.gridPose, [(i + 0.5) * STUD, (j + 0.5) * STUD]); if (inBox([q[0], q[1]])) out.push([q[0], q[1]]); }
   return out;
+}
+/** The grid the baseplate's studs are on by m: the baseplate's; with the underside lined up with the track, the nearest track's there. */
+function gridBy(b: PieceBuild, m: Man): Pose {
+  if (b.o.undersideGrid !== 'track') return b.gridPose;
+  const bb = m.boundingBox(), c: [number, number] = [(bb.min[0] + bb.max[0]) / 2, (bb.min[1] + bb.max[1]) / 2];
+  const at = b.trackRoutes.map((rt) => { const sv = routeSOf(rt, c), p = routePose(rt, sv); return { rt, sv, d: Math.hypot(p[0] - c[0], p[1] - c[1]) }; }).sort((x, y) => x.d - y.d)[0];
+  return at ? routePose(at.rt, Math.min(Math.floor(routeLength(at.rt) / STUD), Math.round(at.sv / STUD)) * STUD) : b.gridPose;
 }
 /** A part with its share of the rails and sleepers laid by hand that lie over it (in plan, inside its outline), and what of one lies off every track and touches it. */
 function withFree(b: PieceBuild, m: Man): Man {
@@ -2183,13 +2213,15 @@ function withFree(b: PieceBuild, m: Man): Man {
   // cut up into bits 16 mm long that printed on their own)
   const own = b.sleepered ? ownBand(b, outline) : undefined, off0 = own ? outline.offset(0.5).add(own) : outline.offset(0.5);
   const others = b.bands ? b.bands.subtract(off0) : undefined, inner = outline.offset(-0.3);
-  const ends = near.flatMap((f) => {
+  const past = new Map<Man, FreeItem['kind']>(), ends = near.flatMap((f) => {
     const off = b.scad.difference(f.whole, [prism(others ? others.add(inner) : inner)]);
     return off.decompose().filter((q) => {
       if (q.volume() < 0.01) return false;
       const pr = q.project();
       if (pr.intersect(outline).area() < 1e-4) return false;
-      return !others || pr.offset(0.1).intersect(others).area() < 1e-4;
+      if (others && pr.offset(0.1).intersect(others).area() >= 1e-4) return false;
+      past.set(q, f.kind);
+      return true;
     });
   });
   // (where it crosses a track's own running rail, that rail's there already: it gives way, so a joint's rail tongue cut there is the track's alone)
@@ -2197,7 +2229,8 @@ function withFree(b: PieceBuild, m: Man): Man {
   // (in a gap between the part's sleepers it stands on the baseplate as the track's own rails do there, with room for the
   // studs under it; and it runs a hair into those rails' feet, which are all there is beside it)
   const gaps = own?.subtract(outline), inGap = (q: Man) => {
-    if (!gaps || q.project().intersect(gaps).area() < 0.5) return giveWay(q);
+    // (past the track's sides, no gap of its under it: on the baseplate there, over its studs)
+    if (!gaps || q.project().intersect(gaps).area() < 0.5) return giveWay(b.o.ballast === 'none' ? onStuds(b.scad, b.track, q, past.get(q)!, gridBy(b, q), b.o.grip) : q);
     const bb2 = q.boundingBox(), rooms = studsUnder(b, [bb2.min[0], bb2.min[1], bb2.max[0], bb2.max[1]]).map((c) => b.scad.cylinder(b.track.o.studH + 0.2 + 1, b.track.c.rowW / 2).translate([c[0], c[1], -1]));
     const q2 = rooms.length ? b.scad.difference(q, rooms) : q, low = b.scad.extrude(own!, PLATE_H - 0.3 + 1).translate([0, 0, -1]);
     return b.railFeet ? b.scad.union([giveWay(q2), b.scad.difference(b.scad.intersection(q2, low), [prism(b.railFeet)])]) : giveWay(q2);
