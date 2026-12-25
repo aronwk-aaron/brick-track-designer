@@ -29,8 +29,8 @@ describe('throwing switches in the 3D view: the sets and their places', () => {
   it('a three-way: on one slider three places, the straight half way; with a lever to each blade, the left blade\'s lever first', () => {
     const one = throwSets([blade('points1-a', 3), blade('points1-b', 0), slider('points1-throw'), lever('points1-lever')], () => 3).get('k')!;
     expect(one.places).toEqual([[0], [0.5], [1]]); expect(one.half).toBe(true);
-    // (half way both blades closed: the open one has closed by its swing, the closed one hasn't moved; at the end that one's open by two throws)
-    expect([0, 0.5, 1].map((f) => [moveOf(blade('a', 3), f, undefined, true).deg, moveOf(blade('b', 0), f, undefined, true).deg])).toEqual([[0, 0], [0, 3], [6, 3]]);
+    // (half way both blades closed: the open one has closed by its swing, the closed one hasn't moved; at the end that one's open, the other shut still)
+    expect([0, 0.5, 1].map((f) => [moveOf(blade('a', 3), f, undefined, true).deg, moveOf(blade('b', 0), f, undefined, true).deg])).toEqual([[0, 0], [0, 3], [3, 3]]);
     const two = throwSets([blade('switch-points2', 0), slider('switch-throw2'), lever('switch-lever2'), blade('switch-points1', 3), slider('switch-throw1'), lever('switch-lever1')], () => 3).get('k')!;
     expect(two.groups).toEqual([[3, 4, 5], [0, 1, 2]]);
     expect(two.places).toEqual([[0, 0], [0, 1], [1, 1]]);

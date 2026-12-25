@@ -219,8 +219,12 @@ function btEyes(v: SetLike, G: number): Pt[] {
     return [d * (Math.ceil((d * x + 3.9 + 0.5 - 4) / STUD - 1e-6) * STUD + 4), v.throwY];
   });
 }
-/** How many throws a blade swings open by: a three-way's on one slider twice (the middle has both closed, each end one open: the other's post goes on); with a lever to each blade, once. */
-const swingsOf = (v: { three?: { own?: boolean } }) => (v.three && !v.three.own ? 2 : 1);
+/**
+ * How far the slider goes on past where a closed blade's spring is pressed by the preload (mm): a three-way's on one slider,
+ * as far as from its middle (both blades closed: the straight route) to an end (one open: its branch). The closed blade
+ * stays shut, its spring taking that up. Else none.
+ */
+const goesOn = (v: { three?: { own?: boolean }; fdbTravel: number }) => (v.three && !v.three.own ? v.fdbTravel : 0);
 /** A blade plate's width. */
 const fdbPlateW = (p: BaseParams) => (fdbSprung(p) ? SPRUNG.plateW : FDB.plateW);
 /** (rigid blades) The post's hole: how far the plate reaches round it, past the post's teardrop (1.2 of wall: three lines of a 0.4 nozzle). */
@@ -240,7 +244,7 @@ function railHalfW(z0: number, z1: number) {
 const unit = (v: Pt): Pt => mul(v, 1 / norm(v));
 /** Where each slider post is as modelled (blade 0 closed, pressed by the preload): the moving blades', or all: where both would be. */
 function fdbPostsOf(v: SetLike, p: BaseParams, all = false): Pt[] {
-  return v.fdb!.flatMap((f, b) => { const q = rotAbout(f.post, f.pivot, f.open); return all || b !== v.fixed ? [[q[0] - (b === 0 ? p.springPreload : 0), q[1]] as Pt] : []; });
+  return v.fdb!.flatMap((f, b) => { const q = rotAbout(f.post, f.pivot, f.open); return all || b !== v.fixed ? [[q[0] - (b === 0 ? p.springPreload + goesOn(v) : 0), q[1]] as Pt] : []; });
 }
 /** (the slider in two parts) the pegs' size, how far the posts' piece reaches past a post, its least length, the pegs' offset across the bar (their teardrop's tip toward -y) */
 const SPLIT = { pegD: 1.4, past: 0.4, minLen: 6, pegY: 0.2 };
@@ -313,7 +317,7 @@ function fdbLayout(v: SetLike, p: BaseParams, rails: [Route, number, number][], 
   // (round the plates: outside it, in none of them)
   const pbb = plates.flat().reduce((m, q) => [Math.min(m[0], q[0]), Math.min(m[1], q[1]), Math.max(m[2], q[0]), Math.max(m[3], q[1])], [Infinity, Infinity, -Infinity, -Infinity]);
   const fromPlate = new Set(pp), hwOf = (q: Pt) => (fromPlate.has(q) ? c : hw), inPlates = (q: Pt) => plates.length > 0 && q[0] >= pbb[0] && q[0] <= pbb[2] && q[1] >= pbb[1] && q[1] <= pbb[3] && windingIn(plates, q);
-  const pts = [...keep.flat(), ...pp], n3 = swingsOf(v), plateW = fdbPlateW(p), postIn0 = plateW / 2 + HEAD_HW;
+  const pts = [...keep.flat(), ...pp], plateW = fdbPlateW(p), postIn0 = plateW / 2 + HEAD_HW;
   // (the points by where they are, in squares CELL across: what's near a place looked for only in the squares round it.
   // A double slip's search for a place for each pin and post asks a hundred thousand times, of over a thousand points)
   const CELL = 4, grid = new Map<number, Pt[]>(), cellOf = (x: number, y: number) => Math.floor(x / CELL) * 65536 + Math.floor(y / CELL);
@@ -331,7 +335,7 @@ function fdbLayout(v: SetLike, p: BaseParams, rails: [Route, number, number][], 
   function blade(b: number): FdbBladeLayout {
     const rt = v.three ? v.three.S : b === 0 ? v.ra : v.rb, o = b === 0 ? -G : +G, side = b === 0 ? 1 : -1;
     const stockRt = v.three ? (b === 0 ? v.three.L : v.three.R) : b === 0 ? v.rb : v.ra;
-    // (turning + opens blade 0 (its toe moves in, to +x), - blade 1; it goes from closed (0) to open (n3 * ang))
+    // (turning + opens blade 0 (its toe moves in, to +x), - blade 1; it goes from closed (0) to open (ang))
     const dir = b === 0 ? 1 : -1;
     const tip = railPoint(rt, v.sToe, o), sPost = sOf(rt, [0, v.throwY]);
     // (each pin's place and each post's worked out once: the search below asks for the same ones over and over)
@@ -343,14 +347,13 @@ function fdbLayout(v: SetLike, p: BaseParams, rails: [Route, number, number][], 
       // (as it was; moved, the slider's travel (less the preload) at the post sets how far it swings)
       const ang = shift === 0 && pin === FDB.pivotIn ? (p.pointThrow / norm(sub(tip, pivot))) * (180 / Math.PI)
         : ((v.fdbTravel - pre) / Math.max(1, Math.abs(pivot[1] - post[1]))) * (180 / Math.PI);
-      // (a three-way's other blade is open twice as far: the middle has both open by the throw)
-      return { pivot, tip, ang, post, open: b === 0 ? 0 : -n3 * ang, pivotIn: pin, postIn, shift, keep, hw, ...(notches.length && { notches }), ...(plates.length && { plates }) };
+      return { pivot, tip, ang, post, open: b === 0 ? 0 : -ang, pivotIn: pin, postIn, shift, keep, hw, ...(notches.length && { notches }), ...(plates.length && { plates }) };
     };
     const notches = v.notches?.[b] ?? [];
     let rootNow = SPRUNG.root;
     const f0 = make(0, FDB.pivotIn, postIn0);
     if (!pts.length) return f0;
-    const angles = (f: { ang: number }) => Array.from({ length: 9 }, (_, k) => (dir * n3 * f.ang * k) / 8);
+    const angles = (f: { ang: number }) => Array.from({ length: 9 }, (_, k) => (dir * f.ang * k) / 8);
     // (the stock rail it closes on (the other route's, at the same offset), on past the pin: the blade's heel end swings out toward it)
     const stockBehind = (f: { pivot: Pt }) => { const out: Pt[] = []; for (let s = sOf(stockRt, f.pivot); s <= heelOf(v, b) + 6; s += 0.5) out.push(railPoint(stockRt, s, o)); return out; };
     // the blade's own rail (on the plate, toe to heel) clear of them as it swings
@@ -452,7 +455,7 @@ function sprungFront(v: SetLike, b: number, p: BaseParams, f: FdbBladeLayout) {
   const s0 = v.sToe - 1, s1 = heelOf(v, b) - c, kFull = Math.max(1, Math.min(6, Math.floor(((sOf(rt, f.post) - 5 - s0) / (s1 - s0)) * 24)));
   const k = Math.max(0, ((sOf(rt, [railCross(rt, o, yF)[0], yF]) - s0) / (s1 - s0)) * 24);
   const inW = -HEAD_HW + (0.35 + 0.65 * Math.min(1, k / kFull)) * (2 * HEAD_HW + fdbPlateW(p));
-  const sw = swingsOf(v) * f.ang * side, inner: Pt = [railCross(rt, o + side * inW, yF)[0], yF];
+  const sw = f.ang * side, inner: Pt = [railCross(rt, o + side * inW, yF)[0], yF];
   return { yF, side, xStock: railCross(stockRt, o, yF)[0], xIn: side > 0 ? Math.max(inner[0], rotAbout(inner, f.pivot, sw)[0]) : Math.min(inner[0], rotAbout(inner, f.pivot, sw)[0]) };
 }
 /**
@@ -526,7 +529,7 @@ export function fdbFootprint(plan: SwitchPlan): { plates: Pt[][]; rails: Pt[][] 
 function fdbFootprintOf(v: SetLike, p: BaseParams): { plates: Pt[][]; rails: Pt[][]; of: number[] } {
   const out = { plates: [] as Pt[][], rails: [] as Pt[][], of: [] as number[] };
   if (p.mechStyle !== 'plates' || !v.fdb) return out;
-  const G = switchGlobals(p).G, c = p.pointClearance, n3 = swingsOf(v), L = lipOf(p);
+  const G = switchGlobals(p).G, c = p.pointClearance, L = lipOf(p);
   v.fdb.forEach((f, b) => {
     if (b === v.fixed) return;
     const rt = v.three ? v.three.S : b === 0 ? v.ra : v.rb, o = b === 0 ? -G : +G, side = b === 0 ? 1 : -1;
@@ -537,7 +540,7 @@ function fdbFootprintOf(v: SetLike, p: BaseParams): { plates: Pt[][]; rails: Pt[
     const inner = ss.map((sv, k) => { const e = outer[k], q = railPoint(rt, sv, o + side * inOff), t = 0.35 + 0.65 * Math.min(1, k / kFull); return add(e, mul(sub(q, e), t)) as Pt; });
     const plate: Pt[] = [...outer, ...inner.reverse()], disc = Array.from({ length: 24 }, (_, k) => add(f.pivot, [FDB.discR * Math.cos((k * Math.PI) / 12), FDB.discR * Math.sin((k * Math.PI) / 12)]) as Pt);
     const rail = ss.map((sv) => railPoint(rt, sv, o));
-    const sw = n3 * f.ang * side, m = Math.max(2, Math.ceil(Math.abs(sw) / 0.5));
+    const sw = f.ang * side, m = Math.max(2, Math.ceil(Math.abs(sw) / 0.5));
     for (let k = 0; k <= m; k++) {
       const a = (sw * k) / m, turn = (ring: Pt[]) => ring.map((q) => rotAbout(q, f.pivot, a));
       out.plates.push(turn(plate), turn(disc));
@@ -654,8 +657,8 @@ export function threeWaySet(routes: Route[], ps: SetSpec, p: BaseParams, default
     const arm = norm(sub(tip, pv)) - 3 / 2;
     return p.springPreload + arm * ((p.pointThrow / (pv[1] - toeY))) + 0.3;
   }));
-  // (the plate-style blade plates: the slider opens each blade by the throw from the middle, so twice that end to end, plus the preload)
-  const travel = p.mechStyle === 'plates' ? 2 * (v0.fdbTravel - p.springPreload) + p.springPreload : 2 * half;
+  // (the plate-style blades: from the middle, both closed and pressed by the preload, each way as far as opens a blade from there)
+  const travel = p.mechStyle === 'plates' ? 2 * v0.fdbTravel : 2 * half;
   const v = pointsSet(routes, base, p, defaultThrowDir, { sHeel, leverTravel: travel });
   return { ...v, three: { S, L, R, half: p.mechStyle === 'plates' ? travel / 2 : half } as ThreeWay };
 }
@@ -1730,7 +1733,7 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
       const nrm = run.map((q, k) => { const d = unit(sub(run[Math.min(run.length - 1, k + 1)], run[Math.max(0, k - 1)])); return [-d[1], d[0]] as Pt; });
       return s.polygon([...run.map((q, k) => add(q, mul(nrm[k], hw)) as Vec2), ...run.map((q, k) => sub(q, mul(nrm[k], hw)) as Vec2).reverse()]);
     };
-    const dir = b === 0 ? 1 : -1, sw = swingsOf(v) * f.ang, n = Math.max(2, Math.ceil(sw / 0.4));
+    const dir = b === 0 ? 1 : -1, sw = f.ang, n = Math.max(2, Math.ceil(sw / 0.4));
     const runs = f.keep.map((r) => strip(r, f.hw + 0.05)), stock = f.stockKeep && strip(f.stockKeep, f.stockHw! + 0.05), parts: CS[] = [];
     // (other points' blade plates beside it: by the clearance)
     if (f.plates) runs.push(s.polygon(f.plates as Vec2[][]).offset(c + 0.05, 'Round', 2, 24));
@@ -1762,7 +1765,7 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
     // plate's full width round it (FDB_RIM's wall); sprung blades: the top flat and closed, the spring and the stud's hole
     // underneath: fdbBladePart)
     if (!sprung) {
-      const sw = swingsOf(v) * fb.ang * (b === 0 ? 1 : -1), hole = W.CrossSection.union(Array.from({ length: 5 }, (_, k) => fdbPost2d([0, 0], c + 0.1).rotate(-fb.open - (sw * k) / 4).translate(fb.post as Vec2)));
+      const sw = fb.ang * (b === 0 ? 1 : -1), hole = W.CrossSection.union(Array.from({ length: 5 }, (_, k) => fdbPost2d([0, 0], c + 0.1).rotate(-fb.open - (sw * k) / 4).translate(fb.post as Vec2)));
       plate = plate.subtract(hole).subtract(circle((FDB.pinD + 2 * c) / 2, 24, fb.pivot));
     }
     // (clear of other track running past: what's left of it on the blade's side, where the blade's rail and the pin are)
@@ -1815,7 +1818,7 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
       : sq([30, 40], [sideS > 0 ? face : face - 30, z0 - 1]), bOther(v, b), 0, heelOf(v, b) + 5);
     const bar0 = s.intersection(sweep(sq([2 * HEAD_HW, railTop - z1 + 0.01], [o - HEAD_HW, z1 - 0.01]), rt, protoOn ? protoTip(v, b) : v.sToe, heelOf(v, b) - c), offStock);
     // (a rail crossing it near the heel: notched for that rail's flanges, closed and open)
-    const turns = [0, (b === 0 ? 1 : -1) * swingsOf(v) * fb.ang];
+    const turns = [0, (b === 0 ? 1 : -1) * fb.ang];
     const bar = notched(bar0, v, b, fb.pivot, turns);
     const y0 = Math.max(v.toeY - 1, 8 + c);
     // (the plate a little further off the stock rail than the rail is: clear of its foot's flare, where that's
@@ -1846,7 +1849,7 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
     // (prototype blades: each tucked under its stock rail's head closed, so the pair goes on with the points half way over,
     // the slider with them: what of either would still be under a head there is off it, 0.1 to 0.2 mm where they part)
     if (v.joined && protoOn) {
-      const half2 = (b === 0 ? 1 : -1) * swingsOf(v) * fb.ang / 2, clearOf = [0, 1].map((k) => {
+      const half2 = (b === 0 ? 1 : -1) * fb.ang / 2, clearOf = [0, 1].map((k) => {
         const oS = bO(k), sd = oS < 0 ? 1 : -1, x = oS + sd * (HEAD_HW + PROTO.fit / 2);
         return sweep(sq([60, 40], [sd > 0 ? x : x - 60, z0 - 1]), bOther(v, k), 0, heelOf(v, k) + 5);
       });
@@ -1879,7 +1882,7 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
     const fb = fdbBlades(v)[b], d = sub(fb.pivot, fb.post), u = mul(d, 1 / norm(d)), nn: Pt = [u[1], -u[0]];
     const at = (a: number, c2: number): Vec2 => add(add(fb.post, mul(u, a)), mul(nn, c2)) as Vec2;
     const box = (a0: number, a1: number, c0: number, c1: number) => s.polygon([at(a0, c0), at(a1, c0), at(a1, c1), at(a0, c1)]);
-    const give = rad(fb.ang * swingsOf(v)) * norm(d) + p.springPreload, h = sprungHalf(give), g2 = sprungGap() / 2;
+    const give = rad(fb.ang) * norm(d) + p.springPreload * (goesOn(v) ? 2 : 1), h = sprungHalf(give), g2 = sprungGap() / 2;
     // (the pocket inside the plate, its wall all round: also where the plate's cut clear of other track (fdbLayout keeps
     // the beams and their room inside that))
     const root = sprungRoot(fb.root ?? SPRUNG.root, fb), pocket = box(-SPRUNG.past, root, -h, h).intersect(plate2d.offset(-SPRUNG.wall, 'Miter', 1000));
@@ -2210,7 +2213,7 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
    */
   const sprungLip = (v: SetV, b: number): Man => {
     const fb = fdbBlades(v)[b], z0 = bedTop + c, zt = z0 + plateT - LP.below, { yF, xa, xb } = lipFront(v, b);
-    const side = bSide(b), sw = swingsOf(v) * fb.ang * side, n = 4, turns = Array.from({ length: n + 1 }, (_, k) => (sw * k) / n);
+    const side = bSide(b), sw = fb.ang * side, n = 4, turns = Array.from({ length: n + 1 }, (_, k) => (sw * k) / n);
     const xIn = (side > 0 ? Math.max : Math.min)(...turns.flatMap((a) => [xa, xb].map((x) => rotAbout([x, yF], fb.pivot, a)[0]))) + side;
     const xS = plan.railCross(bOther(v, b), bO(b), yF)[0], x0 = Math.min(xS, xIn), x1 = Math.max(xS, xIn);
     // (in y and z: the foot from the bed up, c off the plate's end, to where the underside starts, c off the bevel; leaning back to the top)
@@ -2344,7 +2347,7 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
   const ocClear = (v: SetV, b: number, m: Man) => {
     if (!ocOn(v) || b === v.fixed) return m;
     // (clear of the spring's end ring on each pin, not of the pin alone: a wye's sprung blade's plate was 0.4 into a ring, 1.3 mm3)
-    const fb = fdbBlades(v)[b], sw = swingsOf(v) * fb.ang * bSide(b), n = 6, r = OC.pinD / 2 + c + OC.ringW + c, z0 = bedTop - 1, h = c + plateT + 2;
+    const fb = fdbBlades(v)[b], sw = fb.ang * bSide(b), n = 6, r = OC.pinD / 2 + c + OC.ringW + c, z0 = bedTop - 1, h = c + plateT + 2;
     const holes = ocGeo(v).A.map((q) => W.Manifold.hull(Array.from({ length: n + 1 }, (_, k) => T(s.cylinder(h, r, r, 24), [...rotAbout(q, fb.pivot, (-sw * k) / n), z0] as Vec3))));
     const cut = s.union(holes);
     return cut.boundingBox().max[0] < m.boundingBox().min[0] || cut.boundingBox().min[0] > m.boundingBox().max[0] ? m : s.difference(m, [cut]);

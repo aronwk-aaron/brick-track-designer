@@ -8,7 +8,7 @@ import type { SetOver } from './base';
 import { heightAt, poseToWorld, rollPart, routeLat, routeLength, routePose, routeSOf, segLength, segStarts, subExtra, subHand, worldToPose } from '../route/route';
 import type { Split } from '../route/solver';
 import { type BaseParams, BASE_DEFAULTS, type SetSpec, switchPlan, type SwitchPlan } from './base';
-import { gridIn, sprungOnGrid } from './context';
+import { gridIn, oneSliderSaid, oneSliderSprung, sprungOnGrid } from './context';
 
 const rad = (d: number) => (d * Math.PI) / 180;
 const cosd = (d: number) => Math.cos(rad(d));
@@ -117,7 +117,7 @@ export const twoLevers = (p: { threeWayLevers?: number; mechStyle?: string; thro
 /** toeShift: how far (mm) to move the points from where the branch leaves, by that point in the design (hand edits). */
 export function planPieces(routes: Route[], splits: Split[], p: BaseParams = BASE_DEFAULTS, toeShift: (at: [number, number]) => number = () => 0,
   throwEdit: (at: [number, number]) => ThrowEdit | undefined = () => undefined, gridLevers = false): Pieces {
-  const warnings: string[] = [], angled: string[] = [];
+  const warnings: string[] = [], angled: string[] = [], sprungAt: string[] = [];
   const gw = routes.length && (p.generateBallast || p.undersideGrid !== 'track') ? routePose(routes[0], 0) : undefined;
   // (the ends must clear each other's base: the sleepers, or with ballast its widest layer)
   const sleeperLen = (p.gaugeStuds + 1) * 8 + 24;
@@ -141,10 +141,6 @@ export function planPieces(routes: Route[], splits: Split[], p: BaseParams = BAS
       const group = [first];
       while (list.length && list[0].sa - first.sa < 160 && group.length < 2) group.push(list.shift()!);
       const P = routePose(routes[parent], s0);
-      // (planned with the design's stud grid in its frame, but lined up with the track, track alone: sprung blades'
-      // slider on the grid's lines; at an angle to it, rigid blades (sprungOnGrid))
-      const pg = sprungOnGrid(gw ? { ...p, grid: gridIn(P, gw) } : p);
-      if (pg.angled) angled.push(`${(P[0] / 8).toFixed(0)}, ${(P[1] / 8).toFixed(0)}`);
       // The routes in the switch's frame: the parent on from the split, and
       // each child (with the parent's stretch up to it, for a later split).
       const frame = (rt: Route): Route => ({ ...rt, start: toFrame(P, rt.start) });
@@ -166,6 +162,12 @@ export function planPieces(routes: Route[], splits: Split[], p: BaseParams = BAS
       // slider, three positions); otherwise a set per branch (a tandem
       // three-way when the second leaves further on).
       const together = kids.length === 2 && Math.abs(kids[0].lead - kids[1].lead) < 1 && pos(0) === 1;
+      // (planned with the design's stud grid in its frame, but lined up with the track, track alone: sprung blades'
+      // slider on the grid's lines; at an angle to it, rigid blades (sprungOnGrid). A three-way's on one slider sprung)
+      const one = together && !twoLevers(p) ? oneSliderSprung(p) : { p, changed: false };
+      if (one.changed) sprungAt.push(`${(P[0] / 8).toFixed(0)}, ${(P[1] / 8).toFixed(0)}`);
+      const pg = sprungOnGrid(gw ? { ...one.p, grid: gridIn(P, gw) } : one.p);
+      if (pg.angled) angled.push(`${(P[0] / 8).toFixed(0)}, ${(P[1] / 8).toFixed(0)}`);
       const atOf = (sa: number): [number, number] => { const q = routePose(routes[parent], sa); return [q[0], q[1]]; };
       const shift = (sa: number) => toeShift(atOf(sa));
       const setAts: [number, number][] = [];
@@ -247,6 +249,7 @@ export function planPieces(routes: Route[], splits: Split[], p: BaseParams = BAS
       s = Math.max(s, b);
     }
   });
+  if (sprungAt.length) warnings.push(oneSliderSaid(sprungAt));
   if (angled.length) warnings.push(`some switches' sprung blades are on thinner plates (2.3 mm), their slider over the studs: at an angle to the baseplate grid it can't lie between them (the switches at ${angled.slice(0, 4).join('; ')}${angled.length > 4 ? ' …' : ''}, in studs; Underside lined up with: The track itself keeps the full plates)`);
   return { switches, rest, warnings };
 }

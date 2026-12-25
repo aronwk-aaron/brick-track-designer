@@ -62,11 +62,11 @@ export function slidAt(f: number, by?: number) {
  * Where a part is with its lever f of the way over (0 as assembled, 1 its other end): turned by deg about the line
  * through `about` along `axis`, then moved by shift (mm). by: its lever's swing (degrees), if it has one. half (a
  * three-way on one slider): the blade open as assembled closes by its swing over the first half and stays; the
- * other, closed as assembled (turn.by: how far it opens by one throw), opens by two throws over the second half.
+ * other, closed as assembled (turn.by), opens over the second half.
  */
 export function moveOf(p: Moving, f: number, by?: number, half = false): { axis: [number, number, number]; deg: number; about: [number, number, number]; shift: [number, number, number] } {
   const t = slidAt(f, by);
-  if (p.turn?.swing) return { axis: [0, 0, 1], deg: p.turn.swing * (!half ? t : p.turn.by ? Math.max(0, 4 * t - 2) : Math.min(1, 2 * t)), about: [p.turn.at[0], p.turn.at[1], 0], shift: [0, 0, 0] };
+  if (p.turn?.swing) return { axis: [0, 0, 1], deg: p.turn.swing * (!half ? t : p.turn.by ? Math.max(0, 2 * t - 1) : Math.min(1, 2 * t)), about: [p.turn.at[0], p.turn.at[1], 0], shift: [0, 0, 0] };
   if (p.slide) return { axis: [0, 0, 1], deg: 0, about: [0, 0, 0], shift: [p.slide.dir[0] * p.slide.by * t, p.slide.dir[1] * p.slide.by * t, 0] };
   if (p.hinge) return { axis: [p.hinge.axis[0], p.hinge.axis[1], 0], deg: p.hinge.by * f, about: p.hinge.at, shift: [0, 0, 0] };
   return { axis: [0, 0, 1], deg: 0, about: [0, 0, 0], shift: [0, 0, 0] };
