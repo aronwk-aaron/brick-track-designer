@@ -87,6 +87,8 @@ export const CROSSING_DEFAULTS: CrossingOptions = { ...DEFAULTS, flangeway: 3, f
 const RAIL_TOP = PLATE_H + 6.4;
 const HEAD_HW = 1.25;
 const END = 4;        // rails stop this far from a route end (the connector takes over)
+/** (mm) How long the flare at each end of a check rail is. */
+export const CHECK_FLARE = 4;
 /** (mm) How far a rail runs on into its end connector's tongue (rooted, below). */
 const RAIL_ROOT = 0.05;
 const BED_END = 8;    // the track bed stops here (the connector's base is the rest)
@@ -782,7 +784,7 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     const rails = s.difference(s.union([-g, g].map((x) =>
       sweepOn(s.polygon(RAIL_PROFILE.map(([px, py]) => [px + x, py + PLATE_H] as Vec2)), i, 0, Infinity, trackBank(c.sleeperLen), true))), railEnds());
     // (each end flared away from the rail it guards, so a flange coming in is led into the gap, as the switches' are)
-    const fl = 4, flare = o.checkRailFlare ?? 1.5;
+    const fl = CHECK_FLARE, flare = o.checkRailFlare ?? 1.5;
     const checks = checkRails.filter((cr) => cr.route === i).flatMap((cr) => {
       const sec = (x: number) => rect(cr.offset + x, cr.offset + cr.width + x, PLATE_H - 0.01, RAIL_TOP), away = -cr.side * flare, bk = trackBank(c.sleeperLen);
       const flared = !!flare && cr.s1 - cr.s0 >= 3 * fl;
