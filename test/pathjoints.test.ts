@@ -64,6 +64,30 @@ describe('a stepped cut with room for pegs on runs that face different ways', { 
   };
   it('a step up between the rails', two(48));
   it('a step down', two(-48));
+
+  // (the same with LEGO axles across the cut, with the rails' tongues and with the rails cut flat: an axle's in both
+  // parts, so they slide together along it and no other way, and axles across and along both let them go no way at all)
+  for (const [dy, flat] of [[160, false], [-160, false], [160, true]] as const) it(`axles, a step ${dy > 0 ? 'up' : 'down'}${flat ? ', the rails cut flat' : ''}: the parts slide together along them all`, async () => {
+    const w = await kernel(), s = new Scad(w), t = new Track(s, { ...DEFAULTS, gaugeStuds: 4 });
+    const routes = toRoutes({ version: 1, gaugeStuds: 4, routes: [0, 8].map((x, k) => ({ name: `T${k}`, x, y: 0, heading: 0, segs: [{ kind: 'straight' as const, studs: 32 }] })) });
+    const m = crossingPiece(s, routes, { ...CROSSING_DEFAULTS, ballast: 'buddy' });
+    const y = 128 - dy / 2, runs = [{ p: [-60, y], d: [1, 0], len: 60 }, { p: [0, y], d: [0, Math.sign(dy)], len: Math.abs(dy) }, { p: [0, y + dy], d: [1, 0], len: 130 }] as { p: [number, number]; d: [number, number]; len: number }[];
+    const j = pathJoints(s, t, m, routes, runs, 'axle', flat), far = s.polygon([[-60, y], [0, y], [0, y + dy], [130, y + dy], [130, 400], [-60, 400]]);
+    const solidOf = (cs: typeof far) => s.intersection(m, s.extrude(cs, 100).translate([0, 0, -50])), all = w.CrossSection.square([600, 900], true);
+    const A = s.union([s.difference(solidOf(far), [j.cut!]), ...j.add[0]]), B = s.union([s.difference(solidOf(all.subtract(far)), [j.cut!]), ...j.add[1]]);
+    expect(j.couplers).toBeGreaterThan(1);
+    if (!flat) expect(j.tongues).toBeGreaterThan(1);
+    // (each axle's core, as thick as its arms, where its hole is: holes has 9 points along each, 32 mm)
+    const z = (m.boundingBox().min[2] + DEFAULTS.studH + 0.2 + 3.2) / 2, axles = Array.from({ length: j.couplers }, (_, k) => {
+      const [a, b] = [j.holes[9 * k], j.holes[9 * k + 8]];
+      return s.cylinder(31, 0.8, 0.8, 16).rotate([-90, 0, 0]).rotate([0, 0, (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI - 90]).translate([a[0] + (b[0] - a[0]) / 64, a[1] + (b[1] - a[1]) / 64, z]);
+    });
+    const withAxles = s.union([A, ...axles]);
+    expect(withAxles.intersect(B).volume()).toBeLessThan(0.5);
+    // (drawn apart any of 16 ways: the best of them has nothing in the way but a tongue's snap)
+    const best = Math.min(...Array.from({ length: 16 }, (_, k) => Math.max(...[1, 3, 8].map((v) => withAxles.translate([v * Math.cos((k * Math.PI) / 8), v * Math.sin((k * Math.PI) / 8), 0]).intersect(B).volume()))));
+    expect(best, 'mm3 in the way').toBeLessThan(0.5 + SNAP.tongue * j.tongues);
+  });
 });
 
 describe('a cut in track with no ballast, its bed hollow underneath, has its peg and clip', { timeout: 120000 }, () => {
