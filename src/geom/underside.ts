@@ -7,6 +7,7 @@
 // joined, so the first layer printed is one web (hollowGrid).
 import { poseToWorld, worldToPose } from '../route/route';
 import { clipNear, T, type CS, type Man, type Scad } from './scad';
+import { bodyCount } from './kernel';
 import { STUD, type Track } from './track';
 
 export const BOTTOM_WALL = 1.39, TUBE_OD = 6.51, TUBE_ID = 4.8, ANTISTUD_FIT = -0.09, POST_D = 3;
@@ -310,8 +311,14 @@ export function edgeGrip(s: Scad, t: Track, part: Man, gp: [number, number, numb
     if (q[0] > bb.min[0] - 4 && q[0] < bb.max[0] + 4 && q[1] > bb.min[1] - 4 && q[1] < bb.max[1] + 4) studs.push(W.CrossSection.circle(t.o.studD / 2 + 0.11, 24).rotate(gp[2] + 7.5).translate(q));
   }
   const rimClear = studs.length ? rim.subtract(W.CrossSection.union(studs)) : rim;
-  const add = [rimClear.area() > 0.5 ? T(s.extrude(rimClear, cavH), [0, 0, bottom]) : undefined, rings.length ? T(s.extrude(W.CrossSection.union(rings), cavH), [0, 0, bottom]) : undefined].filter((m): m is Man => !!m);
-  const out = add.length ? s.union([part, ...add]) : part;
+  const adds = (up: number) => [rimClear.area() > 0.5 ? T(s.extrude(rimClear, cavH + up), [0, 0, bottom]) : undefined, rings.length ? T(s.extrude(W.CrossSection.union(rings), cavH + up), [0, 0, bottom]) : undefined].filter((m): m is Man => !!m);
+  const joined = (up: number) => { const add = adds(up); return add.length ? s.union([part, ...add]) : part; };
+  // (ending on the roof's own height, the rim and the tubes are one with it only where the two are the same to the last
+  // digit. A rounding off it, less than a mesh can show, each was a loose ring, and left out as a bit no part takes: on
+  // ballast 'Double turnout R56 and R40, left' had lost 52 of its 856 tubes so, along the cut edges of four parts. Where any is loose, all
+  // of them a hair on into the roof, which is over every one: the same shape. On ballast; without, as it was)
+  let out = joined(0);
+  if (bottom < -1 && out !== part && bodyCount(out) > bodyCount(part)) out = joined(0.02);
   return bores.length ? s.difference(out, [T(s.extrude(W.CrossSection.union(bores), cavH + 0.01), [0, 0, bottom - 0.01])]) : out;
 }
 

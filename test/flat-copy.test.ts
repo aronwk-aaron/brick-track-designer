@@ -7,6 +7,9 @@ import { kernel, setCopyCheck } from '../src/geom/kernel';
 import { blunt, unfold, unneedle } from '../src/geom/folds';
 import { buildDesign, clearBuildCache } from '../src/app/build';
 import { OPTION_DEFAULTS, type PieceOptions, TEMPLATES } from '../src/app/design';
+import { skewMeets } from '../src/geom/crossing';
+import type { Route } from '../src/route/route';
+import { solid } from './assembled.shared';
 
 const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
 /** (mm3) */
@@ -46,5 +49,42 @@ describe('a part\'s copy and its file keep all of it', { timeout: 600000 }, () =
       const files = b.pieces.filter((p) => !p.lego).reduce((sum, p) => sum + volumeOf(p.positions) + (p.supports ? volumeOf(p.supports) : 0), 0);
       expect(Math.abs(files - b.info.volume), `files ${files.toFixed(2)}, parts ${b.info.volume.toFixed(2)}`).toBeLessThan(LOST);
     } finally { setCopyCheck(undefined); Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+  });
+});
+
+// Two tracks drawn end to end inside one part, a hair off the axes ('Double turnout R56 and R40': two straights at 0.001
+// degrees to it): on ballast their beds and ballast met face to face with a rounding between them, a sheet of no
+// thickness across the part's file (two of them, 68 mm wide, on the right hand on the buddy layer), and the file read back
+// as a solid 41 to 53 mm3 off. One runs on into the other now (geom/crossing.ts skewMeets).
+describe('two tracks that meet end to end inside a part', { timeout: 900000 }, () => {
+  it('one of two ends that meet a hair off square runs on; none square to the axes or well off it, nor where one starts at the other\'s end', () => {
+    const at = (id: string, x: number, y: number, h: number): Route => ({ id, start: [x, y, h], segments: [{ kind: 'straight', length: 80 }] });
+    const pair = (h: number, back: boolean) => { const r = (h * Math.PI) / 180, on = back ? 160 : 80; return [at('a', 0, 0, h), at('b', -Math.sin(r) * on, Math.cos(r) * on, h + (back ? 180 : 0))]; };
+    expect([...skewMeets(pair(0.001071, true))]).toEqual([0]);
+    expect([...skewMeets(pair(90.001071, true))]).toEqual([0]);
+    expect([...skewMeets(pair(0, true))]).toEqual([]);
+    expect([...skewMeets(pair(0.001071, false))]).toEqual([]);
+    expect([...skewMeets(pair(45, true))]).toEqual([]);
+    expect([...skewMeets([at('a', 0, 0, 0.001071), at('b', 0, 0, 0.001071)])]).toEqual([]);
+  });
+  // (the two worst of the four: the other hand of each had the same, less of it)
+  for (const [hand, ballast] of [['left', 'ballast'], ['right', 'buddy']] as const) it(`Double turnout R56 and R40, ${hand}, on ${ballast}: each part's one solid, and read back as it is`, async () => {
+    const saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const w = await kernel(), d = structuredClone(TEMPLATES[`Double turnout R56 and R40, ${hand}`]);
+      clearBuildCache();
+      d.options = { ...d.options, ballast };
+      let tubes = 0;
+      for (const p of buildDesign(w, d).pieces.filter((q) => /^track/.test(q.name))) {
+        const m = solid(w, p.positions)!, thin = m.decompose().filter((q) => { const b = q.boundingBox(); return q.volume() < 0.1 && Math.max(...[0, 1, 2].map((k) => b.max[k] - b.min[k])) > 5; });
+        expect(thin.length, `${p.name}'s sheets`).toBe(0);
+        expect(Math.abs(m.volume() - volumeOf(p.positions)), `${p.name} read back (mm3 off)`).toBeLessThan(1);
+        // (the anti-stud tubes under it: the hollow's outlines 6 to 7 across, the solid inside them)
+        tubes += m.slice(m.boundingBox().min[2] + 1).toPolygons().filter((r) => { const xs = r.map((q) => q[0]), ys = r.map((q) => q[1]), across = [xs, ys].map((v) => Math.max(...v) - Math.min(...v)); return across.every((v) => v > 6 && v < 7) && r.reduce((s, q, k) => { const n = r[(k + 1) % r.length]; return s + q[0] * n[1] - n[0] * q[1]; }, 0) > 0; }).length;
+      }
+      // (52 of them, along the cut edges of four parts, were loose rings and left out: a rounding off the roof, underside.ts edgeGrip)
+      if (ballast === 'ballast') expect(tubes, 'anti-stud tubes').toBeGreaterThanOrEqual(856);
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
   });
 });

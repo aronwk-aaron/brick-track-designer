@@ -231,6 +231,25 @@ export function joinedEnds(routes: Route[]): Set<string> {
   return out;
 }
 
+/** (degrees) */
+const SQUARE_NEAR = 0.1;
+/**
+ * The routes whose end meets another route's end, the two drawn toward each other, a hair off square to the axes (within
+ * SQUARE_NEAR degrees): one of the two. Square to them the two end faces are one plane exactly; a hair off, each worked
+ * out along its own track, they lie a rounding apart, and what's between them is a sheet of no thickness across the part.
+ * Found only there: none on ballast where the one starts at the other's end, nor at a real slant (22.5, 45 degrees),
+ * where running on moved a set's cuts for nothing.
+ */
+export function skewMeets(routes: Route[]): Set<number> {
+  const out = new Set<number>(), ends = routes.map((rt) => routePose(rt, routeLength(rt)));
+  ends.forEach((e, i) => {
+    const off = Math.abs(e[2] - 90 * Math.round(e[2] / 90));
+    if (!routes[i].segments.length || off < 1e-7 || off > SQUARE_NEAR) return;
+    if (ends.some((q, j) => j > i && routes[j].segments.length && Math.hypot(e[0] - q[0], e[1] - q[1]) < 0.01 && Math.abs(((((e[2] - q[2]) % 360) + 360) % 360) - 180) < 0.5)) out.add(i);
+  });
+  return out;
+}
+
 /**
  * Sleeper centres along a route of length L (mm), as straight.scad's
  * sleeper_js: gapStuds apart, the first that far from the end connector (half
@@ -274,6 +293,10 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
   const x: CrossingExtras = { ...x0, innerEnds: joined };
   // (ends that run on into another route's end, or a loop's own: its bed runs on through there, no rim across it)
   const runOn = joinedEnds(routes);
+  // (on ballast, one track running on into another's end a hair off square: on FUSE_ON past it too, as a piece of one track into
+  // the next (x.fuse). The bed and ballast, 68 to 96 mm across, had a sheet of no thickness between the two there
+  // ('Double turnout R56 and R40', its two straights set 0.001 degrees off the axis))
+  const skew = o.ballast && o.ballast !== 'none' ? skewMeets(routes) : new Set<number>();
   // (a route's sweep from a to b; at an end in x.fuse, on FUSE_ON past it along its last segment, a piece of its own:
   // the route's own sweep as ever, so its faces are as they were up to its end)
   // (its piece past the end alone, from FUSE_ON back: none where it isn't fused)
@@ -284,10 +307,10 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
   // triangles)
   const runOnPast = (cs: CS, i: number, a = 0, bank?: Bank, rail = false) => {
     const rt = routes[i], L = routeLength(rt), sg = rt.segments[rt.segments.length - 1];
-    if (!(nextOf[i] >= 0) || !sg || hasRoll(rt)) return undefined;
+    if (!(nextOf[i] >= 0 || skew.has(i)) || !sg || hasRoll(rt)) return undefined;
     const seg = (l: number): Route['segments'][number] => (sg.kind === 'straight' ? { kind: 'straight', length: l } : { kind: 'arc', radius: sg.radius, angle: (Math.sign(sg.angle) * l * 180) / (Math.PI * sg.radius) });
     const a0 = Math.max(a, L - FUSE_ON);
-    if (rail && sg.kind === 'arc' && routes[nextOf[i]].segments[0]?.kind === 'arc') return sweepRoute(s, cs, { ...rt, segments: [...rt.segments, seg(FUSE_ON)] }, a0, L + FUSE_ON, bank);
+    if (rail && sg.kind === 'arc' && nextOf[i] >= 0 && routes[nextOf[i]].segments[0]?.kind === 'arc') return sweepRoute(s, cs, { ...rt, segments: [...rt.segments, seg(FUSE_ON)] }, a0, L + FUSE_ON, bank);
     // (anywhere else one sweep of one segment, FUSE_ON back to FUSE_ON on: the route with a segment added, swept from FUSE_ON
     // back, ran its last segment on into the added one by sweepRoute's own 0.02 mm, the two lying on each other there, their
     // end faces at one place: slivers too fine for a file, which the cuts after (cutter.ts cellOf) read back another shape)
