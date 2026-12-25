@@ -89,6 +89,27 @@ describe('raised track on LEGO stacks', { timeout: 120000 }, () => {
       expect(b.info.warnings).toEqual([]);
     }
   });
+  it('on ballast, climbing from the baseplate: what holds it stands on the baseplate and reaches the ballast\'s underside', async () => {
+    // (the ballast's bottom is on the baseplate where the grade starts, so the supports are as high as under track alone:
+    // they were the ballast's height short, 3.2 or 6.4 mm)
+    const kinds = (b: Built) => b.pieces.filter((p) => /^track-(low-)?support/.test(p.name)).map((p) => { const t = box(p.positions); return +(t[5] - t[2]).toFixed(2); }).sort((p, q) => p - q);
+    for (const raisedOn of ['printed', 'lego'] as const) {
+      const plain = await raise([up(0, 5, 64)], { raisedOn });
+      for (const [ballast, h] of raisedOn === 'lego' ? [['ballast', 3.2]] as const : [['ballast', 3.2], ['buddy', 6.4]] as const) {
+        const b = await raise([up(0, 5, 64)], { raisedOn, ballast }), sup = b.pieces.filter((p) => /^track-(low-)?support/.test(p.name)).map((p) => box(p.positions));
+        expect(kinds(b), `${raisedOn}, ${ballast}`).toEqual(kinds(plain));
+        expect(qty(b), `${raisedOn}, ${ballast}`).toEqual(qty(plain));
+        // (the baseplate: under the ballast at the grade's foot, the lowest there is)
+        const lowest = Math.min(...b.pieces.map((p) => box(p.positions)[2]));
+        expect(lowest).toBeGreaterThan(-h - 0.2);
+        const feet = [...sup.filter((q) => !stacks(b).some((s2) => Math.abs(s2[5] - q[2]) < 0.01)), ...stacks(b).filter((q) => q[2] < 3)];
+        expect(feet.length).toBeGreaterThan(3);
+        for (const q of feet) expect(q[2]).toBeCloseTo(-h, 4);
+      }
+    }
+    // (all of it raised, none on the baseplate: its Height is from the baseplate, as it was)
+    for (const q of stacks(await raise([up(4, 4, 32)], { raisedOn: 'lego', ballast: 'ballast' }))) { expect(q[2]).toBeCloseTo(0, 5); expect(q[5]).toBeCloseTo(9.6, 4); }
+  });
   it('the helix on LEGO: every stack at its height', async () => {
     const d = structuredClone(TEMPLATES['Helix (R104, two turns)']);
     const b = await raise(d.routes, { ...d.options, legoTrack: 'lego', raisedOn: 'lego' });
