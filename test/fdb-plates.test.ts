@@ -7,7 +7,7 @@
 // spring's pocket is under the plate's closed top, so it needs only its wall
 // (1.2) to the plate's cut edge, the beams and their room inside; where even
 // that doesn't fit, blocked (networks then take rigid blades). The plan only:
-// the built parts are checked in blades-sprung, complex-layouts and the assembly suites.
+// the built parts are checked in blades-sprung, complex-layouts and the assembly suites; and at the end here, the tandem's on ballast.
 import { describe, expect, it } from 'vitest';
 import type { FdbBladeLayout } from '../src/switch/context';
 import { type Pose, type Pt, railPoint, type Route } from '../src/route/route';
@@ -15,7 +15,9 @@ import { BASE_DEFAULTS, type BaseParams, switchPlan } from '../src/switch/base';
 import { planPieces } from '../src/switch/pieces';
 import { solve } from '../src/route/solver';
 import { orient } from '../src/app/build';
-import { TEMPLATES, toRoutes } from '../src/app/design';
+import { type PieceOptions, TEMPLATES, toRoutes } from '../src/app/design';
+import { goesTogether } from './assembled.shared';
+import { warningsOf } from './warnings.shared';
 
 const p: BaseParams = { ...BASE_DEFAULTS, mechStyle: 'plates', throwAction: 'detent', bladeStyle: 'simple' };
 const straight = (id: string, start: Pose, length = 300): Route => ({ id, start, segments: [{ kind: 'straight', length }] });
@@ -136,4 +138,20 @@ describe("the plate-style blade plates beside other track", () => {
       expect(r.post, `blade ${b} post`).toBeGreaterThanOrEqual(2 - 1e-6);
     }
   });
+});
+
+// The tandem three-way on ballast: its first branch's rail runs between its second points' stock rails, and on ballast that
+// rail's foot flares out above the bed, so the second points' plates and posts had no room beside it: a blade was built
+// 86 to 96 mm3 in the track, and the build said the points couldn't work. Now the slider's moved a stud or two on from the
+// toe, where that rail's further in (switch/network.ts); and the first points aren't said to have no room for a second
+// set whose plates start further on than its toe.
+describe('the tandem three-way on ballast', { timeout: 600000 }, () => {
+  for (const options of [{ ballast: 'ballast', bladeStyle: 'simple' }, { ballast: 'ballast', bladeStyle: 'prototype' }, { ballast: 'ballast', bladeStyle: 'sprung' }, { ballast: 'buddy', bladeStyle: 'simple' }] as Partial<PieceOptions>[])
+    it(`${options.bladeStyle} blades, ${options.ballast}: goes together, every blade clear of the track all the way over, and nothing said to be in their way`, async () => {
+      const d = structuredClone(TEMPLATES['Three-way switch (tandem, two throws)']);
+      d.options = { ...d.options, ...options };
+      await goesTogether('Three-way switch (tandem, two throws)', d);
+      const { warnings } = await warningsOf({ ...d, options: { ...d.options, printBedX: 400, printBedY: 400 } });
+      expect(warnings.filter((q) => /between their stock rails|no room for their blades/.test(q))).toEqual([]);
+    });
 });
