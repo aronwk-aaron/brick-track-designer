@@ -319,6 +319,7 @@ export function edgeGrip(s: Scad, t: Track, part: Man, gp: [number, number, numb
   // of them a hair on into the roof, which is over every one: the same shape. On ballast; without, as it was)
   let out = joined(0);
   if (bottom < -1 && out !== part && bodyCount(out) > bodyCount(part)) out = joined(0.02);
+  { const g = (globalThis as any).__grip; if (g) { const loose = bodyCount(out) - bodyCount(part); let n2 = 0; if (loose > 0) n2 = bodyCount(joined(0.02)) - bodyCount(part); g.push([rings.length, loose, n2, +bottom.toFixed(3), +(rimClear.area()).toFixed(1)]); } }
   return bores.length ? s.difference(out, [T(s.extrude(W.CrossSection.union(bores), cavH + 0.01), [0, 0, bottom - 0.01])]) : out;
 }
 

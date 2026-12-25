@@ -630,6 +630,7 @@ export function pathJoints(s: Scad, t: Track, body: Man, routes: Route[], runs: 
     })) place(k, u, true);
   });
   const made = kind === 'lego' ? oneWay(joints, fs.map((f) => f.n)) : joints;
+  { const g = (globalThis as any).__paths; if (g) g.push({ kind, runs: runs.map((r) => [r.p, r.d, r.len]), j: joints.map((q) => [q.k, q.tongue ? 't' : 'p', +q.q[0].toFixed(1), +q.q[1].toFixed(1), fs[q.k].n]), made: made.length }); }
   tongueAt.push(...made.filter((j) => j.tongue).map((j): JointAt => j.q), ...made.filter((j) => j.block).map((j): JointAt => [...j.q, 'peg']));
   const cut = made.flatMap((j) => j.cut), add: [Man[], Man[]] = [made.flatMap((j) => j.far), made.flatMap((j) => j.near)];
   return { cut: cut.length ? s.union(cut) : undefined, add, couplers: made.filter((j) => !j.tongue).length, tongues: made.filter((j) => j.tongue).length, holes, tongueAt };
