@@ -73,7 +73,7 @@ const isMoving = (name: string) => /points|throw|lever|bracket|spring/.test(name
 /**
  * What two parts may share as assembled, a body of it at a time (b: its box's size, v its volume); else nothing over a sliver.
  * - Track part to track part, the peg in its clip: the peg widens upward (1.9 to 2.1) and its socket narrows (2.1 to
- *   1.9), as LEGO track's, so it snaps in: up to 3 mm3 a peg (0.1 round its upper half: 1.5 at a track's own end, where the clip wraps half of it; at a cut's, all round it, 2.4 to 2.9 as found), no bigger than the peg.
+ *   1.9), as LEGO track's, so it snaps in: up to 2 mm3 a peg (0.1 round its upper half: 1.4 to 1.5, at a track's own end and at a cut), no bigger than the peg.
  * - A closed sprung blade and its own slider: the post is modelled pressed into the blade's spring by the preload
  *   (1 mm, the spring bent by it): the post's width by the beam's height (1.4) by the preload, up to 3 mm3.
  */
@@ -83,7 +83,7 @@ function mayShare(A: Piece, B: Piece, size: number[], v: number, o: PieceOptions
   // middle: 64 x 16 x 16 / 8 x the slope, 51 mm3 at 2.5%; said where it's over that)
   const [tr, su] = /^track-support|^risers-bought/.test(A.name) ? [B, A] : [A, B];
   if (/^track-support|^risers-bought/.test(su.name) && tr.lift) return total <= 64 * 32 * Math.abs(tr.lift.slope) + OVERLAP;
-  if (!isMoving(A.name) && !isMoving(B.name)) return v <= 3 && size[2] <= 3.3 && Math.max(size[0], size[1]) <= 4.4;
+  if (!isMoving(A.name) && !isMoving(B.name)) return v <= 2 && size[2] <= 3.3 && Math.max(size[0], size[1]) <= 4.4;
   const [bl, th] = /throw/.test(A.name) ? [B, A] : [A, B];
   // (a slider in two parts, under other track (base.ts fdbSplit): its posts' piece, the post pressed into the blade as the whole slider's is)
   if (bl.turn && /throw\d*(-posts)?$/.test(th.name) && setOf(bl.name) === setOf(th.name)) return v <= 3 * (o.springPreload ?? 1) && size[2] <= 1.5;
