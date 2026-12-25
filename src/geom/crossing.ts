@@ -1281,6 +1281,21 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
   const connCSAll = [...conns.map(({ P, i }) => connCS(i).rotate(P[2]).translate([P[0], P[1]])), ...rowCSs];
   const connCut = connCSAll.length ? T(s.extrude(s.w.CrossSection.union(connCSAll), cavH), [0, 0, -0.01]) : undefined;
   const inConn = (q: [number, number]) => [...conns, ...rowAt].some(({ P, i }) => { const l = worldToPose(P, q); return Math.abs(l[0]) <= lenOf[i] / 2 && Math.abs(l[1]) <= STUD / 2; });
+  /** Where a stud of a track's own rows would stand in what's left solid beside the hollow, in plan: its room. */
+  const wallBites = (hollow: CS): CS[] => {
+    const R0 = t.o.studD / 2 + 0.1, solid = clipNear(s.w, body.slice(cavH / 2).subtract(hollow), 4), out: CS[] = [];
+    for (const [i, rt] of routes.entries()) for (let sAt = STUD / 2; sAt < routeLength(rt); sAt += STUD) {
+      if (sleepered && !inZone(i, sAt, -STUD)) continue;
+      for (let lt = STUD / 2; lt < lenOf[i] / 2; lt += STUD) for (const sd of [-1, 1]) {
+        const q = railPoint(rt, sAt, sd * lt) as [number, number];
+        // (only where that's a stud of the baseplate the design is on: a track at an angle to it has none on its own rows)
+        if (inConn(q) || worldToPose(p0, q).some((v) => { const e = (((v - STUD / 2) % STUD) + STUD) % STUD; return Math.min(e, STUD - e) > 0.05; })) continue;
+        const c = s.w.CrossSection.circle(R0, 24).rotate(routePose(rt, sAt)[2] + 7.5).translate(q);
+        if (c.intersect(solid(q)).area() > 0.01) out.push(c);
+      }
+    }
+    return out;
+  };
   // (lined up with the track: hollow as LEGO track's underside, with anti-stud tubes in rows along each track a stud
   // apart, turned with it, between its rows of studs; none in the end connectors (they have their own), none two at a
   // place where tracks meet)
@@ -1331,6 +1346,11 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       let hollow = s.w.CrossSection.union(beds);
       const kept = tubesT.filter((q) => whole(q.cs));
       grips?.push(...kept.map((q) => q.c as [number, number]));
+      // (a wall of it across a stud's place, on the track's own rows: cut away where the stud stands, as with the underside
+      // on the baseplate's grid (hollowGrid). A bed kept across a cut, or where tracks meet, ends where it ends, not
+      // between two rows of studs: 11 mm3 of its wall in a stud's place, and the part stood on the stud)
+      const bites = wallBites(hollow);
+      if (bites.length) hollow = s.w.CrossSection.union([hollow, ...bites]);
       if (kept.length) hollow = hollow.subtract(s.w.CrossSection.union(kept.map((q) => q.cs)));
       cutsT.push(T(s.extrude(tidy(hollow), cavH), [0, 0, -0.01]));
     }

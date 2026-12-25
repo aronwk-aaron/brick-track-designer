@@ -7,6 +7,7 @@ import { kernel } from '../src/geom/kernel';
 import { buildDesign } from '../src/app/build';
 import { type Design, TEMPLATES, toRoutes } from '../src/app/design';
 import { poseToWorld, routeLength, routePose, worldToPose } from '../src/route/route';
+import { solid } from './assembled.shared';
 
 const APP = (globalThis as { APP_DEFAULTS?: Record<string, unknown> }).APP_DEFAULTS!;
 const T = (name: string, more: Record<string, unknown> = {}, routes?: Design['routes']): Design => ({ ...TEMPLATES[name], ...(routes && { routes }), options: { ...TEMPLATES[name]?.options, legoTrack: 'print', printBedX: 500, printBedY: 500, ...more } });
@@ -69,5 +70,16 @@ describe('undersides on the design\'s stud grid', { timeout: 600000 }, () => {
     expect(off, `of ${tubes} tubes, off the grid`).toBe(0);
     // (a short piece with all its studs past its ends (under the breakaway supports) has none to grip)
     for (const p of parts) { expect(p.clash, `${p.name}: studs that don't fit`).toBe(0); if (p.under > 2) expect(p.grip, `${p.name}: gripped`).toBeGreaterThan(0); }
+  });
+});
+
+describe('underside lined up with the track', { timeout: 600000 }, () => {
+  it('two straights crossing square, cut to fit a small bed: no wall of the bed stands in a stud\'s place', async () => {
+    // (the bed across the crossing's arms ends where it ends, not between two rows of studs: 39 mm3 of its walls in them)
+    const w = await kernel(), st = [{ kind: 'straight' as const, studs: 33 }];
+    const b = buildDesign(w, { version: 1, gaugeStuds: 4, options: { ...APP, legoTrack: 'print', undersideGrid: 'track', antistudFit: 0.06, printBedX: 200, printBedY: 200 }, routes: [{ name: 'Along', x: 0, y: 0, heading: 0, segs: st }, { name: 'Across', x: 17, y: 16, heading: 90, segs: st }] } as Design);
+    const studs = w.Manifold.union(Array.from({ length: 40 * 40 }, (_, k) => w.Manifold.cylinder(1.8, 2.4, 2.4, 24).translate([(k % 40) * 8 - 156, Math.floor(k / 40) * 8 - 20, 0])));
+    expect(b.pieces.length).toBeGreaterThan(1);
+    for (const p of b.pieces) expect(solid(w, p.positions)!.intersect(studs).volume(), p.name).toBeLessThan(0.5);
   });
 });
