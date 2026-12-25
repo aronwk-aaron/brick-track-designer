@@ -7,7 +7,7 @@ import { sweepRoute } from '../geom/sweep';
 import { DEFAULTS as TRACK_DEFAULTS, PLATE_H, RAIL_PROFILE, STUD, Track } from '../geom/track';
 import type { FreeItem } from './freeparts';
 import { freeInPoints } from './freeinpoints';
-import { CROSSING_DEFAULTS, crossingPiece, joinedEnds, ownSleeperSpots, ROW_CLEAR } from '../geom/crossing';
+import { CHECK_FLARE, CROSSING_DEFAULTS, crossingPiece, joinedEnds, ownSleeperSpots, ROW_CLEAR } from '../geom/crossing';
 import { axleCoupon } from '../geom/axlecoupon';
 import { fitCoupon } from '../geom/coupon';
 import { trackSeat } from '../geom/extras';
@@ -2673,8 +2673,10 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
     const pieceOf = (i: number, s: number) => ps.findIndex(([pi, a, b2]) => pi === i && s >= a - 1e-6 && s <= b2 + 1e-6);
     const cChecks = checks.flatMap((cr) => ps.flatMap(([pi, a, b2], k) => {
       if (pi !== cr.route) return [];
+      // (a bit of one cut off by a joint of its track, shorter than a check rail's flare: left out. The rest of it is
+      // flared away from it at the joint, and the bit stood there on its own, a nub 1 mm wide and 3.5 long)
       const s0 = Math.max(cr.s0, a), s1 = Math.min(cr.s1, b2);
-      return s1 > s0 ? [{ ...cr, route: k, s0: s0 - a, s1: s1 - a }] : [];
+      return s1 > s0 && (s1 - s0 >= CHECK_FLARE || s1 - s0 > cr.s1 - cr.s0 - 1e-6) ? [{ ...cr, route: k, s0: s0 - a, s1: s1 - a }] : [];
     }));
     // its points: those whose toe is on one of its pieces
     const mine = splits.flatMap((sp) => {
