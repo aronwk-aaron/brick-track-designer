@@ -7,16 +7,15 @@ permissions:
 concurrency:
   group: sweep-${{ github.sha }}
 jobs:
-  sweep:
-    name: Sweep ${{ matrix.v }} ${{ matrix.shard }}
+  task:
+    name: ${{ matrix.t }}
     runs-on: ubuntu-latest
     timeout-minutes: 200
     strategy:
       fail-fast: false
       max-parallel: 9
       matrix:
-        v: [apart, ballast, none, apart150, ballast150]
-        shard: [0, 1, 2, 3]
+        t: [tests, gc1, gc2, gc3, coupons, xyard, dump3, dump5]
     steps:
       - uses: actions/checkout@v7
         with: { ref: "${{ github.event.pull_request.head.sha }}", fetch-depth: 0 }
@@ -24,12 +23,23 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - env: { V: "${{ matrix.v }}", SHARE: "${{ matrix.shard }}/4" }
+      - env: { T: "${{ matrix.t }}" }
         run: |
-          B='"printBedX":150,"printBedY":150'; A='"trackBallast":"apart"'; L='"ballast":"ballast"'
-          case $V in none) O='{}';; ballast) O="{$L}";; apart) O="{$L,$A}";; ballast150) O="{$L,$B}";; apart150) O="{$L,$A,$B}";; esac
-          H=$PWD; S=$PWD/out-$V-${{ matrix.shard }}; mkdir -p $S
-          for i in 1 2 3; do (for k in $(seq 60); do node --max-old-space-size=4000 --import $H/scratch-sweep/stub.mjs --import $H/node_modules/tsx/dist/loader.mjs $H/scratch-sweep/sweep.mts $H $S/m "$O" 2 99999 && break; done) & sleep 1; done; wait
+          H=$PWD; O=$H/out-$T; mkdir -p $O; export DUMP=1
+          n() { S=$1; shift; node --max-old-space-size=5000 --import $H/scratch-sweep/stub.mjs --import $H/node_modules/tsx/dist/loader.mjs $H/scratch-sweep/$S $H "$@"; }
+          M=/tmp/main; git worktree add -q --detach $M 7fcf692; ln -s $H/node_modules $M/node_modules
+          nm() { S=$1; shift; node --max-old-space-size=5000 --import $H/scratch-sweep/stub.mjs --import $H/node_modules/tsx/dist/loader.mjs $H/scratch-sweep/$S $M "$@"; }
+          A='"ballast":"ballast","trackBallast":"apart"'
+          case $T in
+            tests) npx vitest run test/train-supports.test.ts test/lego-stacks.test.ts test/grades.test.ts > $O/fix.txt 2>&1 || true; cp test/train-supports.test.ts $M/test/; (cd $M && npx vitest run test/train-supports.test.ts > $O/main.txt 2>&1) || true;;
+            gc1) n gc.mts '^helix' > $O/fix.txt 2>&1 & nm gc.mts '^helix' > $O/main.txt 2>&1 & wait;;
+            gc2) n gc.mts '^(over|cross.*, [02] )' > $O/fix.txt 2>&1 & nm gc.mts '^(over|cross.*, [02] )' > $O/main.txt 2>&1 & wait;;
+            gc3) n gc.mts '^(?!helix|over|cross.*, [02] )' > $O/fix.txt 2>&1 & nm gc.mts '^(?!helix|over|cross.*, [02] )' > $O/main.txt 2>&1 & wait;;
+            coupons) n f4.mts > $O/fix.txt 2>&1 & nm f4.mts > $O/main.txt 2>&1 & wait;;
+            xyard) nm sweep.mts $O/apart "{$A}" 2 9999 '^X yard' & nm sweep.mts $O/none '{"ballast":"none"}' 2 9999 '^X yard' & wait;;
+            dump3) nm sweep.mts $O/b '{"ballast":"ballast"}' 2 9999 '^Wide switched triple parallel curve section$';;
+            dump5) nm sweep.mts $O/a "{$A,\"printBedX\":150,\"printBedY\":150}" 2 9999 '^Double pass-through turnout R72 right$';;
+          esac
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "out-${{ matrix.v }}-${{ matrix.shard }}", path: "out-*/**/*.json" }
+        with: { name: "out-${{ matrix.t }}", path: "out-*/**/*" }
