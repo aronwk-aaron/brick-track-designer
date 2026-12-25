@@ -64,6 +64,10 @@ describe('two tracks that meet end to end inside a part', { timeout: 900000 }, (
     expect([...skewMeets(pair(90.001071, true))]).toEqual([0]);
     expect([...skewMeets(pair(0, true))]).toEqual([]);
     expect([...skewMeets(pair(0.001071, false))]).toEqual([]);
+    // (without ballast, where one starts at the other's end too)
+    expect([...skewMeets(pair(0.001071, false), true)]).toEqual([0]);
+    expect([...skewMeets(pair(0, false), true)]).toEqual([]);
+    expect([...skewMeets(pair(45, false), true)]).toEqual([]);
     expect([...skewMeets(pair(45, true))]).toEqual([]);
     expect([...skewMeets([at('a', 0, 0, 0.001071), at('b', 0, 0, 0.001071)])]).toEqual([]);
   });

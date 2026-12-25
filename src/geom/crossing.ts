@@ -239,13 +239,17 @@ const SQUARE_NEAR = 0.1;
  * out along its own track, they lie a rounding apart, and what's between them is a sheet of no thickness across the part.
  * Found only there: none on ballast where the one starts at the other's end, nor at a real slant (22.5, 45 degrees),
  * where running on moved a set's cuts for nothing.
+ * starts: (without ballast) also a route whose end meets another's start, the two one line: the same sheet there, up
+ * the bed and across both rails ('Double pass-through crossover R40, left', two of its straights drawn in two lengths
+ * 0.003 degrees off the axis: most of its edges shared by more than two triangles).
  */
-export function skewMeets(routes: Route[]): Set<number> {
+export function skewMeets(routes: Route[], starts = false): Set<number> {
   const out = new Set<number>(), ends = routes.map((rt) => routePose(rt, routeLength(rt)));
   ends.forEach((e, i) => {
     const off = Math.abs(e[2] - 90 * Math.round(e[2] / 90));
     if (!routes[i].segments.length || off < 1e-7 || off > SQUARE_NEAR) return;
-    if (ends.some((q, j) => j > i && routes[j].segments.length && Math.hypot(e[0] - q[0], e[1] - q[1]) < 0.01 && Math.abs(((((e[2] - q[2]) % 360) + 360) % 360) - 180) < 0.5)) out.add(i);
+    if (starts && routes.some((q, j) => j !== i && q.segments.length && Math.hypot(e[0] - q.start[0], e[1] - q.start[1]) < 0.01 && Math.abs((((e[2] - q.start[2] + 180) % 360) + 360) % 360 - 180) < 0.5)) out.add(i);
+    else if (ends.some((q, j) => j > i && routes[j].segments.length && Math.hypot(e[0] - q[0], e[1] - q[1]) < 0.01 && Math.abs(((((e[2] - q[2]) % 360) + 360) % 360) - 180) < 0.5)) out.add(i);
   });
   return out;
 }
@@ -293,10 +297,10 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
   const x: CrossingExtras = { ...x0, innerEnds: joined };
   // (ends that run on into another route's end, or a loop's own: its bed runs on through there, no rim across it)
   const runOn = joinedEnds(routes);
-  // (on ballast, one track running on into another's end a hair off square: on FUSE_ON past it too, as a piece of one track into
+  // (one track running on into another's end a hair off square: on FUSE_ON past it too, as a piece of one track into
   // the next (x.fuse). The bed and ballast, 68 to 96 mm across, had a sheet of no thickness between the two there
   // ('Double turnout R56 and R40', its two straights set 0.001 degrees off the axis))
-  const skew = o.ballast && o.ballast !== 'none' ? skewMeets(routes) : new Set<number>();
+  const skew = skewMeets(routes, !o.ballast || o.ballast === 'none');
   // (a route's sweep from a to b; at an end in x.fuse, on FUSE_ON past it along its last segment, a piece of its own:
   // the route's own sweep as ever, so its faces are as they were up to its end)
   // (its piece past the end alone, from FUSE_ON back: none where it isn't fused)
@@ -1215,7 +1219,11 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       // RAIL_ROOT short of the joint: ended on it, its face lay on the connector's back, and the cells cut from the piece
       // read back with a sheet of no thickness there ('Wide switched triple parallel curve section', its fan's seam))
       const runs = runOn.has(`${i0}:${k > 0 ? 'start' : 'end'}`);
-      if (runs && hollowOn(e, k > 0 ? e[2] : e[2] + 180)) continue;
+      if (runs && hollowOn(e, k > 0 ? e[2] : e[2] + 180)) {
+        // (a hair off square (skewMeets), on into the next one's hollow, as its bed runs on: a sheet was left standing between the two)
+        if (k < 0 && skew.has(i0) && (!sleepered || zones[i].some(([, b]) => b >= L))) bed = bed.add(s.w.CrossSection.square([2 * hw, 2 * FUSE_ON], true).rotate(e[2]).translate([e[0], e[1]]));
+        continue;
+      }
       const big = 4 * (L + lenOf[i0]);
       // the half-plane beyond the cut, in the end's frame (+y into the route at the start)
       const keep = s.w.CrossSection.square([2 * big, big]).translate([-big, runs ? RAIL_ROOT : cutAt(k)]).rotate(k > 0 ? 0 : 180).rotate(e[2]).translate([e[0], e[1]]);
