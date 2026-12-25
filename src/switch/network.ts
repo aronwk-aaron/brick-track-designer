@@ -189,6 +189,8 @@ export function networkSplits(s: Scad, routes: Route[], sol: Solution, p: BasePa
   // left with none by its neighbours; then built in the design's order)
   // (a three-way with a lever to each blade (threeWayLevers 2): planned and built as two sets at the one toe, each one
   // blade's with its own slider and lever on its own side; blade: which, else undefined)
+  // (sprungAt: the three-ways on one slider whose blades are sprung though others were asked for)
+  const sprungAt: string[] = [];
   const prepOf = (gr: (typeof groups)[number], blade: 0 | 1 | undefined) => {
     const sp = sol.splits[gr.main];
     const [i, j] = sp.routes, j2 = gr.kids.length ? sol.splits[gr.kids[0]].routes[1] : -1;
@@ -252,6 +254,7 @@ export function networkSplits(s: Scad, routes: Route[], sol: Solution, p: BasePa
     const p0 = ed?.nail && !C ? { ...p1, throwNail: true, nailNoSpring: true } : p1;
     // (a three-way on one slider: sprung blades, whatever was asked for)
     const one = three && blade === undefined ? oneSliderSprung(p0) : { p: p0, changed: false };
+    if (one.changed) sprungAt.push(studsAt(gr.main).replace(' (studs)', ''));
     const pg = sprungOnGrid(gw ? { ...one.p, grid: gridIn(P, gw) } : one.p);
     const choose = (keep: Pt[][]) => {
       let pp = pg.p, plan = switchPlan(rts, [used], pp, 1, foreign, keep), how: 'rigid' | 'tines' | 'angled' | undefined = pg.angled ? 'angled' : undefined;
@@ -269,7 +272,7 @@ export function networkSplits(s: Scad, routes: Route[], sol: Solution, p: BasePa
       return { pp, plan, how };
     };
     const c0 = choose([]);
-    return { gr, blade, sp, i, j, j2, P, A, B, rts, three, own, ed, foreign, blockedOf, specOf, choose, sprungOne: one.changed, keep: [] as Pt[][], how: c0.how, gm: undefined as { plan: SwitchPlan; gm: ReturnType<typeof switchGeometry> } | undefined, alone: !blockedOf(c0.plan), st: { tside, over, used, plan: c0.plan, pp: c0.pp } };
+    return { gr, blade, sp, i, j, j2, P, A, B, rts, three, own, ed, foreign, blockedOf, specOf, choose, keep: [] as Pt[][], how: c0.how, gm: undefined as { plan: SwitchPlan; gm: ReturnType<typeof switchGeometry> } | undefined, alone: !blockedOf(c0.plan), st: { tside, over, used, plan: c0.plan, pp: c0.pp } };
   };
   const preps = groups.flatMap((gr) => {
     const halves = twoLevers(p) && gr.kids.length ? [prepOf(gr, 0), prepOf(gr, 1)] : [];
@@ -318,7 +321,6 @@ export function networkSplits(s: Scad, routes: Route[], sol: Solution, p: BasePa
   // (a note, not ringed on the plan as a problem: the places not in studsAt's words)
   const rigidAt = preps.filter((q) => q.how === 'rigid').map((q) => studsAt(q.gr.main).replace(' (studs)', ''));
   if (rigidAt.length) warnings.push(`some points' blades are rigid: the chosen shape's plate doesn't fit beside the other track's rails or the next points' blades there (the points at ${rigidAt.slice(0, 4).join('; ')}${rigidAt.length > 4 ? ' …' : ''}, in studs)`);
-  const sprungAt = preps.filter((q) => q.sprungOne).map((q) => studsAt(q.gr.main).replace(' (studs)', ''));
   if (sprungAt.length) warnings.push(oneSliderSaid(sprungAt));
   const angledAt = preps.filter((q) => q.how === 'angled').map((q) => studsAt(q.gr.main).replace(' (studs)', ''));
   if (angledAt.length) warnings.push(`some points' sprung blades are on thinner plates (2.3 mm), their slider over the studs: at an angle to the baseplate grid it can't lie between them (the points at ${angledAt.slice(0, 4).join('; ')}${angledAt.length > 4 ? ' …' : ''}, in studs; Underside lined up with: The track itself keeps the full plates)`);
