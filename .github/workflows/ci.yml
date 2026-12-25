@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       max-parallel: 9
       matrix:
-        t: [tests, gc1, gc2, gc3, helix]
+        t: [d3, d5, plan]
     steps:
       - uses: actions/checkout@v7
         with: { ref: "${{ github.event.pull_request.head.sha }}", fetch-depth: 0 }
@@ -37,6 +37,9 @@ jobs:
             gc3) n gc.mts '^(?!helix|over|cross.*, [02] )' > $O/fix.txt 2>&1 & nm gc.mts '^(?!helix|over|cross.*, [02] )' > $O/main.txt 2>&1 & wait;;
             coupons) n f4.mts > $O/fix.txt 2>&1 & nm f4.mts > $O/main.txt 2>&1 & wait;;
             xyard) nm sweep.mts $O/apart "{$A}" 2 9999 '^X yard' & nm sweep.mts $O/none '{"ballast":"none"}' 2 9999 '^X yard' & wait;;
+            d3) cp -r scratch-sweep/v/d3/. $M/; nm d3.mts > $O/d3.txt 2>&1;;
+            d5) cp -r scratch-sweep/v/d5/. $M/; nm d5.mts > $O/d5.txt 2>&1;;
+            plan) L='{"ballast":"none"};{"ballast":"ballast"};{};{"ballast":"buddy"}'; nm plan.mts $O/main.json "$L" '.' > $O/log 2>&1; cp -r scratch-sweep/v/f2/. $M/; nm plan.mts $O/f2.json "$L" '.' >> $O/log 2>&1;;
             helix) for v in '{}' '{"ballast":"ballast"}' "{$A}" "{$A,\"printBedX\":150,\"printBedY\":150}" '{"ballast":"buddy"}'; do k=$((k+1)); n sweep.mts $O/f$k "$v" 2 9999 '^Helix|^Grade up'; nm sweep.mts $O/m$k "$v" 2 9999 '^Helix|^Grade up'; done;;
             dump3) nm sweep.mts $O/b '{"ballast":"ballast"}' 2 9999 '^Wide switched triple parallel curve section$';;
             dump5) nm sweep.mts $O/a "{$A,\"printBedX\":150,\"printBedY\":150}" 2 9999 '^Double pass-through turnout R72 right$';;

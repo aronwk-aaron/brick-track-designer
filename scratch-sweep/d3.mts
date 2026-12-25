@@ -1,0 +1,3 @@
+const [R] = process.argv.slice(2); const { kernel } = await import(R + '/src/geom/kernel.ts'); const { buildDesign } = await import(R + '/src/app/build.ts'); const { TEMPLATES } = await import(R + '/src/app/design.ts'); const w = await kernel();
+const d: any = structuredClone(TEMPLATES['Wide switched triple parallel curve section']); d.options = { ...d.options, ballast: 'ballast' };
+const b = buildDesign(w, d); console.log(b.pieces.length); for (const j of (globalThis as any).__j) console.log(j[0], j[1], j[2], j[3]?.slice(0, 300), j[4].split('\n').slice(2, 9).map((l: string) => l.trim().replace(/\/home.*\//, '')).join(' < '));
