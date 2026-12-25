@@ -443,6 +443,38 @@ export function networkSplits(s: Scad, routes: Route[], sol: Solution, p: BasePa
     }
   }
   for (let k = warnings.length - 1; k >= 0; k--) if (warnings[k] === '') warnings.splice(k, 1);
+  // (a lever with no clear place, said, stays where it is; but not with its housing on another set's blade, which then
+  // couldn't go in: without ballast, the X yard's centre lever on the diagonal stood in the blade beside it (76 mm3).
+  // There, the nearest place that's in the way as it was but off every blade)
+  if (preps.length > 1 && failedAt.size) {
+    const W = s.w, c = p.pointClearance;
+    const blades = new Map<(typeof preps)[number], ReturnType<typeof W.CrossSection.union> | undefined>();
+    const bladesOf = (o: (typeof preps)[number]) => {
+      if (!blades.has(o)) { const f = o.st.pp.mechStyle === 'plates' ? fdbFootprint(o.st.plan).plates : []; blades.set(o, f.length ? W.CrossSection.union(f.map((r) => s.polygon(r.map((pt) => poseToWorld(o.P, pt) as [number, number])))) : undefined); }
+      return blades.get(o);
+    };
+    /** Does a set's lever's housing (its ears, room mm round them) stand on another set's blades, wherever they are? */
+    const onBlades = (q: (typeof preps)[number], pl: SwitchPlan, room: number) => {
+      const d = pl.setData[0], g = switchGlobals(pl.p), hx = 4 + room, hy = 2.3 + c + g.leverEarT + room;
+      const at = s.polygon(([[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]] as Pt[]).map(([x, y]) => poseToWorld(q.P, [d.leverX + x, d.leverY + y]) as [number, number]));
+      return preps.some((o) => o !== q && o.gr !== q.gr && Math.hypot(o.P[0] - q.P[0], o.P[1] - q.P[1]) < 300 && (bladesOf(o)?.intersect(at).area() ?? 0) > 0.5);
+    };
+    for (const q of failedAt.keys()) {
+      const { own, ed, rts, foreign, P, blockedOf, specOf, st, keep } = q;
+      if (ed?.leverOffset !== undefined || !onBlades(q, st.plan, 0)) continue;
+      // (its slider under other track where it can't go, as it is: so it may be there)
+      const was = !!st.plan.sets[0].under && !st.plan.sets[0].underOk, ka = armAt.get(q)!, sides = own === 'left' || own === 'right' ? [st.tside] : [st.tside, -st.tside], out0 = st.over.leverOffset ?? st.pp.leverOffset;
+      arms[ka] = [[1e9, 1e9], [1e9, 1e9]];
+      const tries = Array.from({ length: 11 }, (_, k) => 8 * k).flatMap((ex) => (st.pp.mechStyle === 'plates' && ed?.throwShift === undefined ? [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5] : [0]).flatMap((sh) => sides.map((sd) => ({ ex, sh, sd }))));
+      for (const { ex, sh, sd } of tries) {
+        const o2 = { ...st.over, ...(sh && { throwShift: sh }), ...(ex && { leverOffset: out0 + ex }) }, used = specOf(o2, sd), pl = switchPlan(rts, [used], st.pp, 1, foreign, keep);
+        if ((!was && ex && pl.sets[0].under && !pl.sets[0].underOk) || blockedOf(pl) || !postsFar(pl) || inWay(pl, foreign, P, ed?.leverAt !== undefined) === 'lever' || onBlades(q, pl, c + 1)) continue;
+        Object.assign(st, { tside: sd, over: o2, used, plan: pl });
+        break;
+      }
+      arms[ka] = armOf(st.plan, P);
+    }
+  }
   // (blades on top: two points' throws that run into each other, as a double slip's middle points' sliders cross under
   // its crossing, can't both move: no room for a throw there. Nail switches (Points with no room for a throw), their
   // sliders only under their own points; else said)
