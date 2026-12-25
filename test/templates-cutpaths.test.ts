@@ -62,7 +62,7 @@ describe('cut paths: the R104 switch as the modular kit cuts it', { timeout: 600
     const term = parts.find((p) => p.name === (found[3][1] as string[])[0])!;
     expect(term.box[0]).toBeCloseTo(-0.2, 2); expect(term.box[2]).toBeCloseTo(4, 1);
     // (and detach 2 up to the centre line beside it, but for the half of the peg on it that stands in the terminator's clip, from 29 to 38 studs along; past that the track's end connector, whole, is its)
-    expect(bed(parts.find((p) => p.name === d2)!.p, 29, 38)[2]).toBeCloseTo(0.255, 2);
+    expect(bed(parts.find((p) => p.name === d2)!.p, 29, 38)[2]).toBeCloseTo(0.2375, 3);
     expect(studsCut(d, b)).toEqual([]);
   });
   it('the studs are all there, whole: as many with the paths as without', async () => {

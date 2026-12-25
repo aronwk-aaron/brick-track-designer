@@ -113,8 +113,9 @@ describe('the kits\' parts are the library\'s modules', { timeout: 900000 }, () 
     expect(far.length).toBe(2);
     const [left, right] = far.sort((p, q) => bed(p)[0] - bed(q)[0]);
     // (from 29 to 38 studs along; past that the straight's end connector, whole, is the left one's)
-    // (but for the peg on the one, half of it in the other's clip, and the clip's tab on the other: 2 and 1.6 mm)
-    expect(bed(left, 29, 38)[2]).toBeCloseTo(0.255, 2);
+    // (but for the peg on the one, half of it in the other's clip, and the clip's tab on the other: 1.9 and 1.6 mm, the peg
+    // narrower down there than at its top, as an ordinary track end's)
+    expect(bed(left, 29, 38)[2]).toBeCloseTo(0.2375, 3);
     expect(bed(right, 29, 38)[0]).toBeCloseTo(-0.2, 2);
   });
 });

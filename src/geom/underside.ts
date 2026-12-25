@@ -11,6 +11,10 @@ import { bodyCount } from './kernel';
 import { STUD, type Track } from './track';
 
 export const BOTTOM_WALL = 1.39, TUBE_OD = 6.51, TUBE_ID = 4.8, ANTISTUD_FIT = -0.09, POST_D = 3;
+/** (mm) A cut part's rim isn't put where it would be thinner than this (edgeGrip). */
+const RIM_THIN = 0.2;
+/** (mm2) A hair of rim (rimHairs) is smaller than this: a peg's or a socket's is 1 at most. */
+const HAIR = 3;
 /** How the underside grips the baseplate's studs: tubes along the edges and every 4 studs, a tube at every corner, or a square cell for each stud. */
 export type Grip = 'edges' | 'all' | 'cells';
 /**
@@ -250,6 +254,16 @@ export function hollowGrid(s: Scad, t: Track, cav: CS, wd: (lx: number, ly: numb
   return { cut, tubes: shapes.length ? W.CrossSection.union(shapes).intersect(cav) : undefined, grips };
 }
 
+/** The bits of a rim (in plan) thinner than RIM_THIN, each on its own: beside a peg or in a clip's socket, some 1 mm2 each (a corner's tip is under 0.05). */
+function rimHairs(rim: CS): CS[] {
+  const thick = (c: CS) => c.offset(-RIM_THIN / 2, 'Miter', 4), of = (c: CS) => { const t = thick(c); return { t, left: t.isEmpty() ? c : c.subtract(t.offset(RIM_THIN / 2 + 0.002, 'Miter', 4)) }; };
+  // (a spike of no area in the outline, and it grows smaller to nothing at all, the whole rim taken for a hair: the spike
+  // out first. And only what is as thin and as small as a hair taken)
+  let q = of(rim);
+  if (q.t.area() < rim.area() / 2) q = of(rim.simplify(1e-6));
+  return q.left.decompose().filter((c) => c.area() > 0.05 && c.area() < HAIR && thick(c).isEmpty());
+}
+
 /**
  * Grip along a cut part's edges: where a piece was cut (for the bed or the
  * baseplates), its new edges had neither the rim nor the anti-stud tubes the
@@ -276,7 +290,11 @@ export function edgeGrip(s: Scad, t: Track, part: Man, gp: [number, number, numb
   // (an outline with a spike of no area in it grew to a NEGATIVE area by that offset, and the rim came out empty: a cut
   // part of the X yard (track3) and of two-crossovers-plates (track9) had no rim at all, their twins theirs. Grown
   // smaller than it was: the spike taken out first)
-  const band = roof.subtract(inner), open = band.subtract(mid), grown = open.offset(0.01, 'Miter', 4);
+  // (nor a hairline of it round a cut's peg or in its clip's socket: the peg widens upward and the socket narrows, 0.08 mm
+  // from half way up the hollow to over it, and the rim, the outline over the hollow drawn down, took both tapers away
+  // there: 2.8 to 3 mm3 of the peg in its clip, twice an ordinary track end's)
+  const band = roof.subtract(inner), open0 = band.subtract(mid), hairs = rimHairs(open0);
+  const open = hairs.length ? open0.subtract(W.CrossSection.union(hairs.map((c) => c.offset(0.005, 'Miter', 4)))) : open0, grown = open.offset(0.01, 'Miter', 4);
   const rim = (grown.area() < open.area() ? open.simplify(1e-6).offset(0.01, 'Miter', 4) : grown).intersect(band);
   const bb = roof.bounds();
   const toG = (x: number, y: number) => worldToPose(gp, [x, y]).map((v) => v / STUD);

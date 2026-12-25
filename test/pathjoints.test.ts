@@ -121,6 +121,11 @@ describe('a cut in track with no ballast, its bed hollow underneath, has its peg
       expect(pegs.length).toBe(3);
       for (const n of pegs) expect(n).toBeGreaterThan(1);
       expect([...overlaps(w, ps, APP), ...mates(w, ps, APP)].join('; ')).toBe('');
+      // (each at an ordinary track end's press, 1.4 to 1.5 mm3: the rim a cut part gets had taken the taper off the peg and
+      // its socket below the hollow's roof, 2.8 to 3 mm3 each)
+      const press = ps.flatMap((p, i) => ps.slice(i + 1).flatMap((q) => p.m.intersect(q.m).decompose().map((x) => x.volume()).filter((v) => v > 1)));
+      expect(press.length).toBeGreaterThan(5);
+      expect(Math.max(...press), 'mm3 a peg shares with its clip').toBeLessThan(1.6);
     } finally { Object.assign(OPTION_DEFAULTS, saved); }
   });
 });
