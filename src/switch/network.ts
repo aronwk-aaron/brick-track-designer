@@ -292,7 +292,7 @@ export function networkSplits(s: Scad, routes: Route[], sol: Solution, p: BasePa
   if (fdb || preps.some((q) => q.st.pp.mechStyle === 'plates')) {
     const W = s.w, c = p.pointClearance;
     // (front: each set's plates from their front on (fdbFront), as they're built, not from its toe: at a part's end the
-    // plates start past the end connector, up to 9 mm on from the toe)
+    // plates start past the end connector, some 6 mm on from the toe)
     const shares = (front: boolean) => { const foot = preps.map((q) => {
       if (q.st.pp.mechStyle !== 'plates') return undefined;
       const f = fdbFootprint(q.st.plan), wd = (r: Pt[]) => r.map((pt) => poseToWorld(q.P, pt) as [number, number]);
