@@ -9,7 +9,7 @@ import { BUFFER_DEFAULTS, bufferStop, LEGO_BUFFER } from '../src/geom/extras';
 import { Scad } from '../src/geom/scad';
 import { DEFAULTS, Track } from '../src/geom/track';
 import { type Design, type DRoute, OPTION_DEFAULTS, type PieceOptions, TEMPLATES, toRoutes } from '../src/app/design';
-import { overlaps, parts, solid } from './assembled.shared';
+import { drop, overlaps, parts, solid } from './assembled.shared';
 
 const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
 
@@ -161,6 +161,22 @@ describe('the OpenSCAD extras', { timeout: 120000 }, () => {
       expect(bare, 'mm2 of the seat with no track over it').toBeLessThan(400);
       // (and each part one solid)
       for (const q of ballast) expect(q.m.decompose().filter((x) => x.volume() > 1).length, `${q.p.name}'s bodies`).toBe(1);
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+  }, 300000);
+  it('ballast printed apart, its seat cut from the track\'s own parts: nothing of the ballast in the track, on a 150 mm bed too', async () => {
+    // (the double pass-through turnout's track15: the kernel's cut of its outline out of track13's ballast left 35 mm3 of
+    // ballast where there was none before it, 6.7 of them in the track)
+    const w = await kernel(), saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const d = structuredClone(TEMPLATES['Double pass-through turnout R72 right']), o = { ...APP, ...d.options, ballast: 'ballast' as const, trackBallast: 'apart' as const, printBedX: 150, printBedY: 150 };
+      clearBuildCache();
+      const near = buildDesign(w, { ...d, options: o }).pieces.filter((p) => { if (/^track/.test(p.name)) for (let k = 0; k < p.positions.length; k += 3) if (Math.hypot(p.positions[k] - 198, p.positions[k + 1] - 45) < 25) return true; return false; });
+      clearBuildCache();
+      const ps = parts(w, near).parts;
+      expect(ps.some((q) => /-ballast$/.test(q.p.name)) && ps.some((q) => /-track$/.test(q.p.name))).toBe(true);
+      expect(overlaps(w, ps, o).filter((q) => /-ballast/.test(q)).join('; ')).toBe('');
+      for (const q of ps) drop(q.m);
     } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
   }, 300000);
   it('a crossover\'s ballast printed apart: its seat has room for the bed the track keeps at its cuts and joints', async () => {
