@@ -127,7 +127,7 @@ export const STAND = {
 /**
  * BrickTracks' Removable Switch Stand's eye (throwBt), as their R104 base "A" has it, sized from their pictures (no
  * drawing): the slider's end, eyeD across, eyeX on past the hole, in the middle row of the sleeper end beside the stock rail, its hole upright for
- * the stand's peg; the stand sits on the two studs either side of it. eyeD: the ring across; hole: its hole (the
+ * the stand's peg; the stand sits on the two studs either side of it. eyeD: the ring across; hole: its round hole (the
  * stand's peg, a LEGO bar's 3.2, with a little fit), btEyeHole over it.
  */
 export const BT_TAB = { eyeD: 8.4, eyeX: 4, hole: 3.3 };

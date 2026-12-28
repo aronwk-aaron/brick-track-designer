@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { buildDesign } from '../src/app/build';
 import { TEMPLATES } from '../src/app/design';
 import { kernel } from '../src/geom/kernel';
-import { goesTogether } from './assembled.shared';
+import { BT_TAB } from '../src/switch/context';
+import { goesTogether, solid } from './assembled.shared';
 
 const box = (P: ArrayLike<number>) => {
   let x0 = Infinity, x1 = -Infinity;
@@ -26,6 +27,31 @@ describe('Throw: BrickTracks switch stand', { timeout: 600000 }, () => {
     expect(x1 - x0).toBeGreaterThan(56);
     expect(b.info.warnings.filter((w) => !/experimental/.test(w))).toEqual([]);
   });
+  // (a round peg just under the set size goes through each eye; one a little over it is held all the way round)
+  for (const [name, more] of [['Left switch (LEGO)', {}], ['Left switch (LEGO)', { ballast: 'ballast' as const, btEyeHole: 3.8 }], ['Three-way R40', {}], ['Three-way R40', { ballast: 'ballast' as const }]] as const)
+    it(`${name}${'ballast' in more ? ' on ballast' : ''}${'btEyeHole' in more ? `, eye hole ${more.btEyeHole}` : ''}: each eye's hole is round, the set size across`, async () => {
+      const w = await kernel(), d = structuredClone(TEMPLATES[name]), hole = 'btEyeHole' in more ? more.btEyeHole : BT_TAB.hole;
+      const thr = buildDesign(w, { ...d, options: { ...d.options, ...more, throwStyle: 'bricktracks' } }).pieces.filter((p) => /-throw$/.test(p.name));
+      const three = name.startsWith('Three-way');
+      expect(thr).toHaveLength(three ? 2 : 1);
+      for (const p of thr) {
+        const m = solid(w, p.positions)!, b = m.boundingBox(), y = (b.min[1] + b.max[1]) / 2;
+        expect(m.decompose()).toHaveLength(1);
+        // (an eye at each end; a three-way's sliders, one each, at the end away from the middle)
+        const ends = [b.min[0] + BT_TAB.eyeX, b.max[0] - BT_TAB.eyeX], eyes = three ? [Math.abs(ends[0]) > Math.abs(ends[1]) ? ends[0] : ends[1]] : ends;
+        expect(m.genus()).toBe(eyes.length);
+        for (const x of eyes) {
+          const peg = (dia: number) => w.Manifold.cylinder(b.max[2] - b.min[2] + 2, dia / 2, dia / 2, 64).translate([x, y, b.min[2] - 1]);
+          expect(m.intersect(peg(hole - 0.03)).volume()).toBeLessThan(0.001);
+          const held = m.intersect(peg(hole + 0.15)), free: number[] = [];
+          for (let a = 0; a < 360; a += 15) {
+            const at = (a * Math.PI) / 180, r = hole / 2;
+            if (held.intersect(w.Manifold.cube([0.3, 0.3, 40], true).translate([x + r * Math.cos(at), y + r * Math.sin(at), b.min[2]])).volume() < 0.01) free.push(a);
+          }
+          expect(free).toEqual([]);
+        }
+      }
+    });
   for (const [name, more] of [['Left switch (LEGO)', {}], ['Right switch (LEGO)', { bladeStyle: 'sprung' as const }], ['Left switch (BrickTracks R104)', { legoTrack: 'print' as const }],
     // (on ballast the slider goes in over the ballast's step; simple blades' tall posts along their groove out to an eye)
     ['Left switch (LEGO)', { bladeStyle: 'simple' as const, ballast: 'ballast' as const }], ['Left switch (BrickTracks R104)', { legoTrack: 'print' as const, bladeStyle: 'simple' as const }], ['Left switch (BrickTracks R104)', { legoTrack: 'print' as const, bladeStyle: 'simple' as const, ballast: 'buddy' as const }]] as const)
