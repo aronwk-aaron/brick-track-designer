@@ -251,9 +251,10 @@ export function slipTrackwork(routes: Route[], sol: Solution, slips: DoubleSlip[
     // (slipLevers 'straight': the lever beside its throw bar, the arm square out from the points, outside, as any switch's;
     // where other track's in the way, the slider runs under it to a lever past it (boxedThrow 'slider'). An X centre's sets
     // too, none thrown by hand (Aaron, 2026-11-20), on whichever side the app finds room: between the diagonals there's
-    // seldom room outside; where there's none on either, it's said)
+    // seldom room outside; where there's none on either, it's said. The four sets at one X centre start at one point, so they
+    // share one key: the first leaves the side open, the next sets it for them all, a side of the app's choosing (either))
     if (opts.straight && st.atX && !was) tw.throw[st.key] = {};
-    else if (opts.straight) tw.throw[st.key] = was?.nail ? { nail: true } : was?.side && was.side !== st.outside ? { awayFrom: [Math.round(st.away[0]), Math.round(st.away[1])] } : { side: st.outside };
+    else if (opts.straight) tw.throw[st.key] = was?.nail ? { nail: true } : was?.side && was.side !== st.outside ? { awayFrom: [Math.round(st.away[0]), Math.round(st.away[1])] } : { side: st.outside, ...(st.atX && { either: true }) };
     else tw.throw[st.key] = st.atX || was?.nail ? { nail: true } : was?.side && was.side !== st.outside ? { awayFrom: [Math.round(st.away[0]), Math.round(st.away[1])], ...off, leverAt: at }
       : { side: st.outside, ...off, leverAt: at };
     // (the check rail on this track that would run on into the blade: ended short of its toe)

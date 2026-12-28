@@ -14,7 +14,7 @@ import type { Pose, Pt, Route } from '../route/route';
 import { poseToWorld, railOffsetOf, railPoint, routeLat, routeLength, routePose, routeSOf, worldToPose } from '../route/route';
 import type { Solution } from '../route/solver';
 import { reversedRoute } from './reverse';
-import { type BaseParams, fdbFootprint, fdbFront, lipFeet, type SetOver, type SetSpec, switchGeometry, switchPlan, type SwitchPlan, thirdRailAt } from './base';
+import { type BaseParams, FDB_ROD_W, fdbFootprint, fdbFront, lipFeet, type SetOver, type SetSpec, switchGeometry, switchPlan, type SwitchPlan, thirdRailAt } from './base';
 import { bladeEdit, gridLever, sharedLead, subRoute, type ThrowEdit, toFrame, twoLevers } from './pieces';
 import { gridIn, oneSliderSaid, oneSliderSprung, sprungOnGrid, switchGlobals } from './context';
 
@@ -415,6 +415,7 @@ export function networkSplits(s: Scad, routes: Route[], sol: Solution, p: BasePa
   };
   // (the levers that found no clear place, and where each one's warning is; where each lever's arm is in the list)
   const failedAt = new Map<(typeof preps)[number], number>(), armAt = new Map<(typeof preps)[number], number>();
+  const asPlanned = new Map(preps.map((q) => [q, { ...q.st }]));
   // (only where some are in another's way does the order matter: then the ones with the fewest clear places first)
   const rooms = preps.map((q) => (inWay(q.st.plan, q.foreign, q.P, q.ed?.leverAt !== undefined) ? room(q) : Infinity));
   preps.map((_, k) => k).sort((a, b) => rooms[a] - rooms[b]).forEach((k) => placeLever(preps[k]));
@@ -441,6 +442,63 @@ export function networkSplits(s: Scad, routes: Route[], sol: Solution, p: BasePa
       arms.length = n0; arms[ka] = armO; armAt.set(o, ka); if (qa !== undefined) { arms[qa] = armQ!; armAt.set(q, qa); }
       warnings.length = nW; failedAt.set(q, wi); failedAt.delete(o);
     }
+  }
+  // (a lever with no clear place on the side worked out for it (a slip's set at an X centre: ThrowEdit.either), without
+  // ballast, where no slider fits under other track: on the other side, between the diagonals, beside the other
+  // diagonal's lever. Too near that one for ARM_GAP, which keeps whole arms apart, so what has to be clear there is looked
+  // at itself: each one's housing and its slider's channel, a wall of WALL mm between them, and off every other set's
+  // blades. A slider that doesn't lie between the baseplate's stud rows needn't move along by whole studs)
+  const WALL = 1;
+  /** What a set's lever takes up, in the design: its housing (the ears), and its slider's channel, from the posts out through the lever's opening; each m bigger. */
+  const leverRoom = (q: (typeof preps)[number], pl: SwitchPlan, m = 0) => {
+    const v = pl.sets[0], dir = v.throwDir, ear = switchGlobals(pl.p).leverEarT, c = pl.p.pointClearance, hw = FDB_ROD_W / 2 + 2 * c;
+    const posts = (v.fdb ?? []).flatMap((f, b) => (b === v.fixed ? [] : [f.post[0]])), far = Math.min(...posts.map((x) => dir * x), dir * v.throwStockX) - v.leverTravel - 4, out = Math.ceil((dir * v.leverX + 10) / 8 - 1e-6) * 8 - 2.4;
+    const box = (x0: number, x1: number, h: number) => s.polygon(([[dir * x0 - m * dir, v.throwY - h - m], [dir * x1 + m * dir, v.throwY - h - m], [dir * x1 + m * dir, v.throwY + h + m], [dir * x0 - m * dir, v.throwY + h + m]] as Pt[]).map((pt) => poseToWorld(q.P, pt) as [number, number]));
+    return s.w.CrossSection.union(box(dir * v.leverX - 4, dir * v.leverX + 4, hw + ear), box(far, out, hw));
+  };
+  const nearTo = (q: (typeof preps)[number]) => preps.filter((o) => o !== q && Math.hypot(o.P[0] - q.P[0], o.P[1] - q.P[1]) < 400);
+  const plateArea = new Map<(typeof preps)[number], ReturnType<typeof s.w.CrossSection.union>>();
+  const platesOf = (o: (typeof preps)[number]) => {
+    if (!plateArea.has(o)) plateArea.set(o, s.w.CrossSection.union(fdbFootprint(o.st.plan).plates.map((r) => s.polygon(r.map((pt) => poseToWorld(o.P, pt) as [number, number])))));
+    return plateArea.get(o)!;
+  };
+  /** The sets near whose blades, wherever they are, a set's lever's housing or slider is in. */
+  const inBlades = (q: (typeof preps)[number], pl: SwitchPlan, m = 0) => { const a = leverRoom(q, pl, m); return nearTo(q).filter((o) => o.gr !== q.gr && o.st.pp.mechStyle === 'plates' && a.intersect(platesOf(o)).area() > 0.05); };
+  for (const [q, wi] of [...failedAt]) {
+    const { ed, rts, foreign, P, blockedOf, specOf, st, keep } = q;
+    if (!ed?.either || st.pp.mechStyle !== 'plates' || st.plan.p.mechStyle !== 'plates') continue;
+    const ka = armAt.get(q)!, armQ = arms[ka], gone: [[number, number], [number, number]] = [[1e9, 1e9], [1e9, 1e9]];
+    const was = { st: preps.map((o) => ({ ...o.st })), arms: [...arms], armAt: new Map(armAt), failedAt: new Map(failedAt), warnings: [...warnings] };
+    const fine = st.pp.bladeStyle !== 'sprung' || switchGlobals(st.pp).bedTop > PLATE_H + 0.01 ? Array.from({ length: 101 }, (_, k) => (k - 50) / 10) : Array.from({ length: 11 }, (_, k) => k - 5);
+    const shifts = fine.sort((a, b) => Math.abs(a) - Math.abs(b) || b - a), sd = -st.tside, rest = asPlanned.get(q)!.over;
+    const others = s.w.CrossSection.union(nearTo(q).filter((o) => !o.st.plan.sets[0].nail).map((o) => leverRoom(o, o.st.plan)));
+    const place = () => {
+      for (const sh of shifts) for (const off of [0, undefined]) {
+        const o2 = { ...rest, ...(sh && { throwShift: sh }), ...(off !== undefined && { leverOffset: off }) }, used = specOf(o2, sd), pl = switchPlan(rts, [used], st.pp, 1, foreign, keep);
+        if (blockedOf(pl) || !postsFar(pl) || pl.sets[0].under || inWay(pl, foreign, P) === 'train') continue;
+        if (leverRoom(q, pl, WALL).intersect(others).area() > 1e-3 || inBlades(q, pl, WALL).length) continue;
+        Object.assign(st, { tside: sd, over: o2, used, plan: pl });
+        return true;
+      }
+      return false;
+    };
+    arms[ka] = gone;
+    if (!place()) { arms[ka] = armQ; continue; }
+    arms[ka] = armOf(st.plan, P); plateArea.clear();
+    // (the levers moved out of its way, where it was: back where they'd have been without it)
+    const moved = nearTo(q).filter((o) => { const p0 = asPlanned.get(o)!; return !failedAt.has(o) && o.st.over.throwShift !== p0.over.throwShift && segGap(armOf(p0.plan, o.P), armQ) < ARM_GAP; });
+    for (const o of moved) { arms[armAt.get(o)!] = gone; Object.assign(o.st, asPlanned.get(o)!); placeLever(o); }
+    // (and still clear of them there, each with a place; else all as it was)
+    if (!moved.some((o) => failedAt.has(o)) && !inBlades(q, st.plan, WALL).length) { warnings[wi] = ''; failedAt.delete(q); continue; }
+    preps.forEach((o, k) => Object.assign(o.st, was.st[k]));
+    arms.splice(0, arms.length, ...was.arms); warnings.splice(0, warnings.length, ...was.warnings);
+    for (const [m, w0] of [[armAt, was.armAt], [failedAt, was.failedAt]] as const) { m.clear(); for (const [o, n] of w0) m.set(o, n); }
+    plateArea.clear();
+  }
+  // (still none: where its housing or its slider is in the next points' blades, that they can't be put together as built)
+  for (const [q, wi] of failedAt) {
+    const at = warnings[wi] && !q.st.plan.sets[0].nail && q.st.pp.mechStyle === 'plates' ? [...new Set(inBlades(q, q.st.plan).map((o) => studsAt(o.gr.main)))] : [];
+    if (at.length) warnings[wi] += `. It stands in the blade of the points at ${at.join(' and ')} as built: the two can't be put together`;
   }
   for (let k = warnings.length - 1; k >= 0; k--) if (warnings[k] === '') warnings.splice(k, 1);
   // (blades on top: two points' throws that run into each other, as a double slip's middle points' sliders cross under

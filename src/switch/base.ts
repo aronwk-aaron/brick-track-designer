@@ -110,6 +110,8 @@ const frags = (r: number) => Math.ceil(Math.max(Math.min(360 / 12, (r * 2 * Math
 // ---------- the plate-style blades: where their pins and posts go ----------
 // (the plate's sizes; see switchGeometry's plate-style section)
 const FDB = { plateT: 1.6, plateW: 10, pivotIn: 7, pinD: 4, discR: 5, postD: 2.2, rodW: 4 };
+/** The slider's width (mm): its lever's as wide, with the clearance (network.ts: what a lever takes up). */
+export const FDB_ROD_W = FDB.rodW;
 /**
  * the sprung blades (bladeStyle 'sprung'): the plate 3 mm
  * thick with a flat, closed top, turning on a LEGO stud (a blind hole
