@@ -462,6 +462,17 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
     lo2 = -half - Math.floor((-half - lo2) / STUD + 1e-9) * STUD; hi2 = half + Math.floor((hi2 - half) / STUD + 1e-9) * STUD;
     return [lo2, hi2];
   };
+  /**
+   * (Does route k, the nearest of it to a tie at P at s, end before it gets to the tie's line, and clear of it: its end
+   * further off than an end connector's room, which stops a tie by itself (inEndBox)? Not at an end inside the piece, where
+   * the track goes on as another route)
+   */
+  const endsShort = (P: Pose, r2: Route, k: number, s2: number): boolean => {
+    const at = routePose(r2, s2), y = worldToPose(P, [at[0], at[1]])[1], ahead = y > 0 !== Math.cos(((at[2] - P[2]) * Math.PI) / 180) > 0;
+    if (x.innerEnds?.has(`${k}:${ahead ? 'end' : 'start'}`)) return false;
+    const e = routePose(r2, ahead ? routeLength(r2) : 0), ye = worldToPose(P, [e[0], e[1]])[1];
+    return ye * y > 0 && Math.abs(ye) >= c.sleeperW / 2 + BED_END + 2;
+  };
   /** (a long tie on route i at v: its reach across, from the left of every track it runs under to the right) */
   const longTie = (i: number, v: number, beside: [number, number][] = []): [number, number] => {
     const rt = routes[i], P = routePose(rt, v), q = [P[0], P[1]] as Vec2, half = lenOf[i] / 2;
@@ -476,6 +487,10 @@ export function crossingPiece(s: Scad, routes: Route[], o: CrossingOptions = CRO
       // side, away from it, into the next part's sleepers: 435 to 727 mm3 on the T-junction of R104 and R120. That track
       // has its own sleepers, as it had. Reaching under it too, as under one drawn this way, would make bigger parts)
       if (!scadParity() && Math.cos(((P[2] - routePose(r2, sk)[2]) * Math.PI) / 180) < 0) continue;
+      // (nor one that ends before the tie's line gets to it: what's there is the next part's track, on its own sleepers. Its
+      // nearest point is still well inside it where it runs at a slant to the tie's own, and the tie went on under where it
+      // would have been: 1565 mm3 in the next part, on the T-junction of R40 and R56 cut for a 150 mm bed)
+      if (!scadParity() && endsShort(P, r2, k, sk)) continue;
       const off = -lat / Math.cos((dh * Math.PI) / 180);
       lo = Math.min(lo, off - lenOf[k] / 2); hi = Math.max(hi, off + lenOf[k] / 2);
       beside.push([off - lenOf[k] / 2, off + lenOf[k] / 2]);
