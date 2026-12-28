@@ -175,7 +175,9 @@ export function railCrossings(s: Scad, routes: Route[], G: number, f: CutFrame, 
     // (its own rails' offset, mixed gauges)
     for (const o of [-railOffsetOf(rt, G), railOffsetOf(rt, G)]) {
       let prev = f.toLocal(railPoint(rt, 0, o))[1];
-      for (let sx = step; sx <= len + 1e-9; sx += step) {
+      // (to the very end, its last step a short one: a rail crossing the cut in it was missed, and cut plain, in one block of
+      // a big layout, while the block across the cut, its stretch of the route another length, gave it its half of a joint)
+      for (let sx = step; sx < len + step - 1e-9; sx += step) {
         const v = f.toLocal(railPoint(rt, Math.min(sx, len), o))[1];
         if ((prev < 0) !== (v < 0)) {
           let a = sx - step, b = Math.min(sx, len);
