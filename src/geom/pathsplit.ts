@@ -17,6 +17,12 @@ import { railOffsetOf, routeLength, routePose } from '../route/route';
 const STEP = 8;
 /** What running along a part's edge, two studs or less in from it, costs (a stud's worth of cut is 1). */
 const STRIP = 3;
+/**
+ * What running through a rail-end tongue joint an earlier cut made costs, and how near one that is (mm: half its 8 mm square's
+ * diagonal): only where there's no way round. The joint is two parts' room and tongues; cut again down its middle, half of
+ * one tongue was left on a third part, in the rail of the part across the first cut (14 mm3, a yard's switch).
+ */
+const JOINT = 40, JOINT_R = 5.7;
 
 /** Where no cut may go: within r of (x, y); r: for a stepped cut's edge (22 mm unless given), rLine: for a straight cut across the piece (32 mm unless given). */
 export type Keep = [number, number, number?, number?];
@@ -156,7 +162,8 @@ export function pathSplit(s: Scad, m: Man, routes: Route[], railG: number, avoid
     const strip = [1, -1].some((sg) => cellOff(sg) && (!cellOff(3 * sg) || !cellOff(5 * sg)));
     // (through thin ballast, where no axle fits across: dearer, when the joints are axles)
     const thin = axles && !(thickAt([mid[0] + nrm[0], mid[1] + nrm[1]]) && thickAt([mid[0] - nrm[0], mid[1] - nrm[1]]));
-    return 1 + bias + (strip ? STRIP : 0) + (thin ? THIN : 0);
+    const joint = (o.taken ?? []).some((q) => !q[2] && segDist([q[0], q[1]], a, b) < JOINT_R);
+    return 1 + bias + (strip ? STRIP : 0) + (thin ? THIN : 0) + (joint ? JOINT : 0);
   };
   // Dijkstra over the grid nodes and the way the path last went (a turn costs
   // more: a cut with as few steps as it can, not a staircase of little
