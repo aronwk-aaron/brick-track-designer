@@ -4,6 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { type Design, OPTION_DEFAULTS, slipCrossover, slipXYard, TEMPLATES, toRoutes } from '../src/app/design';
 import { solve } from '../src/route/solver';
 import { findDoubleSlips, slipTrackwork, underHand } from '../src/switch/dslip';
+import { kernel } from '../src/geom/kernel';
+import { Scad } from '../src/geom/scad';
+import { BASE_DEFAULTS } from '../src/switch/base';
+import { networkSplits } from '../src/switch/network';
+import type { ThrowEdit } from '../src/switch/pieces';
 
 // (solved as the build solves it: its check rails as long as the options make them)
 const found = (d: Design) => { const o = { ...OPTION_DEFAULTS, ...d.options }, routes = toRoutes(d), sol = solve(routes, { gauge: 40, step: 0.5, flangeway: o.flangeway, checkRailLen: o.checkRailLen, checkRailW: o.checkRailW }), ds = findDoubleSlips(routes, sol); return { routes, ds, tw: slipTrackwork(routes, sol, ds), ref: slipTrackwork(routes, sol, ds, { reference: { edge: 32 } }) }; };
@@ -76,5 +81,20 @@ describe('double slips found in plain routes', () => {
     const facing = Object.entries(tw.throw).filter(([, v]) => (v as { leverOffset?: number }).leverOffset === 8).map(([k]) => k);
     expect(facing.length).toBeGreaterThan(0);
     for (const k of facing) expect(ref.throw[k]).toEqual(tw.throw[k]);
+  });
+  // (without ballast no slider fits under other track: at the X's centre two of the four levers had no clear place on the
+  // side worked out for them, and stood in the moving blades of the tracks' points beside them)
+  it('the X yard without ballast: the centre levers stand between the diagonals; on a side set by hand with no room, it\'s said', { timeout: 300000 }, async () => {
+    const w = await kernel(), routes = toRoutes(slipXYard(4)), o = { ...OPTION_DEFAULTS, ...slipXYard(4).options }, sol = solve(routes, { gauge: 40, step: 0.5, flangeway: o.flangeway, checkRailLen: o.checkRailLen, checkRailW: o.checkRailW });
+    const tw = slipTrackwork(routes, sol, findDoubleSlips(routes, sol), { straight: true }), key = (q: [number, number]) => `${Math.round(q[0])},${Math.round(q[1])}`, centre = '192,832';
+    const plan = (hand?: ThrowEdit) => networkSplits(new Scad(w), routes, sol, { ...BASE_DEFAULTS, pointBlades: 1, mechStyle: 'plates', bladeStyle: 'sprung' }, (q) => (tw.points[key(q)] as { toe?: number } | undefined)?.toe ?? 0,
+      (q) => { const { toe: _toe, ...pt } = (tw.points[key(q)] ?? {}) as { toe?: number }; return { ...(tw.throw[key(q)] as ThrowEdit | undefined), ...(hand && key(q) === centre && hand), ...pt } as ThrowEdit; }, true, true);
+    expect(tw.throw[centre]).toEqual({ side: 'right', either: true });
+    const lever = /lever of the points/, own = plan(), at = own.levers.filter((l) => key(l.toe) === centre).map((l) => l.set.throwDir).sort();
+    expect(own.warnings.filter((q) => lever.test(q))).toEqual([]);
+    expect(at).toEqual([-1, -1, 1, 1]);
+    const said = plan({ side: 'right', either: false }).warnings.filter((q) => lever.test(q));
+    expect(said).toHaveLength(2);
+    for (const q of said) expect(q).toMatch(/at 24, 104 \(studs\) .*It stands in the blade of the points at (16|32), 104 \(studs\) as built: the two can't be put together/);
   });
 });
