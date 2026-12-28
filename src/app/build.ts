@@ -1941,11 +1941,13 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
       // (half an end connector cut off down the middle of its track, 371 mm3 of a three-way's, was left loose: no part
       // touches it, a cut's gap between them. With what filled the gap taken from the piece the parts were cut from, it's
       // one with the part across the cut, if that still fits the bed)
+      // (nor what filled the gap to a third part beside them, or to another bit)
       if (to < 0 && from0) for (let i = 0; i < out.length && to < 0; i++) {
         if (i === from || !near(out[i], cb)) continue;
         if (!counts.has(i)) counts.set(i, bodyCount(out[i]));
         const u = arena(w, () => {
-          const gap = scad.difference(scad.intersection(from0, T(scad.extrude(chip.project().offset(PATH_GAP, 'Miter', 4), 1000), [0, 0, -500])), [out[from]]), u2 = tidy(scad, scad.union([out[i], chip, gap]));
+          const others = [...out.filter((x, k) => k !== i && k !== from && near(x, cb)), ...loose.filter((q) => q.chip !== chip && near(q.chip, cb)).map((q) => q.chip)];
+          const gap = scad.difference(scad.intersection(from0, T(scad.extrude(chip.project().offset(PATH_GAP, 'Miter', 4), 1000), [0, 0, -500])), [out[from], ...others]), u2 = tidy(scad, scad.union([out[i], chip, gap]));
           return bodyCount(u2) === counts.get(i) && fitsBed(u2) ? flat(w, u2) : undefined;
         }, (r) => (r ? [r] : []));
         if (u) { out[i] = u; to = i; }
@@ -3187,7 +3189,9 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
       // (the track on from each far end of a bought switch a part of its own: partedAtSwitches)
       // (pieces of it that don't touch, each a part of its own: a file held two or three loose ones (past a three-way's frogs, the middle track and each branch's end))
       // (a bit a cut left loose: back on the part across the cut, cutContext rehome)
-      parts2 = parts2.length > 1 ? step(() => cx.rehome(parts2, true)) : parts2;
+      // (then looked for again in the parts found to be one but for small bits, as addTrack does: a bit with a stepped cut's gap
+      // round it goes with the part across that gap)
+      parts2 = parts2.length > 1 ? step(() => cx.rehome(cx.rehome(parts2, true), false, body)) : parts2;
       const kept = parts2.filter((m) => m.numTri() > 0).flatMap((m) => partedAtSwitches(b, m)).flatMap((m) => cx.bodies(m, 600)), id = (k: number) => (kept.length > 1 ? `${base + si + 1}-${k + 1}` : `${base + si + 1}`);
       const ff = freeIn ? freeFoot(b) : undefined, standAt = ff ? after.filter((q) => ff.intersect(w.CrossSection.circle(0.05, 8).translate(q)).area() === 0) : after;
       // (what of it is within 3 studs of its far ends: the rest is under the base, where nothing printed is kept, dropInBaseA)
@@ -3308,7 +3312,9 @@ function tiled(b: PieceBuild, name: string, all0: Route[], checks: CheckRail[], 
       // (and a part still too big, or in pieces that don't touch, fitted as addTrack's are: the straight cuts can't
       // always get round a curvy track without running along it)
       // (and the track on from each far end of a bought switch a part of its own: partedAtSwitches)
-      const fit = cx.fitter(cr.routes, holes, taken), parts = step(() => cx.rehome(cx.whole(body, got.filter((m) => m.numTri() > 0).flatMap((m) => step(() => fit(m)))))).flatMap((m) => partedAtSwitches(b, m));
+      // (a bit put back across a stepped cut's gap: of the block's own cells, with their joints cut, not of what it was built with
+      // round them, the next block's rails in it)
+      const cells = got.filter((m) => m.numTri() > 0), fit = cx.fitter(cr.routes, holes, taken), parts = step(() => cx.rehome(cx.rehome(cx.whole(body, cells.flatMap((m) => step(() => fit(m))))), false, scad.union(cells))).flatMap((m) => partedAtSwitches(b, m)).flatMap((m) => cx.bodies(m, 600));
       return { ms: parts.map((m, k) => arena(w, () => ({ ...bake(b, labelled(b, standStuds(b, b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip), after), cr.routes, undefined, `${base + ci + 1}-${k + 1}`)), ...(b.labelOn && { id: `${base + ci + 1}-${k + 1}` }) }), () => [])),
         grips: grips.filter((q) => q[0] > R[0] && q[0] <= R[2] && q[1] > R[1] && q[1] <= R[3]) };
     }, () => []); }, { ms: [], grips: [] }); } catch (err) {
