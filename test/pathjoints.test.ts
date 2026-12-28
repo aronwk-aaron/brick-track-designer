@@ -8,7 +8,7 @@ import { Scad, type Man } from '../src/geom/scad';
 import { DEFAULTS, Track } from '../src/geom/track';
 import { CROSSING_DEFAULTS, crossingPiece } from '../src/geom/crossing';
 import { OPTION_DEFAULTS, type PieceOptions, TEMPLATES, toRoutes } from '../src/app/design';
-import { pathSplit } from '../src/geom/pathsplit';
+import { pathSplit, segDist } from '../src/geom/pathsplit';
 import { cutPiece, pathJoints, spreadSpots } from '../src/geom/cutter';
 import { buildDesign, clearBuildCache } from '../src/app/build';
 import { crossover } from './assembly.shared';
@@ -42,6 +42,22 @@ describe('stepped cuts are joined', { timeout: 120000 }, () => {
         expect(vol(plain.parts) - vol(got.parts)).toBeGreaterThan(300 * got.couplers);
       } else expect(over).toBeLessThan(got.couplers * SNAP.coupler + got.tongues * SNAP.tongue + 0.5);
     });
+});
+
+describe('a stepped cut after another cut', { timeout: 120000 }, () => {
+  // (found: a yard's switch on a 150 mm bed, its frogs' part cut again down through a rail-end tongue joint of the first
+  // cut's: half a tongue was left on the third part, 14 mm3 of it in the rail across the first cut)
+  it('goes round the rail-end tongue joints the first one made, where there is a way', async () => {
+    const w = await kernel(), s = new Scad(w), routes = toRoutes(TEMPLATES['22.5° crossing']), t = new Track(s, { ...DEFAULTS, gaugeStuds: 4 });
+    const m = crossingPiece(s, routes, { ...CROSSING_DEFAULTS, ballast: 'buddy' }), join = { t, joint: 'lego' as const, flatRails: false };
+    const near = (path: [number, number][], q: [number, number]) => Math.min(...path.slice(1).map((p, k) => segDist(q, path[k], p)));
+    const first = pathSplit(s, m, routes, t.c.railOffset, [], 1, 96, { join })!, joint = first.path[Math.floor(first.path.length / 2)];
+    expect(near(first.path, joint)).toBe(0);
+    const got = pathSplit(s, m, routes, t.c.railOffset, [], 1, 96, { join, taken: [joint] })!;
+    expect(got.parts).toHaveLength(2);
+    // (half the diagonal of the joint's 8 mm square)
+    expect(near(got.path, joint)).toBeGreaterThan(5.6);
+  });
 });
 
 describe('a stepped cut with room for pegs on runs that face different ways', { timeout: 120000 }, () => {
