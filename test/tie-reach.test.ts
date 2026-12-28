@@ -30,6 +30,24 @@ describe('long ties and the tracks beside them', { timeout: 900000 }, () => {
     expect(other.right).toBeCloseTo(one.right, 0);
     expect(other.area).toBeGreaterThan(0.7 * one.area);
   });
+  // (found: the T-junction of R40 and R56 cut for a 150 mm bed, its middle's straight, on long ties with the track on its
+  // other side: the curve leaning out from it ends there, the rest of it the next part, and the straight's next tie ran on
+  // out under it: 1565 mm3 of it in that part)
+  it('past the end of a track leaning out from it, no sleeper runs out to where that track would be', async () => {
+    const w = await kernel(), sc = new Scad(w), a = (30 * Math.PI) / 180;
+    for (const side of [1, -1]) {
+      // (the track beside ends 11 studs out from the straight, 23 along it)
+      const L = 12, x = 11, y = 23, x0 = x - L * Math.sin(a), y0 = y - L * Math.cos(a);
+      const st = (name: string, at: number, y2: number, heading: number, studs: number) => ({ name, x: side * at, y: y2, heading: side * heading, segs: [{ kind: 'straight' as const, studs }] });
+      const rts = toRoutes({ version: 1, gaugeStuds: 4, routes: [st('A', 0, 0, 0, 40), st('B', x0, y0, -30, L), st('C', -7, 0, 0, 40)] });
+      const m = crossingPiece(sc, rts, { ...CROSSING_DEFAULTS, sleepers: 'sleepers', supports: false }).slice(2.6);
+      // (past the end of its base, 4 studs either side of its middle, and its connector's peg and clip)
+      const past = m.intersect(w.CrossSection.square([1000, 1000]).translate([-500, y * 8 + 32 * Math.sin(a) + 10])).bounds();
+      expect(side > 0 ? past.max[0] : -past.min[0], side > 0 ? 'right' : 'left').toBeCloseTo(32, 1);
+      // (the ties under the other two are as they were)
+      expect(side > 0 ? -past.min[0] : past.max[0]).toBeCloseTo(88, 1);
+    }
+  });
   for (const name of ['Double turnout R104 and R120, right', 'T-junction R104 and R120']) it(`${name}: no sleeper of one part in another's`, async () => {
     const saved = { ...OPTION_DEFAULTS };
     Object.assign(OPTION_DEFAULTS, APP);

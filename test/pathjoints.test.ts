@@ -44,6 +44,24 @@ describe('stepped cuts are joined', { timeout: 120000 }, () => {
     });
 });
 
+describe('a straight cut across two rails close beside each other', { timeout: 120000 }, () => {
+  // (found: a compact corner on a 150 mm bed, cut just past a frog, the two rails 2.6 mm apart: a tongue joint each, the
+  // one's tongues in the other's, 50 mm3 in two parts)
+  it('both cut plain: nothing of one part in the other but the pegs in their clips', async () => {
+    const w = await kernel(), s = new Scad(w), t = new Track(s, { ...DEFAULTS, gaugeStuds: 4 }), a = (10 * Math.PI) / 180, y = 128;
+    for (const gap of [1, 2.6, 3.5]) {
+      // (the second track's left rail that far from the first's right one where the cut crosses them)
+      const x = 20 + gap + 20 / Math.cos(a), at = (v: number) => (x + (v - y) * Math.tan(a)) / 8;
+      const routes = toRoutes({ version: 1, gaugeStuds: 4, routes: [{ name: 'A', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: 32 }] }, { name: 'B', x: at(0), y: 0, heading: -10, segs: [{ kind: 'straight', studs: 32 }] }] });
+      const m = crossingPiece(s, routes, { ...CROSSING_DEFAULTS, ballast: 'buddy' }), parts = cutPiece(s, t, m, routes, [{ p: [0, y], d: [1, 0] }]);
+      expect(parts).toHaveLength(2);
+      const bodies = parts[0].intersect(parts[1]).decompose().filter((q) => q.volume() > 0.01 && q.boundingBox().max[2] > 3.3);
+      // (the other two rails' joints: a tongue's fit in the next one's)
+      expect(bodies.reduce((v, q) => v + q.volume(), 0), `${gap} mm apart`).toBeLessThan(2 * SNAP.tongue);
+    }
+  });
+});
+
 describe('a stepped cut after another cut', { timeout: 120000 }, () => {
   // (found: a yard's switch on a 150 mm bed, its frogs' part cut again down through a rail-end tongue joint of the first
   // cut's: half a tongue was left on the third part, 14 mm3 of it in the rail across the first cut)
