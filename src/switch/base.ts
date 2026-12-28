@@ -2028,15 +2028,15 @@ export function switchGeometry(s: Scad, plan: SwitchPlan, extraCuts: Man[] = [])
       const xn = nailXs(v), band = sq([1000, rodW], [-500, v.throwY - rodW / 2]);
       const posts = fdbPostAt(v).map((q) => T(s.extrude(fdbPost2d(q, 0).intersect(band), postTop - z1 + 0.01), [0, 0, z1 - 0.01]));
       // (BrickTracks' stand's: the bar on out to each eye, as wide as the eyes all along (it prints on its side: an eye
-      // wider than the bar left the bar hanging between them), each eye's hole upright for the stand's peg, a square
-      // on its corner round the peg (printed on its side, a round hole's top hangs; a diamond's faces are at 45))
+      // wider than the bar left the bar hanging between them), each eye's hole upright and round for the stand's
+      // peg, its flats the set size across; printed on its side, the hole lies along the bed: its top bridges a few mm)
       if (v.bt) {
-        const eyes = btEyes(v, G), hole = (p.btEyeHole ?? BT_TAB.hole) / 2 * Math.SQRT2, hw = BT_TAB.eyeD / 2;
+        const eyes = btEyes(v, G), holeR = (p.btEyeHole ?? BT_TAB.hole) / 2 / Math.cos(Math.PI / 32), hw = BT_TAB.eyeD / 2;
         const wide = sq([1000, 2 * hw], [-500, v.throwY - hw]), postsW = fdbPostAt(v).map((q) => T(s.extrude(fdbPost2d(q, 0).intersect(wide), postTop - z1 + 0.01), [0, 0, z1 - 0.01]));
         // (from eye to eye; a three-way's, from its eye to past its post)
         const ends = [...eyes.flatMap((e) => [e[0] - BT_TAB.eyeX, e[0] + BT_TAB.eyeX]), ...xn.flatMap((x) => [x - 3, x + 3])], b0 = Math.min(...ends), b1 = Math.max(...ends);
         const bar = s.union([cube([b1 - b0, 2 * hw, z1 - z0], [b0, v.throwY - hw, z0]), ...postsW]);
-        return s.difference(bar, eyes.map((e) => T(s.extrude(new W.CrossSection([[[e[0] - hole, e[1]], [e[0], e[1] - hole], [e[0] + hole, e[1]], [e[0], e[1] + hole]]]), z1 - z0 + 2), [0, 0, z0 - 1])));
+        return s.difference(bar, eyes.map((e) => T(s.extrude(circle(holeR, 32, e), z1 - z0 + 2), [0, 0, z0 - 1])));
       }
       return s.union([cube([Math.max(...xn) - Math.min(...xn) + 6, rodW, z1 - z0], [Math.min(...xn) - 3, v.throwY - rodW / 2, z0]), ...posts, ...fdbSliderExtra(v)]);
     }
