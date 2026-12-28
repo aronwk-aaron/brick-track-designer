@@ -63,11 +63,12 @@ export interface PathJoin { t: Track; joint: Joint; flatRails: boolean; /** wher
  * and right of it) or in x (axis 1), near `at`. railG: rails' offset from
  * the centre line; avoid: where no cut goes (Keep). o.join: the joints along
  * the cut's straight runs; o.window: where across the part the path may go
- * (default: within a third of its width of at). Returns the two parts (and
+ * (default: within a third of its width of at); o.under: across the hollow underneath too, its tubes and grooves with it
+ * (as a straight cut goes), not only clear of every small hole there. Returns the two parts (and
  * the path, and how many couplers and rail-end tongues join them), or
  * undefined when there's no path.
  */
-export function pathSplit(s: Scad, m: Man, routes: Route[], railG: number, avoid: Keep[], axis: 0 | 1, at: number, o: { join?: PathJoin; window?: [number, number]; taken?: JointAt[] } = {}) {
+export function pathSplit(s: Scad, m: Man, routes: Route[], railG: number, avoid: Keep[], axis: 0 | 1, at: number, o: { join?: PathJoin; window?: [number, number]; taken?: JointAt[]; under?: boolean } = {}) {
   const join = o.join;
   const bb = m.boundingBox();
   // rails as sampled points with their direction
@@ -109,11 +110,15 @@ export function pathSplit(s: Scad, m: Man, routes: Route[], railG: number, avoid
   // (the joints already in it, an earlier cut's axle holes and peg sockets: no cut through one. Holes in its
   // section at the axles' height and at the bed's, small ones (not the hollows underneath), kept a few mm clear of)
   const area = (pl: [number, number][]) => pl.reduce((t, q, k) => { const r2 = pl[(k + 1) % pl.length]; return t + q[0] * r2[1] - r2[0] * q[1]; }, 0) / 2;
-  const holes: Keep[] = [];
+  // (under: a joint's hole goes up through the bed; a tube's bore under a LEGO-style bed, or a groove beside a wall, ends at
+  // the hollow's roof. Taken for a joint's, the tubes, a stud apart, shut every way across a part with no ballast)
+  const holes: Keep[] = [], roof = o.under ? m.slice(bb.min[2] + (kit?.overHollow ?? 0)) : undefined;
+  const roofed = (pl: [number, number][]) => !!roof && !!kit?.overHollow && s.polygon([...pl].reverse()).subtract(roof).area() < 0.05;
   for (const z of [(bb.min[2] + 2 + PLATE_H) / 2, 1.0]) { // (the axles' height: as jointKit's, studs 1.8 high)
     for (const pl of m.slice(z).toPolygons() as [number, number][][]) {
       const a = area(pl);
       if (a >= 0 || -a > 400) continue; // (an outline, or the hollow)
+      if (z === 1.0 && roofed(pl)) continue;
       const xs = pl.map((q) => q[0]), ys = pl.map((q) => q[1]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
       // (or a smaller hollow underneath: a sleeper's, or a bit of one between the rails' feet. Hollows are for cutting
       // across. A joint's hole is small, a peg's socket or a notch; a track end's channel is a stud wide, and stays kept clear of)

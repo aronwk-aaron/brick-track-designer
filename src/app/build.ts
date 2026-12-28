@@ -1889,12 +1889,17 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
         const g2 = f();
         return g2 && good(g2.parts) ? { ...g2, parts: g2.parts.map((p2) => { const c = flat(w, p2); if (one.has(p2)) one.add(c); if (alone.has(p2)) alone.add(c); return c; }) } : undefined;
       }, (g2) => g2?.parts ?? []);
-      let got = win[0] <= win[1] ? attempt(() => pathSplit(scad, m, pieceRoutes, track.c.railOffset, [...pointsAvoid, ...holes], axis, at, { join, window: win, taken })) : undefined;
-      // (no way within it: anywhere near the middle, as before)
-      if (!got) got = attempt(() => pathSplit(scad, m, pieceRoutes, track.c.railOffset, [...pointsAvoid, ...holes], axis, lo + ext / 2, { join, taken }));
-      // (nor at all that way: split the other way first, across its middle, and each half again (a crowded middle, its
-      // levers side by side, cut into four))
-      if (!got) { const ax2 = (1 - axis) as 0 | 1, lo2 = bb.min[ax2], ext2 = bb.max[ax2] - lo2; got = attempt(() => pathSplit(scad, m, pieceRoutes, track.c.railOffset, [...pointsAvoid, ...holes], ax2, lo2 + ext2 / 2, { join, taken })); }
+      const split = (under: boolean) => {
+        let got = win[0] <= win[1] ? attempt(() => pathSplit(scad, m, pieceRoutes, track.c.railOffset, [...pointsAvoid, ...holes], axis, at, { join, window: win, taken, under })) : undefined;
+        // (no way within it: anywhere near the middle, as before)
+        if (!got) got = attempt(() => pathSplit(scad, m, pieceRoutes, track.c.railOffset, [...pointsAvoid, ...holes], axis, lo + ext / 2, { join, taken, under }));
+        // (nor at all that way: split the other way first, across its middle, and each half again (a crowded middle, its
+        // levers side by side, cut into four))
+        if (!got) { const ax2 = (1 - axis) as 0 | 1, lo2 = bb.min[ax2], ext2 = bb.max[ax2] - lo2; got = attempt(() => pathSplit(scad, m, pieceRoutes, track.c.railOffset, [...pointsAvoid, ...holes], ax2, lo2 + ext2 / 2, { join, taken, under })); }
+        return got;
+      };
+      // (clear of all that's hollow underneath first, whole tubes to grip by; then across it, where there's no such way)
+      const got = split(false) ?? (o.ballast === 'none' ? split(true) : undefined);
       if (!got) return [m];
       for (const r of got.runs) for (const ax of [0, 1] as const) if (r.d[ax] === 0) cutAt[ax].push(r.p[ax]);
       holes.push(...got.holes); taken.push(...got.tongueAt);
