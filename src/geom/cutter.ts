@@ -67,6 +67,8 @@ const BLOCK_HALF = 5.1, BLOCK_PEG = 3.6, BLOCK_CLIP = 3, BLOCK_RAIL_CLEAR = 11;
 const STUD_LOOK = PLATE_H + 0.9;
 /** (mm) No rail-end tongue joint this near one an earlier cut made (jointsNear): each reaches 4.4 along its rail, its column 5.7. */
 const JOINT_GAP = 12;
+/** (mm) Two rails crossing a straight cut less than this apart, and not one over the other (within SAME_RAIL), have no room for a tongue joint each: a joint's two tongues are a rail wide together. */
+const RAILS_APART = 4, SAME_RAIL = 0.05;
 
 /** Where a cut put a rail-end tongue joint, or ('peg') a peg and clip in a hollow bed: for the cuts made after it. */
 export type JointAt = [number, number, 'peg'?];
@@ -294,7 +296,10 @@ export function cutPiece(s: Scad, t: Track, body: Man, routes: Route[], lines: C
   if (!lines.length) return [body];
   const noTongue = jointsNear(noTongue0, taken);
   const G = t.c.railOffset, half = t.c.sleeperLen / 2;
-  const kit = jointKit(s, t, body.boundingBox().min[2]), tongued = tongueOk(t);
+  const kit = jointKit(s, t, body.boundingBox().min[2]), ok0 = tongueOk(t);
+  // (two rails close beside each other where they cross the cut, just past a frog: cut plain, as a stepped cut's are. With a
+  // joint each, the one's tongues stood in the other's: 50 mm3, in two parts of a compact corner)
+  const plain = new Set<RailCross>(), tongued = (r: RailCross) => ok0(r) && !plain.has(r);
 
   // where the piece has floor (a slice through its bed), for the couplers
   const floor = body.slice(1.0), roof = kit.overHollow === undefined || !t.o.studGrid ? undefined : body.slice(kit.overHollow), over = roof && body.slice(STUD_LOOK);
@@ -312,6 +317,7 @@ export function cutPiece(s: Scad, t: Track, body: Man, routes: Route[], lines: C
     // rails crossing the line (a comb cut has no rail joints: the rails run along it, or are cut plain where one crosses)
     const band = s.w.CrossSection.square([2 * reachAll, 14], true).rotate(deg(Math.atan2(L.d[1], L.d[0]))).translate(L.p);
     const rails = L.comb ? [] : railCrossings(s, routes, G, f, railSl.intersect(band), -Infinity, Infinity, noTongue);
+    for (const a of rails) if (rails.some((c) => { const d = Math.abs(a[0] - c[0]); return d > SAME_RAIL && d < RAILS_APART; })) plain.add(a);
     // coupler spots: on the bed along the line, 9 clear of every rail, at least 16 apart, up to 3 per stretch of bed
     // (on the bed, and with floor all round the peg on both sides of the cut)
     // (the floor near the line only: testing spots against the whole piece's
