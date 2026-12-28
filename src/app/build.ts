@@ -1828,7 +1828,7 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
     // (expert, stage 5b: nor on a track whose rail ends are square by hand)
     || squareRts.some((rt) => Math.abs(routeLat(rt, q)) < railOffsetOf(rt, G0) + 6 && ((sa) => sa > -1 && sa < routeLength(rt) + 1)(routeSOf(rt, q)));
   /** How every cut joins (Parts join with): Straight cuts + LEGO axles is axle joints with the rails cut flat. */
-  const join = { t: track, joint: o.joint === 'flataxle' ? 'axle' as const : o.joint ?? 'lego', flatRails: o.joint === 'flataxle', noTongue };
+  const joinAll = { t: track, joint: o.joint === 'flataxle' ? 'axle' as const : o.joint ?? 'lego', flatRails: o.joint === 'flataxle', noTongue };
   // (a part's pieces that don't touch: for the fitter below, and a section's parts (sectioned))
   // (alone: those with no loose bit either; the others are one part, but rehome still looks for their bits)
   const one = new WeakSet<Man>(), alone = new WeakSet<Man>();
@@ -1850,7 +1850,7 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
   /** Fits a part to the bed: its pieces that don't touch apart, and one too big split along stepped paths (pathsplit.ts), as often as it takes. */
   /** holes: the axle holes the cuts so far put in (cutter.ts), kept clear of: more are added as it goes. */
   /** taken: the rail-end tongue joints the cuts so far made (cutter.ts jointsNear): none put near one; each split's are added. */
-  const fitter = (pieceRoutes: Route[], holes: Keep[] = [], taken: JointAt[] = []) => {
+  const fitter = (pieceRoutes: Route[], holes: Keep[] = [], taken: JointAt[] = [], join = joinAll) => {
     // a part still too big: split along a stepped path on the stud grid that
     // goes only where a cut can be made (pathsplit.ts), as often as it takes
     // (pieces of track that don't touch are parts of their own; the small bits, the breakaway supports, stay with the biggest)
@@ -1969,14 +1969,16 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
     const bb = m.boundingBox(), pegs = any ? [] : pegsKept(taken).filter((q) => q[0] > bb.min[0] - 8 && q[0] < bb.max[0] + 8 && q[1] > bb.min[1] - 8 && q[1] < bb.max[1] + 8), off = [...keep, ...pegs];
     return { pegs: pegs.length > 0, ...planCuts([bb.min[0], bb.min[1], bb.max[0], bb.max[1]], o.printBedX, o.printBedY, 0, 0, 0, off.length ? [...pointsAvoid, ...off] : pointsAvoid, pieceRoutes, bandHalf, jointRoom, track.c.railOffset, crossings) };
   };
-  const bedCut = (m: Man, pieceRoutes: Route[], taken: JointAt[] = [], keep: Keep[] = [], after: [number, number][] = []): Man[] => {
+  /** plain: its parts just butt together (ballast alone under a bought piece, which holds them: a peg or a clip stood in its sleepers' seat). */
+  const bedCut = (m: Man, pieceRoutes: Route[], taken: JointAt[] = [], keep: Keep[] = [], after: [number, number][] = [], plain = false): Man[] => {
+    const join = plain ? { ...joinAll, joint: 'butt' as const, flatRails: false } : joinAll;
     if (fitsBed(m)) return [m];
     let plan = bedPlan(m, pieceRoutes, taken, keep);
     const cutAt = (cuts: [number[], number[]]) => {
       const took = [...taken];
       const lines: CutLine[] = [...cuts[0].map((x): CutLine => ({ p: [x, 0], d: [0, 1] })), ...cuts[1].map((y): CutLine => ({ p: [0, y], d: [1, 0] }))];
       const holes: Keep[] = [], cells = lines.length ? cutPiece(scad, track, m, pieceRoutes, lines, join.joint, join.flatRails, noTongue, holes as [number, number, number][], fitsBed, took) : [m];
-      const fit = fitter(pieceRoutes, keep.length ? [...keep, ...holes] : holes, took);
+      const fit = fitter(pieceRoutes, keep.length ? [...keep, ...holes] : holes, took, join);
       return { cuts, took, parts: cells.filter((c2) => c2.numTri() > 0).flatMap((c2) => fit(c2)) };
     };
     let best = cutAt([plan.xs, plan.ys]);
@@ -2027,7 +2029,7 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
     }));
   };
   // (pointsAvoid: the plate-style levers' keep-outs are added as each is placed (leverItem); crossings: the overlay's, no straight cut through them)
-  return { fitsBed, turnOf, tightOf, pointsAvoid, keepTines, zones, noTongue, join, jointRoom, bandHalf, bandHalf0, bp, crossings, fitter, bedCut, bedPlan, inGaps, whole, bodies, rehome };
+  return { fitsBed, turnOf, tightOf, pointsAvoid, keepTines, zones, noTongue, join: joinAll, jointRoom, bandHalf, bandHalf0, bp, crossings, fitter, bedCut, bedPlan, inGaps, whole, bodies, rehome };
 }
 /** How cutting a part to fit goes: the bed, where no cut goes, how cuts join, and the cutters. */
 type CutContext = ReturnType<typeof cutContext>;
@@ -3084,7 +3086,9 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
             // (one part: what's cut off it where it meets the next piece's, slivers, left out)
             const comps = m.decompose().sort((x, y) => y.volume() - x.volume()), big = comps[0]?.volume() ?? 0;
             const part = scad.union(comps.filter((x) => x.volume() > 0.05 * big));
-            if (big > 0) ms.push({ ...bake(b, labelled(b, part, [rt], sizeOf([rt]), id)), ...(b.labelOn && { id }) });
+            // (longer than the bed, an R104 curve's on a 150 mm one, say: cut for it as any part is, the bought piece whole over the cut)
+            const cut = big <= 0 ? [] : fitsBed(part) ? [part] : cx.whole(part, cx.bedCut(flat(w, part), [rt], [], [], [], true)).filter((x) => x.numTri() > 0);
+            cut.forEach((x, j) => { const idx = cut.length > 1 ? `${id}-${j + 1}` : id; ms.push({ ...bake(b, labelled(b, x, [rt], cut.length > 1 ? undefined : sizeOf([rt]), idx)), ...(b.labelOn && { id: idx }) }); });
           });
         }
         return { ms, grips };
@@ -3215,7 +3219,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
       labelsSeen(b, b2.labels, b.pieces[b.pieces.length - 1].name);
       const bought = !!lego;
       if (!bought) b.volume += b2.volume;
-      if (!b2.fits) b.bedWarnings.add(`some sections don't fit the ${o.printBedX} x ${o.printBedY} print bed: there's nowhere left to cut them`);
+      if (!b2.fits && !bought) b.bedWarnings.add(`some sections don't fit the ${o.printBedX} x ${o.printBedY} print bed: there's nowhere left to cut them`);
     }
   });
 }
@@ -3658,12 +3662,13 @@ function boughtSwitches(b: PieceBuild, bought: BoughtSwitch[], copt: typeof CROS
         if (pad.numTri() > 0) m = scad.union([m, pad]);
       }
       // (one part, whole, as the switch is; longer than the bed, in two, cut straight across it where the cut crosses
-      // least of its underside (between its sleepers), each half fitting the bed: they butt together on the baseplate)
+      // least of its underside (between its sleepers), each half fitting the bed: they butt together on the baseplate; or, where
+      // no two halves fit, as any part too big for the bed is: an R104 switch's, 335 mm, on a 150 mm bed)
       if (m.numTri() === 0) return { view, bal: [] as Baked[] };
       // (or, Bought track's ballast: Together, cut at the tables' seams and for the bed)
       // (the two halves with no part of a stud the cut went through, as any cut's parts: studs.ts)
       const parts = o.boughtBallast === 'together' ? byTables(b, m).flatMap((p) => (b.cut.fitsBed(p) ? [p] : b.cut.whole(p, b.cut.bedCut(flat(w, p), bs.legs))))
-        : b.cut.fitsBed(m) ? [m] : (() => { const hs = halvesOf(b, m, bs, fp.underside); return hs.length > 1 ? b.cut.whole(m, hs) : hs; })();
+        : b.cut.fitsBed(m) ? [m] : (() => { const hs = halvesOf(b, m, bs, fp.underside); return b.cut.whole(m, hs.length > 1 ? hs : b.cut.bedCut(flat(w, m), bs.legs, [], [], [], true)); })();
       // (nothing loose in them: a chip of a few mm3 a cut left (1 mm3 of an R104 switch's second half) dropped, as a cut part's are)
       return { view, bal: parts.filter((p) => p.numTri() > 0).map((p) => bake(b, tidy(scad, p))) };
     }, () => []), undefined);
@@ -3673,7 +3678,7 @@ function boughtSwitches(b: PieceBuild, bought: BoughtSwitch[], copt: typeof CROS
     got.bal.forEach((p, k) => {
       said(b, p); b.pieces.push({ name: `${tag}-ballast${got.bal.length > 1 ? k + 1 : ''}`, color: TRACK_COLOR, positions: p.positions.slice(), stl: p.stl.slice(), ...(p.supports && { supports: p.supports.slice() }), ...(p.turn && { bedTurn: p.turn }) });
       b.volume += p.volume;
-      if (!p.fits) b.bedWarnings.add(`a bought switch's ballast doesn't fit the ${o.printBedX} x ${o.printBedY} print bed, even in two`);
+      if (!p.fits) b.bedWarnings.add(`a bought switch's ballast doesn't fit the ${o.printBedX} x ${o.printBedY} print bed: there's nowhere left to cut it`);
     });
   });
 }

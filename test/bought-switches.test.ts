@@ -209,6 +209,22 @@ describe('switches bought as track pieces, as plain track is', { timeout: 600000
         expect(assembledProblems(w, b.pieces, { ...APP, ...d.options }).join('; ')).toBe('');
       } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
     });
+  // (the switch's 335 mm long: in two it was still over a 150 mm bed, and was left in one, as a curve's was)
+  it('BrickTracks\' R104 switch and curve on ballast, for a 150 mm bed: its ballast cut to fit it, and it all goes together', async () => {
+    const saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const w = await kernel(), options: Partial<PieceOptions> = { ballast: 'ballast', printBedX: 150, printBedY: 150 };
+      for (const name of ['Left switch (BrickTracks R104)', 'Curve R104 (BrickTracks)']) {
+        clearBuildCache();
+        const b = buildDesign(w, withOpts(TEMPLATES[name], options));
+        clearBuildCache();
+        expect(b.info.warnings).toEqual([]);
+        expect(b.pieces.filter((p) => /-ballast/.test(p.name)).length, name).toBeGreaterThan(1);
+        expect(assembledProblems(w, b.pieces, { ...APP, ...options }).join('; '), name).toBe('');
+      }
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+  });
   // (their switch's far ends are 8 studs apart, so on ballast the two tracks on from them share ground: built as one
   // section, they came as one part on both ends. Either hand, each make of ballast: no printed part has track just past
   // both far ends, each end has a part that does, and nothing's said)
