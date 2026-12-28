@@ -65,6 +65,8 @@ const NUB_AREA = 7.5;
 const BLOCK_HALF = 5.1, BLOCK_PEG = 3.6, BLOCK_CLIP = 3, BLOCK_RAIL_CLEAR = 11;
 /** (mm) The height to look for studs at: half way up one on the bed. */
 const STUD_LOOK = PLATE_H + 0.9;
+/** (mm) A route whose end is this near a cut's line ends on it (railCrossings). */
+const ENDS_ON = 0.05;
 /** (mm) No rail-end tongue joint this near one an earlier cut made (jointsNear): each reaches 4.4 along its rail, its column 5.7. */
 const JOINT_GAP = 12;
 /** (mm) Two rails crossing a straight cut less than this apart, and not one over the other (within SAME_RAIL), have no room for a tongue joint each: a joint's two tongues are a rail wide together. */
@@ -176,10 +178,11 @@ export function railCrossings(s: Scad, routes: Route[], G: number, f: CutFrame, 
     for (const o of [-railOffsetOf(rt, G), railOffsetOf(rt, G)]) {
       let prev = f.toLocal(railPoint(rt, 0, o))[1];
       // (to the very end, its last step a short one: a rail crossing the cut in it was missed, and cut plain, in one block of
-      // a big layout, while the block across the cut, its stretch of the route another length, gave it its half of a joint)
+      // a big layout, while the block across the cut, its stretch of the route another length, gave it its half of a joint.
+      // But a route that ends on the cut itself, where two pieces of trackwork join, doesn't cross it there)
       for (let sx = step; sx < len + step - 1e-9; sx += step) {
         const v = f.toLocal(railPoint(rt, Math.min(sx, len), o))[1];
-        if ((prev < 0) !== (v < 0)) {
+        if ((prev < 0) !== (v < 0) && (sx <= len + 1e-9 || Math.abs(v) > ENDS_ON)) {
           let a = sx - step, b = Math.min(sx, len);
           for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if ((f.toLocal(railPoint(rt, m, o))[1] < 0) === (prev < 0)) a = m; else b = m; }
           const q = railPoint(rt, a, o), h = routePose(rt, a)[2] - f.phi, hn = ((h + 540) % 360) - 180, u = f.toLocal(q)[0];
