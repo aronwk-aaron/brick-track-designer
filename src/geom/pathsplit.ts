@@ -58,18 +58,20 @@ function insideOf(polys: [number, number][][], y0: number, y1: number) {
 export interface PathJoin { t: Track; joint: Joint; flatRails: boolean; /** where no rail-end tongue may go (cutter.ts cutPiece) */ noTongue?: (q: [number, number]) => boolean }
 /** (taken: where the cuts of this piece so far put rail-end tongue joints, cutter.ts jointsNear; a split's own come back as tongueAt, for whoever keeps its parts to add) */
 
+/** What pathSplit sees in a part whichever way it's cut, kept from one try to the next (all of it plain data: each try's solids are let go of): where on the grid it is, its small holes (low: at the bed's height, its outline), and those not under the hollow's roof. */
+export interface Seen { filled?: Uint8Array; holes?: { keep: Keep[]; low?: [number, number][] }[]; through?: Keep[] }
 /**
  * Split m in two along a stud-grid path running in y (axis 0: the parts left
  * and right of it) or in x (axis 1), near `at`. railG: rails' offset from
  * the centre line; avoid: where no cut goes (Keep). o.join: the joints along
  * the cut's straight runs; o.window: where across the part the path may go
  * (default: within a third of its width of at); o.under: across the hollow underneath too, its tubes and grooves with it
- * (as a straight cut goes), not only clear of every small hole there. Returns the two parts (and
+ * (as a straight cut goes), not only clear of every small hole there; o.seen: the same for every try at one part. Returns the two parts (and
  * the path, and how many couplers and rail-end tongues join them), or
  * undefined when there's no path.
  */
-export function pathSplit(s: Scad, m: Man, routes: Route[], railG: number, avoid: Keep[], axis: 0 | 1, at: number, o: { join?: PathJoin; window?: [number, number]; taken?: JointAt[]; under?: boolean } = {}) {
-  const join = o.join;
+export function pathSplit(s: Scad, m: Man, routes: Route[], railG: number, avoid: Keep[], axis: 0 | 1, at: number, o: { join?: PathJoin; window?: [number, number]; taken?: JointAt[]; under?: boolean; seen?: Seen } = {}) {
+  const join = o.join, seen = o.seen ?? {};
   const bb = m.boundingBox();
   // rails as sampled points with their direction
   const rails: { p: [number, number]; d: [number, number] }[] = [];
@@ -80,29 +82,30 @@ export function pathSplit(s: Scad, m: Man, routes: Route[], railG: number, avoid
       for (const sd of [-1, 1]) rails.push({ p: [p[0] + sd * railOffsetOf(rt, railG) * Math.cos(h), p[1] + sd * railOffsetOf(rt, railG) * Math.sin(h)], d });
     }
   }
-  // (all of it seen from above: a slice through the bed missed the ballast
-  // between tracks, and holes, and the path went through them as if there
-  // were nothing there to cut)
-  // (as slices a few heights up it, together: projecting a whole yard's piece took minutes; these are at the bottom,
-  // through the ballast's steps and the bed, and its top)
-  // (and on up it every 3 mm: a part joined only higher up (a lever's arm over the ballast, ties over a gap) looked
-  // to have a gap there, and the path ran down it, cutting nothing)
-  const zs = [0.3, 1.5, 3.0, 4.5, 6].map((dz) => bb.min[2] + dz);
-  for (let z = bb.min[2] + 9; z < bb.max[2] - 0.3; z += 3) zs.push(z);
-  const floor = s.w.CrossSection.union(zs.filter((z) => z < bb.max[2]).map((z) => m.slice(z)));
   const x0 = Math.floor(bb.min[0] / STEP) * STEP - STEP, x1 = Math.ceil(bb.max[0] / STEP) * STEP + STEP;
   const y0 = Math.floor(bb.min[1] / STEP) * STEP - STEP, y1 = Math.ceil(bb.max[1] / STEP) * STEP + STEP;
   const nx = Math.round((x1 - x0) / STEP) + 1, ny = Math.round((y1 - y0) / STEP) + 1;
   // which grid cells have track in them (worked out once: a cross-section per edge filled the kernel's memory)
-  const filled = new Uint8Array(nx * ny);
-  {
+  const filled = seen.filled ??= (() => {
+    const filled = new Uint8Array(nx * ny);
+    // (all of it seen from above: a slice through the bed missed the ballast
+    // between tracks, and holes, and the path went through them as if there
+    // were nothing there to cut)
+    // (as slices a few heights up it, together: projecting a whole yard's piece took minutes; these are at the bottom,
+    // through the ballast's steps and the bed, and its top)
+    // (and on up it every 3 mm: a part joined only higher up (a lever's arm over the ballast, ties over a gap) looked
+    // to have a gap there, and the path ran down it, cutting nothing)
+    const zs = [0.3, 1.5, 3.0, 4.5, 6].map((dz) => bb.min[2] + dz);
+    for (let z = bb.min[2] + 9; z < bb.max[2] - 0.3; z += 3) zs.push(z);
+    const floor = s.w.CrossSection.union(zs.filter((z) => z < bb.max[2]).map((z) => m.slice(z)));
     const inside = insideOf(floor.toPolygons() as [number, number][][], y0, y1);
     for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
       // (a cell has track if any of a few points in it is on the floor)
       const cx = x0 + i * STEP, cy = y0 + j * STEP;
       if ([[2, 2], [6, 2], [2, 6], [6, 6], [4, 4]].some(([dx, dy]) => inside([cx + dx, cy + dy]))) filled[j * nx + i] = 1;
     }
-  }
+    return filled;
+  })();
   const cellAt = (q: [number, number]) => { const i = Math.floor((q[0] - x0) / STEP), j = Math.floor((q[1] - y0) / STEP); return i >= 0 && j >= 0 && i < nx - 1 && j < ny - 1 && filled[j * nx + i] === 1; };
   // (joined with axles: where the bed's thick enough for one across the cut (solid at the axle's height), so the
   // cut keeps to it where it can and the parts get their axles; where only the ballast's thin outer step is, none fit)
@@ -112,27 +115,34 @@ export function pathSplit(s: Scad, m: Man, routes: Route[], railG: number, avoid
   const area = (pl: [number, number][]) => pl.reduce((t, q, k) => { const r2 = pl[(k + 1) % pl.length]; return t + q[0] * r2[1] - r2[0] * q[1]; }, 0) / 2;
   // (under: a joint's hole goes up through the bed; a tube's bore under a LEGO-style bed, or a groove beside a wall, ends at
   // the hollow's roof. Taken for a joint's, the tubes, a stud apart, shut every way across a part with no ballast)
-  const holes: Keep[] = [], roof = o.under ? m.slice(bb.min[2] + (kit?.overHollow ?? 0)) : undefined;
-  const roofed = (pl: [number, number][]) => !!roof && !!kit?.overHollow && s.polygon([...pl].reverse()).subtract(roof).area() < 0.05;
-  for (const z of [(bb.min[2] + 2 + PLATE_H) / 2, 1.0]) { // (the axles' height: as jointKit's, studs 1.8 high)
-    for (const pl of m.slice(z).toPolygons() as [number, number][][]) {
-      const a = area(pl);
-      if (a >= 0 || -a > 400) continue; // (an outline, or the hollow)
-      if (z === 1.0 && roofed(pl)) continue;
-      const xs = pl.map((q) => q[0]), ys = pl.map((q) => q[1]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-      // (or a smaller hollow underneath: a sleeper's, or a bit of one between the rails' feet. Hollows are for cutting
-      // across. A joint's hole is small, a peg's socket or a notch; a track end's channel is a stud wide, and stays kept clear of)
-      if (z === 1.0 && -a > 60 && Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) > 6) continue;
-      const r = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2;
-      // (a long thin one, a groove or a slot: kept clear of along its outline, not as one circle round all of it, which
-      // shut a cut out of everywhere near it)
-      if (r <= 8) holes.push([cx, cy, r + 3]);
-      else pl.forEach((q, k) => {
-        const q2 = pl[(k + 1) % pl.length], n = Math.max(1, Math.ceil(Math.hypot(q2[0] - q[0], q2[1] - q[1]) / 4));
-        for (let t = 0; t < n; t++) holes.push([q[0] + ((q2[0] - q[0]) * t) / n, q[1] + ((q2[1] - q[1]) * t) / n, 3]);
-      });
+  if (!seen.holes) {
+    const all: NonNullable<Seen['holes']> = seen.holes = [];
+    for (const z of [(bb.min[2] + 2 + PLATE_H) / 2, 1.0]) { // (the axles' height: as jointKit's, studs 1.8 high)
+      for (const pl of m.slice(z).toPolygons() as [number, number][][]) {
+        const a = area(pl);
+        if (a >= 0 || -a > 400) continue; // (an outline, or the hollow)
+        const xs = pl.map((q) => q[0]), ys = pl.map((q) => q[1]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+        // (or a smaller hollow underneath: a sleeper's, or a bit of one between the rails' feet. Hollows are for cutting
+        // across. A joint's hole is small, a peg's socket or a notch; a track end's channel is a stud wide, and stays kept clear of)
+        if (z === 1.0 && -a > 60 && Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) > 6) continue;
+        const r = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2, keep: Keep[] = [];
+        // (a long thin one, a groove or a slot: kept clear of along its outline, not as one circle round all of it, which
+        // shut a cut out of everywhere near it)
+        if (r <= 8) keep.push([cx, cy, r + 3]);
+        else pl.forEach((q, k) => {
+          const q2 = pl[(k + 1) % pl.length], n = Math.max(1, Math.ceil(Math.hypot(q2[0] - q[0], q2[1] - q[1]) / 4));
+          for (let t = 0; t < n; t++) keep.push([q[0] + ((q2[0] - q[0]) * t) / n, q[1] + ((q2[1] - q[1]) * t) / n, 3]);
+        });
+        all.push({ keep, ...(z === 1.0 && { low: pl }) });
+      }
     }
   }
+  if (o.under && !seen.through) {
+    const over = kit?.overHollow ?? 0, roof = over ? m.slice(bb.min[2] + over) : undefined;
+    const roofed = (pl: [number, number][]) => !!roof && s.polygon([...pl].reverse()).subtract(roof).area() < 0.05;
+    seen.through = seen.holes.filter((q) => !(q.low && roofed(q.low))).flatMap((q) => q.keep);
+  }
+  const holes = o.under ? seen.through! : seen.holes.flatMap((q) => q.keep);
   const thick = new Uint8Array(nx * ny);
   const axles = !!kit && kit.kindOf(join!.joint, join!.flatRails) === 'axle';
   if (axles) {
