@@ -1859,9 +1859,17 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
     // (the parts found to be one body already, and their copies: not taken apart again)
     // (where the stepped cuts so far ran across each axis: the next part's cut lines up with them where it can)
     const cutAt: [number[], number[]] = [[], []];
+    // (through: a way of cutting this part, taken or not, went through a rail-end tongue joint an earlier cut made; round: they go round
+    // those, where there's a way; stop: the first try has a part too big for the bed, and there's that second one to come)
+    let through = false, round = false, stop = false;
+    const tooBig = (m: Man) => { stop = through && !round; return [m]; };
+    // (what the first try saw of the whole part, and what came of each way of cutting it, for the second)
+    interface Way { through: boolean; bit: boolean; got?: ReturnType<typeof pathSplit> }
+    let seen0: Seen = {}, ways0: Way[] = [];
     const fitAll = (m: Man, depth = 0): Man[] => {
-      { const bs = bodies(m); if (bs.length > 1) return bs.flatMap((b2) => fitAll(b2, depth + 1)); }
-      if (fitsBed(m) || depth > 5) return [m];
+      { const bs = bodies(m); if (bs.length > 1) return bs.flatMap((b2) => (stop ? [] : fitAll(b2, depth + 1))); }
+      if (fitsBed(m)) return [m];
+      if (depth > 5) return tooBig(m);
       const bb = m.boundingBox(), w2 = bb.max[0] - bb.min[0], h2 = bb.max[1] - bb.min[1];
       // (across whichever side is too long: the longer one if it's longer than the bed, else the shorter)
       const big = Math.max(o.printBedX, o.printBedY), longX = w2 >= h2;
@@ -1887,31 +1895,51 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
       // (each try in an arena of its own, only the parts of a good one kept, as solids of their own (kernel.ts flat):
       // a big part on a small bed tries many paths, and everything they made, kept to the end, ran the kernel out of
       // memory (it aborts))
-      const seen: Seen = {};
-      let left = false;
-      const attempt = (f: () => ReturnType<typeof pathSplit>, clean = false) => arena(w, () => {
-        const g2 = f(), fine = !!g2 && good(g2.parts), bit = fine && clean && leaves(g2.parts);
-        left ||= bit;
-        return g2 && fine && !bit ? { ...g2, parts: g2.parts.map((p2) => { const c = flat(w, p2); if (one.has(p2)) one.add(c); if (alone.has(p2)) alone.add(c); return c; }) } : undefined;
-      }, (g2) => g2?.parts ?? []);
+      const seen: Seen = depth ? {} : seen0, ways = depth ? undefined : ways0;
+      let left = false, nth = 0;
+      const attempt = (f: () => ReturnType<typeof pathSplit>, clean = false) => {
+        // (cut again round the joints: a way that went through none is the same)
+        const k = nth++, was = round ? ways?.[k] : undefined;
+        if (was && !was.through) { left ||= was.bit; return was.got; }
+        const way: Way = { through: false, bit: false, got: undefined };
+        way.got = arena(w, () => {
+          const g2 = f(), fine = !!g2 && good(g2.parts), bit = way.bit = fine && clean && leaves(g2.parts);
+          left ||= bit;
+          way.through = !!g2?.through;
+          through ||= way.through;
+          return g2 && fine && !bit ? { ...g2, parts: g2.parts.map((p2) => { const c = flat(w, p2); if (one.has(p2)) one.add(c); if (alone.has(p2)) alone.add(c); return c; }) } : undefined;
+        }, (g2) => g2?.parts ?? []);
+        if (!round && ways) ways[k] = way;
+        return way.got;
+      };
       const split = (under: boolean, clean = false) => {
-        let got = win[0] <= win[1] ? attempt(() => pathSplit(scad, m, pieceRoutes, track.c.railOffset, [...pointsAvoid, ...holes], axis, at, { join, window: win, taken, under, seen }), clean) : undefined;
+        let got = win[0] <= win[1] ? attempt(() => pathSplit(scad, m, pieceRoutes, track.c.railOffset, [...pointsAvoid, ...holes], axis, at, { join, window: win, taken, under, round, seen }), clean) : undefined;
         // (no way within it: anywhere near the middle, as before)
-        if (!got) got = attempt(() => pathSplit(scad, m, pieceRoutes, track.c.railOffset, [...pointsAvoid, ...holes], axis, lo + ext / 2, { join, taken, under, seen }), clean);
+        if (!got) got = attempt(() => pathSplit(scad, m, pieceRoutes, track.c.railOffset, [...pointsAvoid, ...holes], axis, lo + ext / 2, { join, taken, under, round, seen }), clean);
         // (nor at all that way: split the other way first, across its middle, and each half again (a crowded middle, its
         // levers side by side, cut into four))
-        if (!got) { const ax2 = (1 - axis) as 0 | 1, lo2 = bb.min[ax2], ext2 = bb.max[ax2] - lo2; got = attempt(() => pathSplit(scad, m, pieceRoutes, track.c.railOffset, [...pointsAvoid, ...holes], ax2, lo2 + ext2 / 2, { join, taken, under, seen }), clean); }
+        if (!got) { const ax2 = (1 - axis) as 0 | 1, lo2 = bb.min[ax2], ext2 = bb.max[ax2] - lo2; got = attempt(() => pathSplit(scad, m, pieceRoutes, track.c.railOffset, [...pointsAvoid, ...holes], ax2, lo2 + ext2 / 2, { join, taken, under, round, seen }), clean); }
         return got;
       };
       // (clear of all that's hollow underneath first, whole tubes to grip by; then across it, where there's no such way)
       // (across it, a way that leaves no such bit if there's one: 790 mm3 of a compact corner's points was, no part taking it. Looked for again only if one was passed over for that)
       const got = split(false) ?? (o.ballast === 'none' ? split(true, true) ?? (left ? split(true) : undefined) : undefined);
-      if (!got) return [m];
+      if (!got) return tooBig(m);
       for (const r of got.runs) for (const ax of [0, 1] as const) if (r.d[ax] === 0) cutAt[ax].push(r.p[ax]);
       holes.push(...got.holes); taken.push(...got.tongueAt);
-      return got.parts.flatMap((p) => arena(w, () => fitAll(p, depth + 1), (r) => r));
+      return got.parts.flatMap((p) => (stop ? [] : arena(w, () => fitAll(p, depth + 1), (r) => r)));
     };
-    return fitAll;
+    // (a part still too big for the bed, with a cut through an earlier cut's joint: the lot cut again, round those where
+    // there's a way. A double turnout's on ballast, on a 150 mm bed, had two parts over it, and one so)
+    return (m: Man): Man[] => arena(w, () => {
+      const lists = [holes, taken, ...cutAt] as unknown[][], n = lists.map((l) => l.length);
+      through = round = stop = false; seen0 = {}; ways0 = [];
+      const first = fitAll(m);
+      if (!stop && !(through && first.some((p) => !fitsBed(p)))) return first;
+      lists.forEach((l, k) => l.splice(n[k]));
+      stop = false; round = true;
+      return fitAll(m);
+    }, (ps) => ps);
   };
   /**
    * The parts cut from a piece with nothing a cut left loose in them: each bit of a part smaller than LOOSE_BIT that isn't
@@ -1959,7 +1987,11 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
         const u = arena(w, () => {
           const others = [...out.filter((x, k) => k !== i && k !== from && near(x, cb)), ...loose.filter((q) => q.chip !== chip && near(q.chip, cb)).map((q) => q.chip)];
           const gap = scad.difference(scad.intersection(from0, T(scad.extrude(chip.project().offset(PATH_GAP, 'Miter', 4), 1000), [0, 0, -500])), [out[from], ...others]), u2 = tidy(scad, scad.union([out[i], chip, gap]));
-          return bodyCount(u2) === counts.get(i) && fitsBed(u2) ? flat(w, u2) : undefined;
+          // (what's put together with skins back to back may count as more bodies than it is: its flat copy's are the ones. A
+          // T-junction's half tongue, one with its part but counted as four, went to the part across from it, over that one's rail)
+          if (bodyCount(u2) === counts.get(i)) return fitsBed(u2) ? flat(w, u2) : undefined;
+          const u3 = flat(w, u2);
+          return bodyCount(u3) === counts.get(i) && fitsBed(u3) ? u3 : undefined;
         }, (r) => (r ? [r] : []));
         if (u) { out[i] = u; to = i; }
       }
