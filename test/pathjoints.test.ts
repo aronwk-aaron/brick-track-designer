@@ -3,16 +3,16 @@
 // the parts still go together (nothing of one inside its neighbour but the
 // joints' own snap fit, which the straight cuts have too).
 import { describe, expect, it } from 'vitest';
-import { kernel } from '../src/geom/kernel';
+import { arena, kernel } from '../src/geom/kernel';
 import { Scad, type Man } from '../src/geom/scad';
 import { DEFAULTS, Track } from '../src/geom/track';
 import { CROSSING_DEFAULTS, crossingPiece } from '../src/geom/crossing';
 import { OPTION_DEFAULTS, type PieceOptions, TEMPLATES, toRoutes } from '../src/app/design';
-import { pathSplit, segDist } from '../src/geom/pathsplit';
+import { pathSplit } from '../src/geom/pathsplit';
 import { cutFrame, cutPiece, pathJoints, railCrossings, spreadSpots } from '../src/geom/cutter';
 import { buildDesign, clearBuildCache } from '../src/app/build';
 import { crossover } from './assembly.shared';
-import { mates, overlaps, parts as solids } from './assembled.shared';
+import { drop, mates, overlaps, parts as solids, prints } from './assembled.shared';
 
 const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
 
@@ -78,19 +78,45 @@ describe('the rails crossing a cut', { timeout: 120000 }, () => {
   });
 });
 
-describe('a stepped cut after another cut', { timeout: 120000 }, () => {
-  // (found: a yard's switch on a 150 mm bed, its frogs' part cut again down through a rail-end tongue joint of the first
-  // cut's: half a tongue was left on the third part, 14 mm3 of it in the rail across the first cut)
-  it('goes round the rail-end tongue joints the first one made, where there is a way', async () => {
+describe('a stepped cut after another cut', { timeout: 600000 }, () => {
+  // (a cut may go down through a rail-end tongue joint an earlier one made. It was sent round them for a while, for a fault
+  // that wasn't the cut's: the yard's below. It moved cuts in ten templates on a 256 mm bed that had nothing wrong with them)
+  it('goes where it would have without: a rail-end tongue joint the first one made is no reason to go round', async () => {
     const w = await kernel(), s = new Scad(w), routes = toRoutes(TEMPLATES['22.5° crossing']), t = new Track(s, { ...DEFAULTS, gaugeStuds: 4 });
     const m = crossingPiece(s, routes, { ...CROSSING_DEFAULTS, ballast: 'buddy' }), join = { t, joint: 'lego' as const, flatRails: false };
-    const near = (path: [number, number][], q: [number, number]) => Math.min(...path.slice(1).map((p, k) => segDist(q, path[k], p)));
     const first = pathSplit(s, m, routes, t.c.railOffset, [], 1, 96, { join })!, joint = first.path[Math.floor(first.path.length / 2)];
-    expect(near(first.path, joint)).toBe(0);
-    const got = pathSplit(s, m, routes, t.c.railOffset, [], 1, 96, { join, taken: [joint] })!;
-    expect(got.parts).toHaveLength(2);
-    // (half the diagonal of the joint's 8 mm square)
-    expect(near(got.path, joint)).toBeGreaterThan(5.6);
+    expect(pathSplit(s, m, routes, t.c.railOffset, [], 1, 96, { join, taken: [joint] })!.path).toEqual(first.path);
+  });
+  /** A template's printed track, built on ballast for a bed. */
+  const track = async (name: string, bed: number) => {
+    const w = await kernel(), d = structuredClone(TEMPLATES[name]), o = { ...APP, ...d.options, ballast: 'ballast' as const, printBedX: bed, printBedY: bed };
+    clearBuildCache();
+    const ps = buildDesign(w, { ...d, options: o }).pieces.filter((p) => !p.lego && /^track|-base/.test(p.name));
+    clearBuildCache();
+    return { w, o, ps };
+  };
+  // (the frogs' part is cut again down the middle of a tongue of the first cut's, and half of it comes loose. Put back on
+  // the part across, what fills the gap round it went to the third part too: 14 mm3 of rail in both (app/build.ts rehome))
+  it('the two-track R40 yard on a 150 mm bed, cut down through one: nothing of one part in another, and nothing loose', async () => {
+    const saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const { w, o, ps } = await track('Yard R40, two tracks, right', 150), all = solids(w, ps).parts;
+      try {
+        expect(arena(w, () => [...overlaps(w, all, o), ...mates(w, all, o)], () => []).join('; ')).toBe('');
+        expect(ps.flatMap((p) => arena(w, () => prints(w, p, 150, 150), () => [])).join('; ')).toBe('');
+      } finally { for (const q of all) drop(q.m); }
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+  });
+  // (one of the ten: its cut at x 8, through a joint of the first cut's at 7.8, 384, with half the joint's room and tongue on
+  // either side; sent round it, the part to its left ended at 2.4)
+  it('a double turnout on ballast, a 256 mm bed: its cut is where it was', async () => {
+    const saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const { ps } = await track('Double turnout R72 and R56, left', 256), p = ps.find((q) => q.name === 'track3')!.positions;
+      expect(p.reduce((v, x, k) => (k % 3 ? v : Math.max(v, x)), -Infinity)).toBeCloseTo(10.3, 1);
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
   });
 });
 
