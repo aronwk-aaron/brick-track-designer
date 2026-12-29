@@ -3032,7 +3032,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
       }, () => []));
       return;
     }
-    let part: { ms: (Baked & { id?: string; lego?: LegoPart[]; seats?: Pose[] })[]; grips: [number, number][]; paths?: HandPathDone[]; joints?: { id: string; made: boolean }[] };
+    let part: { ms: (Baked & { id?: string; lego?: LegoPart[]; seats?: Pose[]; on?: number })[]; grips: [number, number][]; paths?: HandPathDone[]; joints?: { id: string; made: boolean }[] };
     const cost = rts.reduce((t, rt) => t + routeLength(rt), 0) + 400 * mine.length;
     try { part = b.job(sk, cost, () => { const beds = overCuts ? [...joins, ...keptOver(b.trackKept!.cuts(), sb, ends)] : joins; return arena(w, () => {
       const grips: [number, number][] = [];
@@ -3052,7 +3052,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
         const trs = rts.map((rt) => networkBody(scad, [rt], none, asBought, [], grips, { gridPose }));
         // (track only: where studs under it go up into it (raised track's beams'): its sleepers, and its ends)
         const seatsOf = (rt: Route) => [0, ...ownSleeperSpots(rt, false, false, 2, 2), routeLength(rt)].map((v) => routePose(rt, v));
-        const ms: (Baked & { id?: string; lego?: LegoPart[]; seats?: Pose[] })[] = trs.map((m, k) => ({ ...bake(b, m), lego: each[k]!, ...(!seated && { seats: seatsOf(rts[k]) }) }));
+        const ms: (Baked & { id?: string; lego?: LegoPart[]; seats?: Pose[]; on?: number })[] = trs.map((m, k) => ({ ...bake(b, m), lego: each[k]!, ...(!seated && { seats: seatsOf(rts[k]) }) }));
         // (each piece's ballast a part of its own, whole, as the piece is: clear of every piece's seat, and where two
         // pieces' ballast would overlap (beside a switch), the first's; clear of a bought switch's ballast too)
         if (seated && o.boughtBallast === 'together') {
@@ -3087,8 +3087,8 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
             const comps = m.decompose().sort((x, y) => y.volume() - x.volume()), big = comps[0]?.volume() ?? 0;
             const part = scad.union(comps.filter((x) => x.volume() > 0.05 * big));
             // (longer than the bed, an R104 curve's on a 150 mm one, say: cut for it as any part is, the bought piece whole over the cut)
-            const cut = big <= 0 ? [] : fitsBed(part) ? [part] : cx.whole(part, cx.bedCut(flat(w, part), [rt], [], [], [], true)).filter((x) => x.numTri() > 0);
-            cut.forEach((x, j) => { const idx = cut.length > 1 ? `${id}-${j + 1}` : id; ms.push({ ...bake(b, labelled(b, x, [rt], cut.length > 1 ? undefined : sizeOf([rt]), idx)), ...(b.labelOn && { id: idx }) }); });
+            const cut = big <= 0 ? [] : fitsBed(part) ? [part] : cx.rehome(cx.whole(part, cx.bedCut(flat(w, part), [rt], [], [], [], true)), false, part).filter((x) => x.numTri() > 0);
+            cut.forEach((x, j) => { const idx = cut.length > 1 ? `${id}-${j + 1}` : id; ms.push({ ...bake(b, labelled(b, x, [rt], cut.length > 1 ? undefined : sizeOf([rt]), idx)), ...(b.labelOn && { id: idx }), ...(cut.length > 1 && { on: k }) }); });
           });
         }
         return { ms, grips };
@@ -3213,7 +3213,9 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
     for (const b2 of part.ms) {
       // (bought pieces' ballast: printed, named for the track it's under)
       const lego = apart ? b2.lego : whole;
-      const lift = liftOf(rts, b2.positions);
+      // (a bought piece's ballast cut for the bed: lifted and tilted as the piece is. Each part tilted about its own middle, a sloped
+      // R104 curve's stood 0.02 mm up into it over most of its seat, 1382 mm3 in all under a helix)
+      const lift = liftOf(rts, (b2.on === undefined ? b2 : part.ms[b2.on]).positions);
       if (!lego) said(b, b2);
       b.pieces.push({ name: lego ? `track-bought-${lego[0].part.replace(/\s+/g, '')}-${++b.num.part}` : seated ? `${name}${b2.id ?? ++b.num.part}-ballast` : b2.id ? `${name}${b2.id}` : `${name}${++b.num.part}`, color: lego ? boughtColor(lego) : TRACK_COLOR, positions: b2.positions.slice(), stl: b2.stl.slice(), ...(b2.supports && !lego && { supports: b2.supports.slice() }), ...(lego && { lego }), ...(lift && { lift }), ...(onGround(rts, b.trackRoutes) && { ground: true as const }), ...(apart && b2.seats && { seats: b2.seats }), ...(b2.turn && !lego && { bedTurn: b2.turn }) });
       labelsSeen(b, b2.labels, b.pieces[b.pieces.length - 1].name);
