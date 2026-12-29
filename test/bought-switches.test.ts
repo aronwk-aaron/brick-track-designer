@@ -245,6 +245,24 @@ describe('switches bought as track pieces, as plain track is', { timeout: 600000
       expect(cut.mm3).toBeLessThan(one.mm3 + 0.5);
     } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
   });
+  // (and a switch's: its ballast, in two parts or three, each tilted about its own middle, was 383 mm3 in the switch on it)
+  it('their R104 switch on a slope: its ballast lies as the switch does', async () => {
+    const saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const w = await kernel(), d = structuredClone(TEMPLATES['Left switch (BrickTracks R104)']);
+      for (const r of d.routes) { r.monoHeight = 0; r.monoHeightEnd = 6; }
+      for (const bed of [150, 256]) {
+        clearBuildCache();
+        const b = buildDesign(w, withOpts(d, { ballast: 'ballast', printBedX: bed, printBedY: bed }));
+        const of = (re: RegExp) => b.pieces.filter((p) => re.test(p.name)).map((p) => solid(w, p.positions)!), sw = of(/^switch-bought/), bal = of(/^switch-ballast/);
+        try {
+          expect(bal.length).toBeGreaterThan(1);
+          for (const y of bal) { const i = sw[0].intersect(y), v = i.volume(); i.delete(); expect(v, `${bed} mm`).toBeLessThan(1); }
+        } finally { for (const m of [...sw, ...bal]) drop(m); }
+      }
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+  });
   // (their switch's far ends are 8 studs apart, so on ballast the two tracks on from them share ground: built as one
   // section, they came as one part on both ends. Either hand, each make of ballast: no printed part has track just past
   // both far ends, each end has a part that does, and nothing's said)
