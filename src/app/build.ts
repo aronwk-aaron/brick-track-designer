@@ -2632,7 +2632,7 @@ function addTrack(b: PieceBuild, name: string, world0: Man, pieceRoutes: Route[]
       // clear of that end if it can be, first)
       const near = cx.rehome(cx.whole(world, parts0)), off = inside.length > 0 && near.some((m) => cutOff(b, m, inside)), parts = cx.rehome(near, false, world);
       const gp = routePose(pieceRoutes[0], 0), bottom = world.boundingBox().min[2] + 0.02;
-      return { parts: parts.map((m) => arena(w, () => (b.alongTrack ? m : edgeGrip(scad, track, m, gp, bottom, o.grip)), (r2) => [r2])), off };
+      return { parts: parts.map((m) => arena(w, () => (b.alongTrack ? m : edgeGrip(scad, track, m, gp, bottom, o.grip, pieceRoutes)), (r2) => [r2])), off };
     });
     return { plan, all: fit.parts, off: fit.off };
   };
@@ -3178,11 +3178,11 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
           const hs = step(() => midCut(m, rts, taken) ?? []);
           return (hs.length > 1 ? hs : [m]).flatMap((h) => (fitsBed(h) ? [h] : step(() => bedCutHere(h, taken, after))));
         };
-        if (cutUp.length > 1) parts2 = step(() => cx.whole(whole0, cutUp.flatMap((m) => fit(m))).map((m) => (b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip))));
+        if (cutUp.length > 1) parts2 = step(() => cx.whole(whole0, cutUp.flatMap((m) => fit(m))).map((m) => (b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip, rts))));
       } else if (hps.length) {
         const whole0 = body, bottom = body.boundingBox().min[2] + 0.02;
         const cutUp = step(() => { const got = cutOnPaths(scad, whole0, rts, hps, join, taken, (m) => flat(w, m)); pathsDone = got.done; return got.parts; });
-        if (cutUp.length > 1) parts2 = step(() => cx.whole(whole0, cutUp.flatMap((m) => step(() => bedCutHere(m, taken, after)))).map((m) => (b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip))));
+        if (cutUp.length > 1) parts2 = step(() => cx.whole(whole0, cutUp.flatMap((m) => step(() => bedCutHere(m, taken, after)))).map((m) => (b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip, rts))));
       }
       const byHand = parts2.length > 1;
       if (byHand) { /* (cut already) */ } else if (bp && (mine.length || rts.length > 1)) {
@@ -3191,7 +3191,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
         // (joined as Parts join with says)
         for (let x = ox + Math.ceil((bb.min[0] + 16 - ox) / bp) * bp; x < bb.max[0] - 16; x += bp) lines.push({ p: [x, 0], d: [0, 1], joint: join.joint });
         for (let y = oy + Math.ceil((bb.min[1] + 16 - oy) / bp) * bp; y < bb.max[1] - 16; y += bp) lines.push({ p: [0, y], d: [1, 0], joint: join.joint });
-        if (lines.length) { const bottom = body.boundingBox().min[2] + 0.02; parts2 = step(() => cx.whole(body, step(() => cutPiece(scad, track, body, rts, lines, join.joint, join.flatRails, noTongue, undefined, fitsBed, taken))).map((m) => (b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip)))); }
+        if (lines.length) { const bottom = body.boundingBox().min[2] + 0.02; parts2 = step(() => cx.whole(body, step(() => cutPiece(scad, track, body, rts, lines, join.joint, join.flatRails, noTongue, undefined, fitsBed, taken))).map((m) => (b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip, rts)))); }
       }
       // (a section still too big for the bed: points, frogs and crossings stay whole, so there was no ordinary track end
       // to cut at. A crossover is cut across its middle first, each side its own switch (middleCut); then any part
@@ -3205,7 +3205,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
           // (the joints at its tracks' own ends counted in, as in every other cut: left out here, a cut 8 mm from an end had a
           // joint of its own there, and the two met in a slice of rail 0.05 mm long in the next part)
           const tk = [...taken, ...got.tongueAt], bottom = got.body.boundingBox().min[2] + 0.02;
-          return step(() => cx.whole(got.body, got.halves.flatMap((m) => step(() => bedCutHere(m, tk, after)))).map((m) => (b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip))));
+          return step(() => cx.whole(got.body, got.halves.flatMap((m) => step(() => bedCutHere(m, tk, after)))).map((m) => (b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip, rts))));
         };
         const got = halved(body, buildBody, step), over = (ms: Man[]) => ms.filter((m) => !fitsBed(m)).length;
         parts2 = cutUp(got);
@@ -3227,7 +3227,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
       } else if (parts2.some((m) => !fitsBed(m))) {
         // (cut at the baseplate edges, and a part still too big for the bed: cut as the parts filling the bed are)
         const bottom = body.boundingBox().min[2] + 0.02;
-        parts2 = parts2.flatMap((m) => (fitsBed(m) ? [m] : step(() => cx.whole(m, step(() => bedCutHere(flat(w, m), taken, after))).map((m2) => (b.alongTrack ? m2 : edgeGrip(scad, track, m2, gridPose, bottom, copt.grip))))));
+        parts2 = parts2.flatMap((m) => (fitsBed(m) ? [m] : step(() => cx.whole(m, step(() => bedCutHere(flat(w, m), taken, after))).map((m2) => (b.alongTrack ? m2 : edgeGrip(scad, track, m2, gridPose, bottom, copt.grip, rts))))));
       }
       // (the track on from each far end of a bought switch a part of its own: partedAtSwitches)
       // (pieces of it that don't touch, each a part of its own: a file held two or three loose ones (past a three-way's frogs, the middle track and each branch's end))
@@ -3358,7 +3358,7 @@ function tiled(b: PieceBuild, name: string, all0: Route[], checks: CheckRail[], 
       // (a bit put back across a stepped cut's gap: of the block's own cells, with their joints cut, not of what it was built with
       // round them, the next block's rails in it)
       const cells = got.filter((m) => m.numTri() > 0), fit = cx.fitter(cr.routes, holes, taken), parts = step(() => cx.rehome(cx.rehome(cx.whole(body, cells.flatMap((m) => step(() => fit(m))))), false, scad.union(cells))).flatMap((m) => partedAtSwitches(b, m)).flatMap((m) => cx.bodies(m, 600));
-      return { ms: parts.map((m, k) => arena(w, () => ({ ...bake(b, labelled(b, standStuds(b, b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip), after), cr.routes, undefined, `${base + ci + 1}-${k + 1}`)), ...(b.labelOn && { id: `${base + ci + 1}-${k + 1}` }) }), () => [])),
+      return { ms: parts.map((m, k) => arena(w, () => ({ ...bake(b, labelled(b, standStuds(b, b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip, cr.routes), after), cr.routes, undefined, `${base + ci + 1}-${k + 1}`)), ...(b.labelOn && { id: `${base + ci + 1}-${k + 1}` }) }), () => [])),
         grips: grips.filter((q) => q[0] > R[0] && q[0] <= R[2] && q[1] > R[1] && q[1] <= R[3]) };
     }, () => []); }, { ms: [], grips: [] }); } catch (err) {
       if (kernelBroke(err)) throw err; // (the kernel's broken now: no use carrying on)
@@ -3401,7 +3401,7 @@ function switchByHand(b: PieceBuild, tag: string, whole: Man, rts: Route[], key:
   if (!hps.length) return false;
   const got = cached(`swhand:${JSON.stringify({ key, hps, joint: o.joint, bed: [o.printBedX, o.printBedY], sc: o.studsAtCuts })}`, () => {
     const taken: JointAt[] = [], g = cutOnPaths(scad, whole, rts, hps, cx.join, taken, (m) => flat(w, m)), bottom = whole.boundingBox().min[2] + 0.02;
-    return { done: g.done, parts: g.parts.length > 1 ? cx.whole(whole, g.parts).map((m) => (b.alongTrack ? m : edgeGrip(scad, track, m, b.gridPose, bottom, o.grip))) : [] };
+    return { done: g.done, parts: g.parts.length > 1 ? cx.whole(whole, g.parts).map((m) => (b.alongTrack ? m : edgeGrip(scad, track, m, b.gridPose, bottom, o.grip, rts))) : [] };
   });
   for (const pd of got.done) if (!b.pathsDone?.get(pd.id)?.made) (b.pathsDone ??= new Map()).set(pd.id, pd);
   if (!got.parts.length) return false;
