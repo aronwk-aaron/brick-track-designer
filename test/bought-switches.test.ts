@@ -5,7 +5,7 @@ import { kernel } from '../src/geom/kernel';
 import { BRICKTRACKS_SWITCH, BT_LEAD, findBoughtSwitches, LEGO_SWITCH } from '../src/app/boughtswitch';
 import { solve } from '../src/route/solver';
 import { routeLength, routePose } from '../src/route/route';
-import { assembledProblems } from './assembled.shared';
+import { assembledProblems, drop, solid } from './assembled.shared';
 
 const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
 type Built = ReturnType<typeof buildDesign>;
@@ -223,6 +223,26 @@ describe('switches bought as track pieces, as plain track is', { timeout: 600000
         expect(b.pieces.filter((p) => /-ballast/.test(p.name)).length, name).toBeGreaterThan(1);
         expect(assembledProblems(w, b.pieces, { ...APP, ...options }).join('; '), name).toBe('');
       }
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+  });
+  // (each part of it was tilted about its own middle, not as the curve on it is: 0.02 mm up into its underside over most
+  // of its seat. 256 mm: in one, as it's been)
+  it('a curve on a slope: its ballast cut for a 150 mm bed lies as the curve does, no more in it than in one', async () => {
+    const saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const w = await kernel(), d: Design = { version: 1, gaugeStuds: 4, routes: [{ name: 'Up', x: 0, y: 0, heading: 0, monoHeight: 0, monoHeightEnd: 9, segs: [{ kind: 'curve', radius: 104, angle: 45 }] }] };
+      const shared = (bed: number) => {
+        clearBuildCache();
+        const b = buildDesign(w, withOpts(d, { ballast: 'ballast', printBedX: bed, printBedY: bed }));
+        const of = (re: RegExp) => b.pieces.filter((p) => re.test(p.name)).map((p) => solid(w, p.positions)!), bought = of(/^track-bought/), bal = of(/-ballast$/);
+        try {
+          return { parts: bal.length, mm3: bought.reduce((t, x) => t + bal.reduce((v, y) => { const i = x.intersect(y), k = i.volume(); i.delete(); return v + k; }, 0), 0) };
+        } finally { for (const m of [...bought, ...bal]) drop(m); }
+      };
+      const cut = shared(150), one = shared(256);
+      expect(cut.parts).toBeGreaterThan(one.parts);
+      expect(cut.mm3).toBeLessThan(one.mm3 + 0.5);
     } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
   });
   // (their switch's far ends are 8 studs apart, so on ballast the two tracks on from them share ground: built as one
