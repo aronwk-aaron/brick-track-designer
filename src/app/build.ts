@@ -1882,24 +1882,27 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
       const small = (p2: Man) => { const b3 = p2.boundingBox(); return Math.min(b3.max[0] - b3.min[0], b3.max[1] - b3.min[1]) < 48; };
       // (bodies called with the part alone: handed to flatMap as it is, the part's place in the list was taken for its size limit)
       const good = (g2: Man[] | undefined) => !!g2 && g2.length > 1 && !g2.flatMap((p2) => bodies(p2)).some(small);
+      // (a split that leaves a bit loose in a part: more bodies than it had and one for each part more)
+      const leaves = (g2: Man[]) => g2.reduce((t, p2) => t + bodyCount(p2), 0) > bodyCount(m) + g2.length - 1;
       // (each try in an arena of its own, only the parts of a good one kept, as solids of their own (kernel.ts flat):
       // a big part on a small bed tries many paths, and everything they made, kept to the end, ran the kernel out of
       // memory (it aborts))
-      const attempt = (f: () => ReturnType<typeof pathSplit>) => arena(w, () => {
+      const attempt = (f: () => ReturnType<typeof pathSplit>, clean = false) => arena(w, () => {
         const g2 = f();
-        return g2 && good(g2.parts) ? { ...g2, parts: g2.parts.map((p2) => { const c = flat(w, p2); if (one.has(p2)) one.add(c); if (alone.has(p2)) alone.add(c); return c; }) } : undefined;
+        return g2 && good(g2.parts) && !(clean && leaves(g2.parts)) ? { ...g2, parts: g2.parts.map((p2) => { const c = flat(w, p2); if (one.has(p2)) one.add(c); if (alone.has(p2)) alone.add(c); return c; }) } : undefined;
       }, (g2) => g2?.parts ?? []);
-      const split = (under: boolean) => {
-        let got = win[0] <= win[1] ? attempt(() => pathSplit(scad, m, pieceRoutes, track.c.railOffset, [...pointsAvoid, ...holes], axis, at, { join, window: win, taken, under })) : undefined;
+      const split = (under: boolean, clean = false) => {
+        let got = win[0] <= win[1] ? attempt(() => pathSplit(scad, m, pieceRoutes, track.c.railOffset, [...pointsAvoid, ...holes], axis, at, { join, window: win, taken, under }), clean) : undefined;
         // (no way within it: anywhere near the middle, as before)
-        if (!got) got = attempt(() => pathSplit(scad, m, pieceRoutes, track.c.railOffset, [...pointsAvoid, ...holes], axis, lo + ext / 2, { join, taken, under }));
+        if (!got) got = attempt(() => pathSplit(scad, m, pieceRoutes, track.c.railOffset, [...pointsAvoid, ...holes], axis, lo + ext / 2, { join, taken, under }), clean);
         // (nor at all that way: split the other way first, across its middle, and each half again (a crowded middle, its
         // levers side by side, cut into four))
-        if (!got) { const ax2 = (1 - axis) as 0 | 1, lo2 = bb.min[ax2], ext2 = bb.max[ax2] - lo2; got = attempt(() => pathSplit(scad, m, pieceRoutes, track.c.railOffset, [...pointsAvoid, ...holes], ax2, lo2 + ext2 / 2, { join, taken, under })); }
+        if (!got) { const ax2 = (1 - axis) as 0 | 1, lo2 = bb.min[ax2], ext2 = bb.max[ax2] - lo2; got = attempt(() => pathSplit(scad, m, pieceRoutes, track.c.railOffset, [...pointsAvoid, ...holes], ax2, lo2 + ext2 / 2, { join, taken, under }), clean); }
         return got;
       };
       // (clear of all that's hollow underneath first, whole tubes to grip by; then across it, where there's no such way)
-      const got = split(false) ?? (o.ballast === 'none' ? split(true) : undefined);
+      // (across it, a way that leaves nothing loose if there's one: 790 mm3 of a compact corner's points was, no part taking it)
+      const got = split(false) ?? (o.ballast === 'none' ? split(true, true) ?? split(true) : undefined);
       if (!got) return [m];
       for (const r of got.runs) for (const ax of [0, 1] as const) if (r.d[ax] === 0) cutAt[ax].push(r.p[ax]);
       holes.push(...got.holes); taken.push(...got.tongueAt);
