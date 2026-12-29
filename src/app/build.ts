@@ -20,7 +20,7 @@ import { splitSelfCrossing } from '../route/selfcross';
 import { FORCE_ANGLE, FORCE_LAT, solve, SOLVER_DEFAULTS, type Solution, type SplitEdits } from '../route/solver';
 import { GRADE_APART, handForward, handS, hasRoll, heightAt, hostedEnds, poseToWorld, railOffsetOf, railPoint, routeLat, routeLength, routePose, routeRoll, routeSOf, sleeperLenOf, type Pose, worldToPose } from '../route/route';
 import { reversedRoute } from '../switch/reverse';
-import { BASE_DEFAULTS, heelOf, switchGeometry, type SwitchPlan } from '../switch/base';
+import { BASE_DEFAULTS, fdbFootprint, fdbFront, heelOf, switchGeometry, type SwitchPlan } from '../switch/base';
 import { switchGlobals } from '../switch/context';
 import { planPieces, subRoute, type SwitchPiece, toFrame } from '../switch/pieces';
 import { networkBody, networkSplits, type SplitParts, throwMoves } from '../switch/network';
@@ -32,7 +32,7 @@ import type { CheckRail, Split } from '../route/solver';
 import { planSections } from './sections';
 import type { Route } from '../route/route';
 import { meetRoutes, type Move, movePose } from '../route/meet';
-import { cutPiece, type CutLine, facePlanes, type JointAt, jointKit, pegsKept, tidy } from '../geom/cutter';
+import { cutPiece, type CutLine, facePlanes, type JointAt, jointKit, type NoTongue, pegsKept, tidy } from '../geom/cutter';
 import { type DesignCuts, designCuts, designPaths, handCutsFor } from './handcuts';
 import { type NoCut, gridPath, pathProblem, pathTracks } from './cutpaths';
 import { hasPartOwn, partGroups, withoutPartOwn } from './overrides';
@@ -1601,7 +1601,7 @@ function editChecks(items: TrackworkItem[], tw: Trackwork, rs: Route[], checks: 
 /** A points set's lever, as planned (switch/base.ts): what its item and keep-outs are made from. */
 interface LeverPlan {
   throwDir: number; leverX: number; throwY: number; leverY?: number; corner?: boolean; forkX?: number; throwStockX: number; throwEdgeX: number; leverMinD: number; tineLen: number; pivotPt: [number, number];
-  ra: Route; rb: Route; sHeel: number; sToe?: number; heels?: [number, number]; joined?: boolean; leverTravel: number; fixed?: number; three?: { S: Route; own?: boolean }; fdb?: { pivot: [number, number]; post: [number, number] }[];
+  ra: Route; rb: Route; sHeel: number; sToe?: number; heels?: [number, number]; joined?: boolean; leverTravel: number; fixed?: number; three?: { S: Route; own?: boolean }; fdb?: { pivot: [number, number]; post: [number, number]; /** how far its plate is kept off the middle of another track's rail */ hw: number }[];
 }
 /**
  * A plate-style points set's keep-outs, where no cut goes: the slider's tunnel, from past the far blade to the stock
@@ -1769,6 +1769,8 @@ const LOOSE_BIT = 600;
 const PATH_GAP = 0.12;
 /** (mm3) A loose body of a part smaller than this is a chip, dropped from the part (viewOf): nothing to print. */
 const CHIP_DROP = 2;
+/** (mm) How far from its rail's middle a rail-end tongue joint reaches at a blade's plate's height: to the outside of its track, and to the inside (the other way round where it leans, track.ts tongueLeans). */
+const TONGUE_FOOT = [3, 2];
 function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: Route[], splits: Split[], crossings: [number, number][], fdbPoints: boolean) {
   // (a part fits the bed if it does turned any way, corner to corner too (geom/bedfit.ts): its file is its own, and
   // it's laid on the bed however it goes. Its box as it lies in the design first: most parts fit so, and need no more)
@@ -1822,7 +1824,23 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
   }));
   // (nor on a banked stretch, the rails there tilted: cut plain)
   const bankedRts = routes.filter(hasRoll), squareRts = routes.filter((rt) => rt.hand?.square);
-  const noTongue = (q: [number, number]) => zones.some((z) => q[0] >= z.box[0] && q[0] <= z.box[2] && q[1] >= z.box[1] && q[1] <= z.box[3]
+  // (nor beside a loose blade's plate, wherever it swings, on any rail (blades: its outlines, as each lever's placed): the
+  // foot of one on another track's rail past a double slip's heel stood 1 mm in the plate there, and the blade didn't go down.
+  // Only what of the joint reaches past where that plate's kept off a rail, hw: with ballast none does, the rail's foot is wider)
+  const blades: { box: number[]; plates: [number, number][][]; hw: number }[] = [];
+  const byBlade: NoTongue = (q, lean) => {
+    const near = blades.filter((v) => q[0] > v.box[0] - 8 && q[0] < v.box[2] + 8 && q[1] > v.box[1] - 8 && q[1] < v.box[3] + 8);
+    return near.length > 0 && routes.some((rt) => {
+      if (Math.abs(Math.abs(routeLat(rt, q)) - railOffsetOf(rt, G0)) > 0.05) return false;
+      const P = routePose(rt, routeSOf(rt, q)), h = (P[2] * Math.PI) / 180, right = (q[0] - P[0]) * Math.cos(h) + (q[1] - P[1]) * Math.sin(h) > 0, [r, l] = right !== !!lean ? TONGUE_FOOT : [TONGUE_FOOT[1], TONGUE_FOOT[0]], at = (x: number, y: number): [number, number] => [q[0] + x * Math.cos(h) - y * Math.sin(h), q[1] + x * Math.sin(h) + y * Math.cos(h)];
+      return arena(w, () => near.some((v) => [[v.hw, r], [-l, -v.hw]].some(([x0, x1]) => {
+        if (x1 - x0 < 0.01) return false;
+        const foot = new w.CrossSection([at(x0, -4), at(x1, -4), at(x1, 4), at(x0, 4)]);
+        return v.plates.some((pl) => foot.intersect(new w.CrossSection(pl, 'NonZero')).area() > 0.01);
+      })), () => []);
+    });
+  };
+  const noTongue: NoTongue = (q, lean) => byBlade(q, lean) || zones.some((z) => q[0] >= z.box[0] && q[0] <= z.box[2] && q[1] >= z.box[1] && q[1] <= z.box[3]
     && Math.abs(routeLat(z.rt, q)) < G0 + 6 && ((sa) => sa >= z.s0 && sa <= z.s1)(routeSOf(z.rt, q)))
     || bankedRts.some((rt) => Math.abs(routeLat(rt, q)) < G0 + 6 && Math.abs(routeRoll(rt, routeSOf(rt, q))) > 1e-9)
     // (expert, stage 5b: nor on a track whose rail ends are square by hand)
@@ -2074,7 +2092,7 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
     }));
   };
   // (pointsAvoid: the plate-style levers' keep-outs are added as each is placed (leverItem); crossings: the overlay's, no straight cut through them)
-  return { fitsBed, turnOf, tightOf, pointsAvoid, keepTines, zones, noTongue, join: joinAll, jointRoom, bandHalf, bandHalf0, bp, crossings, fitter, bedCut, bedPlan, inGaps, whole, bodies, rehome };
+  return { fitsBed, turnOf, tightOf, pointsAvoid, keepTines, blades, zones, noTongue, join: joinAll, jointRoom, bandHalf, bandHalf0, bp, crossings, fitter, bedCut, bedPlan, inGaps, whole, bodies, rehome };
 }
 /** How cutting a part to fit goes: the bed, where no cut goes, how cuts join, and the cutters. */
 type CutContext = ReturnType<typeof cutContext>;
@@ -2998,7 +3016,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
       // (no rail-end tongue within MID_JOINT_GAP of the joint at a track's own end: across the bed's corner by one, the rail there
       // got a second tongue, 4 mm from the first and through it into the next part. The cuts after this one keep further off
       // (cutter.ts jointsNear); a middle cut past that is as it always was)
-      const ends = endJoints(track, rts, secInner), midJoin = { ...join, noTongue: (q: [number, number]) => join.noTongue(q) || ends.some((e) => Math.hypot(e[0] - q[0], e[1] - q[1]) < MID_JOINT_GAP) };
+      const ends = endJoints(track, rts, secInner), midJoin = { ...join, noTongue: (q: [number, number], lean?: boolean) => join.noTongue(q, lean) || ends.some((e) => Math.hypot(e[0] - q[0], e[1] - q[1]) < MID_JOINT_GAP) };
       const split = (m: Man, look = false) => (mc ? step(() => { const sp = splitOnPath(scad, m, rts, mc.path, mc.axis, midJoin, undefined, look); tongueAt = sp.tongueAt; return look ? sp.parts : sp.parts.map((h) => flat(w, h)); }) : [m]);
       if (!b.sleepered) return { body: body0, halves: split(body0), beds, tongueAt, across: false };
       // (where the halves will be cut again is seen on ones cut from the section as it is, so its bed is built once more, not
@@ -3928,6 +3946,12 @@ function buildOne(w: Wasm, design0: Design, report: (what: string, frac: number)
   // top, the whole set, as a tines design's are (cutContext); a set with blades on top in a tines design, its tunnel and arm too)
   const lever = (key: string, P: Pose, v: LeverPlan) => {
     if (fdbPoints && !v.fdb) cut.keepTines(poseToWorld(P, [0, 0]) as [number, number]);
+    if (v.fdb) {
+      // (the plate from where it starts only: its outline runs on to the toe, over the end connector there, fdbFront)
+      const one = { sets: [v], p: params } as unknown as SwitchPlan, front = fdbFront(one);
+      const plates = arena(w, () => fdbFootprint(one).plates.flatMap((pl) => new w.CrossSection(pl, 'NonZero').intersect(w.CrossSection.square([4000, 4000]).translate([-2000, front])).toPolygons()), () => []).map((pl) => pl.map((q) => poseToWorld(P, q as [number, number]) as [number, number])), pts = plates.flat();
+      if (pts.length) cut.blades.push({ box: [Math.min(...pts.map((q) => q[0])), Math.min(...pts.map((q) => q[1])), Math.max(...pts.map((q) => q[0])), Math.max(...pts.map((q) => q[1]))], plates, hw: Math.min(...v.fdb.map((f) => f.hw)) });
+    }
     leverItem(items, tw, fdbPoints || v.fdb ? cut.pointsAvoid : undefined, track.c.railOffset, key, P, v);
     // (expert, stage 5: each blade where it lies closed, toe to heel along its rail: the plan picks one blade of the points by it)
     const pit = items.find((it) => it.kind === 'points' && it.key === key);

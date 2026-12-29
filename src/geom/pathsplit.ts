@@ -9,7 +9,7 @@
 // would be (cutter.ts pathJoints).
 import { T, type CS, type Man, type Scad } from './scad';
 import { PLATE_H, type Track } from './track';
-import { jointKit, pathJoints, railNubsOff, tidy, type Joint, type JointAt, type Run } from './cutter';
+import { jointKit, pathJoints, railNubsOff, tidy, type Joint, type JointAt, type NoTongue, type Run } from './cutter';
 import { findStuds, type Stud } from './studs';
 import type { Route } from '../route/route';
 import { railOffsetOf, routeLength, routePose } from '../route/route';
@@ -51,7 +51,7 @@ function insideOf(polys: [number, number][][], y0: number, y1: number) {
 }
 
 /** How to join the parts (cutter.ts's joints): none given, they just butt together. */
-export interface PathJoin { t: Track; joint: Joint; flatRails: boolean; /** where no rail-end tongue may go (cutter.ts cutPiece) */ noTongue?: (q: [number, number]) => boolean }
+export interface PathJoin { t: Track; joint: Joint; flatRails: boolean; /** where no rail-end tongue may go (cutter.ts cutPiece) */ noTongue?: NoTongue }
 /** (taken: where the cuts of this piece so far put rail-end tongue joints, cutter.ts jointsNear; a split's own come back as tongueAt, for whoever keeps its parts to add) */
 
 /** What pathSplit sees in a part whichever way it's cut, kept from one try to the next (all of it plain data: each try's solids are let go of): where on the grid it is, its small holes (low: at the bed's height, its outline), and those not under the hollow's roof. */
