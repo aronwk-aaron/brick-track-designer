@@ -12,7 +12,7 @@ import { axleCoupon } from '../geom/axlecoupon';
 import { fitCoupon } from '../geom/coupon';
 import { trackSeat } from '../geom/extras';
 import { DUAL_CROSS, dualBuilt, markClear } from '../geom/extrarails';
-import { arena, bodyCount, flat, kernelBroke, made, supportsOf, type Wasm } from '../geom/kernel';
+import { arena, bodyCount, flat, kernelBroke, made, supportsOf, type Wasm, withSupports } from '../geom/kernel';
 import { finishSupports, heldBy, printedWith, type SupportNote } from '../geom/supports';
 import { stlBytes } from '../geom/stl';
 import { bedFit, type BedFit, END_REACH, longestFit, longestTrack, tightBox } from '../geom/bedfit';
@@ -3664,10 +3664,14 @@ function clearOf(b: PieceBuild, v: Man): Man {
   return T(b.scad.extrude(v.project().offset(0.2, 'Miter', 2), bb.max[2] - bb.min[2] + 80), [0, 0, bb.min[2] - 20]);
 }
 
-/** m less the chips a bought end took it down to (a rail's or a stud's end, under 50 mm3, loose): the part's bodies that are more. */
+/**
+ * m less the chips a bought end took it down to (a rail's or a stud's end, under 50 mm3, loose): the part's bodies that are
+ * more, with all its supports (without them, a star crossing's tracks with a chip were printed with none under their rail ends).
+ */
 function unchipped(w: Wasm, m: Man): Man {
-  const all = flat(w, m, false).decompose(), big = all.filter((x) => x.volume() > 50);
-  return big.length === all.length ? m : big.length === 1 ? big[0] : w.Manifold.compose(big);
+  const all = flat(w, m, false).decompose(), big = all.filter((x) => x.volume() > 50), sp = supportsOf(m);
+  if (big.length === all.length) return m;
+  return withSupports(w, big.length === 1 ? big[0] : w.Manifold.compose(big), sp && flat(w, sp));
 }
 
 /** A bought switch as it's shown, and as the track beside it is shaped round (its footprint, the seat's outline, its ends as a track piece's). */
