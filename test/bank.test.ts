@@ -6,11 +6,12 @@ import { tmpdir } from 'node:os';
 import { kernel } from '../src/geom/kernel';
 import { Scad, type Man } from '../src/geom/scad';
 import { CROSSING_DEFAULTS, type CrossingOptions, crossingPiece } from '../src/geom/crossing';
-import { bankRolls, type Design, type DSeg, toRoutes } from '../src/app/design';
+import { bankRolls, type Design, type DSeg, type PieceOptions, toRoutes } from '../src/app/design';
 import { buildDesign } from '../src/app/build';
 import { routeRoll } from '../src/route/route';
 import { reversedRoute } from '../src/switch/reverse';
 import { subRoute } from '../src/switch/pieces';
+import { assembledProblems } from './assembled.shared';
 
 const R40 = 40 * 8, G = 20;
 const design = (segs: DSeg[], options = {}): Design => ({ version: 1, gaugeStuds: 4, options, routes: [{ name: 'A', x: 0, y: 0, heading: 0, segs }] });
@@ -148,6 +149,16 @@ describe('banked curves', { timeout: 120000 }, () => {
     const b = buildDesign(await kernel(), design([curve(5)], { printBedX: 500, printBedY: 500, ballast: 'ballast', trackBallast: 'apart' }));
     expect(b.info.warnings.filter((w) => !/bank's ramp/.test(w))).toEqual([]); // (a curve on its own: its ramps steeper than the limit, warned)
     expect(b.pieces.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('cut to a small print bed: nothing under a tilted end\'s peg and clip stands in the next part', async () => {
+    // (a cut part's rim was put under them too, down to the baseplate, in the next part's bed: 43 mm3 at 3°)
+    const w = await kernel(), o = { ...(globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!, printBedX: 150, printBedY: 150 };
+    for (const [angle, bank] of [[67.5, 3], [-67.5, 3], [67.5, 5]]) {
+      const d = design([{ kind: 'curve', radius: 56, angle, bank, bankRamps: 'none' }], o), b = buildDesign(w, d);
+      expect(b.pieces.length, `${angle}, ${bank}°`).toBeGreaterThan(4); // (more than its three pieces of track: cut again)
+      expect(assembledProblems(w, b.pieces, o), `${angle}, ${bank}°`).toEqual([]);
+    }
   });
 
   it('left level, with a warning, where another track crosses it', async () => {

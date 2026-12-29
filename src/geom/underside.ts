@@ -5,7 +5,7 @@
 // its own anywhere, square or round. Except the one option asked for that way
 // (grip 'cells'): a square cell for each stud, the rest solid, every wall
 // joined, so the first layer printed is one web (hollowGrid).
-import { poseToWorld, worldToPose } from '../route/route';
+import { poseToWorld, type Route, routeLength, routePose, routeRoll, sleeperLenOf, worldToPose } from '../route/route';
 import { clipNear, T, type CS, type Man, type Scad } from './scad';
 import { bodyCount } from './kernel';
 import { STUD, type Track } from './track';
@@ -264,15 +264,30 @@ function rimHairs(rim: CS): CS[] {
   return q.left.decompose().filter((c) => c.area() > 0.05 && c.area() < HAIR && thick(c).isEmpty());
 }
 
+/** (mm) How far past a track's end its peg, clip and rail ends reach, and a little on. */
+const PAST_END = 8;
+/**
+ * The plan just past each banked end of the routes, where its peg, clip and rail ends reach into the next piece: tilted
+ * with the track, they're off the baseplate, so the part looked hollow under them and got its rim there, down to the
+ * baseplate in the next piece's bed (6 to 15 mm3 in both parts). Not at an end another of the routes runs on from.
+ */
+function pastBankedEnds(s: Scad, routes: Route[], sleeperLen: number): CS | undefined {
+  const ends = routes.flatMap((rt, i) => [0, routeLength(rt)].map((at) => ({ i, at, P: routePose(rt, at), roll: routeRoll(rt, at), w: sleeperLenOf(rt, sleeperLen) })));
+  const past = ends.filter((e) => Math.abs(e.roll) > 1e-9 && !ends.some((f) => f.i !== e.i && Math.hypot(f.P[0] - e.P[0], f.P[1] - e.P[1]) < 0.01))
+    .map(({ at, P, w }) => s.w.CrossSection.square([w + STUD, PAST_END]).translate([-(w + STUD) / 2, at ? 0 : -PAST_END]).rotate(P[2]).translate([P[0], P[1]]));
+  return past.length ? s.w.CrossSection.union(past) : undefined;
+}
+
 /**
  * Grip along a cut part's edges: where a piece was cut (for the bed or the
  * baseplates), its new edges had neither the rim nor the anti-stud tubes the
  * piece's own edges have, so the part sat loose on the plate. Adds the rim
  * round the whole of the part's outline (under its roof) and a tube at each
  * stud corner a stud in from it, wherever the part is hollow there. gp: the
- * stud grid (studs at 4 + 8k in its frame); bottom: the underside's z.
+ * stud grid (studs at 4 + 8k in its frame); bottom: the underside's z; routes:
+ * the part's (no rim past a banked end of one: pastBankedEnds).
  */
-export function edgeGrip(s: Scad, t: Track, part: Man, gp: [number, number, number], bottom: number, grip?: Grip): Man {
+export function edgeGrip(s: Scad, t: Track, part: Man, gp: [number, number, number], bottom: number, grip?: Grip, routes: Route[] = []): Man {
   const W = s.w, cavH = t.o.studH + 0.2;
   if (grip === 'cells') return cellEdges(s, t, part, gp, bottom);
   // (the underside's height itself, not that and a rounding: the rim and the tubes end on the hollow's roof, and are one
@@ -293,7 +308,7 @@ export function edgeGrip(s: Scad, t: Track, part: Man, gp: [number, number, numb
   // (nor a hairline of it round a cut's peg or in its clip's socket: the peg widens upward and the socket narrows, 0.08 mm
   // from half way up the hollow to over it, and the rim, the outline over the hollow drawn down, took both tapers away
   // there: 2.8 to 3 mm3 of the peg in its clip, twice an ordinary track end's)
-  const band = roof.subtract(inner), open0 = band.subtract(mid), hairs = rimHairs(open0);
+  const past = pastBankedEnds(s, routes, t.c.sleeperLen), band = roof.subtract(past ? inner.add(past) : inner), open0 = band.subtract(mid), hairs = rimHairs(open0);
   const open = hairs.length ? open0.subtract(W.CrossSection.union(hairs.map((c) => c.offset(0.005, 'Miter', 4)))) : open0, grown = open.offset(0.01, 'Miter', 4);
   const rim = (grown.area() < open.area() ? open.simplify(1e-6).offset(0.01, 'Miter', 4) : grown).intersect(band);
   const bb = roof.bounds();
