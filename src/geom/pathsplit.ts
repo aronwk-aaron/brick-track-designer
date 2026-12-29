@@ -17,6 +17,8 @@ import { railOffsetOf, routeLength, routePose } from '../route/route';
 const STEP = 8;
 /** What running along a part's edge, two studs or less in from it, costs (a stud's worth of cut is 1). */
 const STRIP = 3;
+/** What running through a rail-end tongue joint an earlier cut made costs with o.round, and how near one that is (mm: half its 8 mm square's diagonal). */
+const JOINT = 40, JOINT_R = 5.7;
 
 /** Where no cut may go: within r of (x, y); r: for a stepped cut's edge (22 mm unless given), rLine: for a straight cut across the piece (32 mm unless given). */
 export type Keep = [number, number, number?, number?];
@@ -60,11 +62,12 @@ export interface Seen { filled?: Uint8Array; holes?: { keep: Keep[]; low?: [numb
  * the centre line; avoid: where no cut goes (Keep). o.join: the joints along
  * the cut's straight runs; o.window: where across the part the path may go
  * (default: within a third of its width of at); o.under: across the hollow underneath too, its tubes and grooves with it
- * (as a straight cut goes), not only clear of every small hole there; o.seen: the same for every try at one part. Returns the two parts (and
- * the path, and how many couplers and rail-end tongues join them), or
+ * (as a straight cut goes), not only clear of every small hole there; o.round: round the rail-end tongue joints earlier cuts
+ * made (o.taken), where there's a way; o.seen: the same for every try at one part. Returns the two parts (and
+ * the path, how many couplers and rail-end tongues join them, and whether it went through one of those joints), or
  * undefined when there's no path.
  */
-export function pathSplit(s: Scad, m: Man, routes: Route[], railG: number, avoid: Keep[], axis: 0 | 1, at: number, o: { join?: PathJoin; window?: [number, number]; taken?: JointAt[]; under?: boolean; seen?: Seen } = {}) {
+export function pathSplit(s: Scad, m: Man, routes: Route[], railG: number, avoid: Keep[], axis: 0 | 1, at: number, o: { join?: PathJoin; window?: [number, number]; taken?: JointAt[]; under?: boolean; round?: boolean; seen?: Seen } = {}) {
   const join = o.join, seen = o.seen ?? {};
   const bb = m.boundingBox();
   // rails as sampled points with their direction
@@ -144,6 +147,7 @@ export function pathSplit(s: Scad, m: Man, routes: Route[], railG: number, avoid
     for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) if (filled[j * nx + i] && inside([x0 + i * STEP + 4, y0 + j * STEP + 4])) thick[j * nx + i] = 1;
   }
   const thickAt = (q: [number, number]) => { const i = Math.floor((q[0] - x0) / STEP), j = Math.floor((q[1] - y0) / STEP); return i >= 0 && j >= 0 && i < nx - 1 && j < ny - 1 && thick[j * nx + i] === 1; };
+  const jointOn = (a: [number, number], b: [number, number]) => (o.taken ?? []).some((q) => !q[2] && segDist([q[0], q[1]], a, b) < JOINT_R);
   // the cost of a cut along the edge from a to b: Infinity where it can't go
   const edgeCost = (a: [number, number], b: [number, number]) => {
     const mid: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ed: [number, number] = [(b[0] - a[0]) / STEP, (b[1] - a[1]) / STEP];
@@ -171,7 +175,7 @@ export function pathSplit(s: Scad, m: Man, routes: Route[], railG: number, avoid
     const strip = [1, -1].some((sg) => cellOff(sg) && (!cellOff(3 * sg) || !cellOff(5 * sg)));
     // (through thin ballast, where no axle fits across: dearer, when the joints are axles)
     const thin = axles && !(thickAt([mid[0] + nrm[0], mid[1] + nrm[1]]) && thickAt([mid[0] - nrm[0], mid[1] - nrm[1]]));
-    return 1 + bias + (strip ? STRIP : 0) + (thin ? THIN : 0);
+    return 1 + bias + (strip ? STRIP : 0) + (thin ? THIN : 0) + (o.round && jointOn(a, b) ? JOINT : 0);
   };
   // Dijkstra over the grid nodes and the way the path last went (a turn costs
   // more: a cut with as few steps as it can, not a staircase of little
@@ -223,7 +227,7 @@ export function pathSplit(s: Scad, m: Man, routes: Route[], railG: number, avoid
   const path: [number, number][] = [];
   for (let sk = goal; sk >= 0; sk = prev[sk]) { const k = Math.floor(sk / NS); path.push(pos(k % nx, Math.floor(k / nx))); }
   path.reverse();
-  return splitOnPath(s, m, routes, path, axis, join, o.taken);
+  return { ...splitOnPath(s, m, routes, path, axis, join, o.taken), through: path.slice(1).some((q, k) => jointOn(path[k], q)) };
 }
 
 /**

@@ -87,9 +87,9 @@ describe('a stepped cut after another cut', { timeout: 600000 }, () => {
     const first = pathSplit(s, m, routes, t.c.railOffset, [], 1, 96, { join })!, joint = first.path[Math.floor(first.path.length / 2)];
     expect(pathSplit(s, m, routes, t.c.railOffset, [], 1, 96, { join, taken: [joint] })!.path).toEqual(first.path);
   });
-  /** A template's printed track, built on ballast for a bed. */
-  const track = async (name: string, bed: number) => {
-    const w = await kernel(), d = structuredClone(TEMPLATES[name]), o = { ...APP, ...d.options, ballast: 'ballast' as const, printBedX: bed, printBedY: bed };
+  /** A template's printed track, built for a bed (on ballast unless told). */
+  const track = async (name: string, bed: number, ballast: PieceOptions['ballast'] = 'ballast') => {
+    const w = await kernel(), d = structuredClone(TEMPLATES[name]), o = { ...APP, ...d.options, ballast, printBedX: bed, printBedY: bed };
     clearBuildCache();
     const ps = buildDesign(w, { ...d, options: o }).pieces.filter((p) => !p.lego && /^track|-base/.test(p.name));
     clearBuildCache();
@@ -116,6 +116,25 @@ describe('a stepped cut after another cut', { timeout: 600000 }, () => {
     try {
       const { ps } = await track('Double turnout R72 and R56, left', 256), p = ps.find((q) => q.name === 'track3')!.positions;
       expect(p.reduce((v, x, k) => (k % 3 ? v : Math.max(v, x)), -Infinity)).toBeCloseTo(10.3, 1);
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+  });
+  // (cut through the joints, two of its parts are too big for the bed: 182 x 104 and 163 x 80 mm at their tightest)
+  it('goes round them where a part is too big for the bed otherwise: the same turnout, a 150 mm bed', async () => {
+    const saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const { w, ps } = await track('Double turnout R72 and R56, left', 150);
+      expect(ps.flatMap((p) => arena(w, () => prints(w, p, 150, 150), () => []))).toEqual([expect.stringMatching(/ over the 150 x 150 print bed/)]);
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+  });
+  // (half a tongue, one body with the part it's from, was counted as four with it, for skins back to back: it went to the
+  // part across, 2.3 mm3 of it in the other's rail)
+  it("puts half a tongue it cut off back on its own part: a T-junction without ballast, a 150 mm bed", async () => {
+    const saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const { w, o, ps } = await track('T-junction R40 and R56', 150, 'none'), all = solids(w, ps).parts;
+      try { expect(arena(w, () => overlaps(w, all, o), () => []).join('; ')).toBe(''); } finally { for (const q of all) drop(q.m); }
     } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
   });
 });
