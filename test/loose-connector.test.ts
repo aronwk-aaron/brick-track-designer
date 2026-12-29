@@ -10,18 +10,20 @@ import { drop, mates, overlaps, parts, prints } from './assembled.shared';
 const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
 
 describe('a track cut down its middle through its end connector', { timeout: 600000 }, () => {
-  it('Three-way switch on a 150 mm bed: nothing loose in its parts, and they go together', async () => {
+  // (and every part fits: the three-way's frogs' part, 174 x 113 mm, and the crossing were left too big for the bed, every way
+  // across them taken for shut by the tubes underneath: geom/pathsplit.ts under. The compact corner's, 172 x 129, was then cut
+  // where a bit of 790 mm3 was left loose, and there's a way that leaves none)
+  for (const name of ['Three-way switch', 'Curved crossing R88', 'Compact corner R104, two tracks, right']) it(`${name} on a 150 mm bed: every part fits it, nothing loose in them, and they go together`, async () => {
     const saved = { ...OPTION_DEFAULTS };
     Object.assign(OPTION_DEFAULTS, APP);
     try {
-      const w = await kernel(), d = structuredClone(TEMPLATES['Three-way switch']), o = { ...APP, ...d.options, printBedX: 150, printBedY: 150 };
+      const w = await kernel(), d = structuredClone(TEMPLATES[name]), o = { ...APP, ...d.options, printBedX: 150, printBedY: 150 };
       clearBuildCache();
-      const track = buildDesign(w, { ...d, options: o }).pieces.filter((p) => /-base/.test(p.name));
+      const track = buildDesign(w, { ...d, options: o }).pieces.filter((p) => /-base|^track/.test(p.name));
       clearBuildCache();
       const ps = parts(w, track).parts;
       try {
-        // (its frogs' part doesn't fit a bed this small, as the build says)
-        expect(track.flatMap((p) => arena(w, () => prints(w, p, 256, 256), () => [])).join('; ')).toBe('');
+        expect(track.flatMap((p) => arena(w, () => prints(w, p, 150, 150), () => [])).join('; ')).toBe('');
         expect(arena(w, () => [...overlaps(w, ps, o), ...mates(w, ps, o)], () => []).join('; ')).toBe('');
       } finally { for (const q of ps) drop(q.m); }
     } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }

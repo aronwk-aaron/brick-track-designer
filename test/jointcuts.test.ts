@@ -158,9 +158,11 @@ describe('the star crossing set cut where its pieces join', { timeout: 600000 },
     } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
   };
   const box = (P: ArrayLike<number>) => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (let i = 0; i < P.length; i += 3) { b[0] = Math.min(b[0], P[i]); b[1] = Math.min(b[1], P[i + 1]); b[2] = Math.max(b[2], P[i]); b[3] = Math.max(b[3], P[i + 1]); } return b; };
-  it('off: its five crossings are one part, too big for the bed', async () => {
+  // (built as one part, and too big for the bed till a stepped cut could go across the hollow under it: pathsplit.ts under)
+  it('off: its five crossings are cut to fit the bed as any part is, not where its pieces join', async () => {
     const b = await build(false);
-    expect(b.info.warnings.some((q) => /don't fit the 256 x 256 print bed/.test(q))).toBe(true);
+    expect(b.info.warnings).toEqual([]);
+    for (const p of b.pieces.filter((q) => /^track/.test(q.name))) { const bx = box(p.positions); expect(Math.hypot(bx[2] - bx[0], bx[3] - bx[1]), p.name).toBeLessThan(256 * Math.SQRT2); }
     expect(b.overlay?.jointCuts).toBeUndefined();
   });
   it('on: the crossing between the tracks is a part of its own, 8 studs square to the lines, and every part fits', async () => {
