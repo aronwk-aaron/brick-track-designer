@@ -9,7 +9,7 @@ import { DEFAULTS, Track } from '../src/geom/track';
 import { CROSSING_DEFAULTS, crossingPiece } from '../src/geom/crossing';
 import { OPTION_DEFAULTS, type PieceOptions, TEMPLATES, toRoutes } from '../src/app/design';
 import { pathSplit, segDist } from '../src/geom/pathsplit';
-import { cutPiece, pathJoints, spreadSpots } from '../src/geom/cutter';
+import { cutFrame, cutPiece, pathJoints, railCrossings, spreadSpots } from '../src/geom/cutter';
 import { buildDesign, clearBuildCache } from '../src/app/build';
 import { crossover } from './assembly.shared';
 import { mates, overlaps, parts as solids } from './assembled.shared';
@@ -59,6 +59,22 @@ describe('a straight cut across two rails close beside each other', { timeout: 1
       // (the other two rails' joints: a tongue's fit in the next one's)
       expect(bodies.reduce((v, q) => v + q.volume(), 0), `${gap} mm apart`).toBeLessThan(2 * SNAP.tongue);
     }
+  });
+});
+
+describe('the rails crossing a cut', { timeout: 120000 }, () => {
+  // (found: a dome crossing on ballast, a 150 mm bed, two blocks of it either side of a cut: a route ended 0.4 mm past where
+  // its rail crossed the cut, and one block, its stretch of it 328.5 mm long, missed it: the other's tongue stood in its
+  // rail, 79 mm3. Looked for a step of 0.5 mm at a time, the last step short of the end was left out)
+  it('are found to the very end of a route, however long it is', async () => {
+    const s = new Scad(await kernel()), all = s.w.CrossSection.square([400, 400], true), rail = (L: number, past = 0.1) => {
+      const routes = toRoutes({ version: 1, gaugeStuds: 4, routes: [{ name: 'A', x: 0, y: 0, heading: 0, segs: [{ kind: 'straight', studs: L / 8 }] }, { name: 'B', x: 0, y: L / 8, heading: 0, segs: [{ kind: 'straight', studs: 10 }] }] });
+      return railCrossings(s, routes, 20, cutFrame([0, L - past], [1, 0]), all).map((r) => Math.round(r[0])).sort((p, q) => p - q);
+    };
+    for (const L of [100, 100.2, 100.4, 100.5]) expect(rail(L), `${L} mm`).toEqual([-20, 20]);
+    // (a cut on the joint itself, to a rounding: neither route crosses it. Counted there, the compact switch sets' parts got
+    // tongues at an angle to each other, and couldn't be brought together)
+    for (const L of [100.2, 100.4]) expect(rail(L, 0.0005), `${L} mm, cut at its end`).toEqual([]);
   });
 });
 
