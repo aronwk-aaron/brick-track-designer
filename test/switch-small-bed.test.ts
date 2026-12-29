@@ -31,4 +31,23 @@ describe('a switch on a small print bed', { timeout: 600000 }, () => {
       } finally { for (const q of ps) drop(q.m); }
     } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
   });
+  // (the stepped cuts that fit it to the bed cut two bits off with a gap round them, 136 and 6 mm3, loose in two of its
+  // parts' files: they go back on the part across the gap. It's built in blocks: what fills the gap keeps clear of the next
+  // block's rail, 62 mm3 of it once)
+  for (const name of ['Single pass-through crossover R40, left']) it(`${name}, 150 mm: nothing loose in any part, and none in another`, async () => {
+    const saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const w = await kernel(), o = { ...APP, ...TEMPLATES[name].options, printBedX: 150, printBedY: 150 };
+      clearBuildCache();
+      const track = buildDesign(w, { ...structuredClone(TEMPLATES[name]), options: o } as Design).pieces.filter((p) => /^track|-base/.test(p.name));
+      clearBuildCache();
+      const ps = parts(w, track).parts;
+      try {
+        // (some of them don't fit a bed this small, as the build says)
+        expect(track.flatMap((p) => arena(w, () => prints(w, p, 150, 150), () => [])).filter((q) => !/print bed/.test(q)).join('; ')).toBe('');
+        expect(arena(w, () => overlaps(w, ps, o), () => []).join('; ')).toBe('');
+      } finally { for (const q of ps) drop(q.m); }
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+  });
 });

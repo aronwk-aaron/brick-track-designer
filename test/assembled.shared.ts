@@ -581,9 +581,6 @@ export const KNOWN: Record<string, Known> = {};
  */
 export const LOOSE: Record<string, { parts: RegExp; why: string }> = {
   'Narrow-gauge crossing 45° right over two standard tracks': { parts: /^track1 is in 2 pieces \(loose: 0 mm3/, why: 'nothing loose in it to print: a sheet of no thickness inside the part, where the narrow track\'s end connector and the bed beside it meet face to face, that comes out as a body of 0 mm3 when the part is made again from its triangles' },
-  // (saved designs)
-  'monster-switch-6-tracks.btd.json': { parts: /^track1[38] is in 2 pieces/, why: 'as the X yard (it is that layout): a bit of ballast loose under each of two parts, 31 mm3 at 306, 1292 and 34 mm3 at 334, 1012' },
-  'monster-switch-6-tracks-double-slips.btd.json': { parts: /^track1[47] is in 2 pieces/, why: 'a bit of ballast loose under each of two parts: 101 mm3 (4.3 x 15.7, z -3.2 to 1.8) at 334, 1296 and 95 mm3 (4.2 x 15.2) at 306, 1008' },
 };
 
 /** The kinds of rail fault (railFaults) a design may be known for. */
