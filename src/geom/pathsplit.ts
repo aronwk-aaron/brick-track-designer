@@ -434,7 +434,10 @@ export function cutOnPaths(s: Scad, m: Man, routes: Route[], paths: HandPath[], 
   // where it is, loose)
   const kerf = paths.flatMap((hp) => { const o = own.get(hp.id); return o && done.get(hp.id)?.made ? [o.leftGrown.subtract(o.left)] : []; });
   if (kerf.length) {
-    const gap = CS.union(kerf), bodiesOf = (x: Man) => x.decompose().filter((y) => y.volume() > 5), loose: { from: number; chip: Man }[] = [];
+    // (a hair wider than the cut's gap, into the solid either side of it: as wide only, what's put back in it met the two face to
+    // face, a rounding apart, and round a stud that left slits as deep as the bed ('Double dome crossing R104 and R120', 62
+    // edges shared by more than two triangles))
+    const gap = CS.union(kerf).offset(0.01, 'Miter', 10), bodiesOf = (x: Man) => x.decompose().filter((y) => y.volume() > 5), loose: { from: number; chip: Man }[] = [];
     parts.forEach((lf, i) => {
       if (!lf.by.size) return;
       const bs = bodiesOf(out[i]), chips = bs.filter((y) => y.volume() < BIT && !isBit(y));
