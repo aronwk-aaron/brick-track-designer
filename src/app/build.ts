@@ -3097,7 +3097,7 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
     const sb = routesBox(rts, bandHalf + 8);
     // (a section many print beds big, a whole yard's throat: built in blocks as a big layout cut to fill the bed is,
     // not as one piece: one piece of it took the kernel minutes to cut, and ran it out of memory)
-    if ((sb[2] - sb[0]) * (sb[3] - sb[1]) > 8 * o.printBedX * o.printBedY && tiled(b, name, rts, cChecks, mine, copt, true, fuse)) return;
+    if ((sb[2] - sb[0]) * (sb[3] - sb[1]) > 8 * o.printBedX * o.printBedY && tiled(b, name, rts, cChecks, mine, copt, true, fuse, gives.get(si))) return;
     const zs = cx.zones.filter((z) => z.box[2] >= sb[0] && z.box[0] <= sb[2] && z.box[3] >= sb[1] && z.box[1] <= sb[3]).map((z) => [z.rt.id, z.s0, z.s1, z.box]);
     // (the cut paths drawn by hand that reach it (expert): among what it's built from; none, the section and its key as ever)
     const hps = pathsIn(b, sb);
@@ -3333,8 +3333,8 @@ function sectioned(b: PieceBuild, name: string, all: Route[], checks: CheckRail[
 // A big piece in tiles (src/app/tiles.ts): each cell of the cuts built
 // from the track near it only, cut to the cell with its joints. false: it
 // needs no cutting (build it whole).
-/** fuse: the pieces of all that run on into the next piece of their track, and that piece, fused there (CrossingExtras.fuse), as a section's. */
-function tiled(b: PieceBuild, name: string, all0: Route[], checks: CheckRail[], splits: SplitParts[], copt: typeof CROSSING_DEFAULTS, big = false, fuse?: Map<number, number>) {
+/** fuse: the pieces of all that run on into the next piece of their track, and that piece, fused there (CrossingExtras.fuse), as a section's; gives: the corners it gives up to the parts beside it (cornersGiven), as a section does. */
+function tiled(b: PieceBuild, name: string, all0: Route[], checks: CheckRail[], splits: SplitParts[], copt: typeof CROSSING_DEFAULTS, big = false, fuse?: Map<number, number>, gives: [number, number][][] = []) {
   const { w, scad, o, track, cut: cx } = b, { join } = cx;
   // (a piece with an end connector of its own partway along its track has its sleepers from its connectors, not as the whole
   // track has them (crossing.ts ownSleeperSpots): said here, before it's cropped. A block with that end of it cropped away
@@ -3388,11 +3388,12 @@ function tiled(b: PieceBuild, name: string, all0: Route[], checks: CheckRail[], 
     const tileCuts = b.grooveCuts.filter((m) => nearCell(m.boundingBox(), R, MARGIN)), tileKeeps = b.grooveKeeps.filter((m) => nearCell(m.boundingBox(), R, MARGIN)), tileInner = b.dropInner(cr.routes, cr.inner);
     // (on ballast, its ballast clear of a bought switch's beside it, as a section's)
     const kbox = [R[0] - MARGIN, R[1] - MARGIN, R[2] + MARGIN, R[3] + MARGIN], nearSw = o.ballast !== 'none' && b.boughtSw.length > 0;
+    const give = gives.filter((pl) => pl.some((q) => q[0] > kbox[0] && q[0] < kbox[2] && q[1] > kbox[1] && q[1] < kbox[3]));
     // (keyed by what it's built from, not the whole design: an edit rebuilds only the tiles near it (the points near
     // it by what each is made from, network.ts SplitParts key; where no rail-end tongue goes, near it))
     const zs = cx.zones.filter((z) => z.box[2] >= R[0] - MARGIN && z.box[0] <= R[2] + MARGIN && z.box[3] >= R[1] - MARGIN && z.box[1] <= R[3] + MARGIN).map((z) => [z.rt.id, z.s0, z.s1, z.box]);
     const tk = `tile:${JSON.stringify({ r: cr.routes, c: cr.checks, i: [...tileInner], ...(tileFuse.size > 0 && { fu: [...tileFuse] }), R, lines, near: tileSplits.map((sp) => [sp.key, sp.inner, sp.bladeCuts.map(([i]) => i)]),
-      copt, joint: o.joint, tongueRails: o.tongueRails, g: b.grooveCuts.length || b.grooveKeeps.length ? b.grooveEdits : 0, gp: gridPose, bed: [o.printBedX, o.printBedY], zs, ...(b.boughtSw.length > 0 && { pt: partingsNear(b, kbox) }), ...(nearSw && { sw: groundKey(b, kbox) }), ...(b.trackKept && { tk: b.trackKept.key }), ...((b.labelOn || b.labels) && { lab: [o.labelText, o.labelSize, o.labelGauge, o.labelParts, base + ci + 1, ...(b.labels ? [b.labels] : [])] }) })}`;
+      copt, joint: o.joint, tongueRails: o.tongueRails, g: b.grooveCuts.length || b.grooveKeeps.length ? b.grooveEdits : 0, gp: gridPose, bed: [o.printBedX, o.printBedY], zs, ...(b.boughtSw.length > 0 && { pt: partingsNear(b, kbox) }), ...(nearSw && { sw: groundKey(b, kbox) }), ...(give.length > 0 && { give }), ...(b.trackKept && { tk: b.trackKept.key }), ...((b.labelOn || b.labels) && { lab: [o.labelText, o.labelSize, o.labelGauge, o.labelParts, base + ci + 1, ...(b.labels ? [b.labels] : [])] }) })}`;
     let part: { ms: (Baked & { id?: string; bits?: boolean })[]; grips: [number, number][] };
     // (how long it takes, about: its track, and points most of all)
     const cost = cr.routes.reduce((t, rt) => t + routeLength(rt), 0) + 400 * near.length;
@@ -3412,9 +3413,11 @@ function tiled(b: PieceBuild, name: string, all0: Route[], checks: CheckRail[], 
       // (and a part still too big, or in pieces that don't touch, fitted as addTrack's are: the straight cuts can't
       // always get round a curvy track without running along it)
       // (and the track on from each far end of a bought switch a part of its own: partedAtSwitches)
+      // (the corners it gives up: off the parts that have them once they're cut, so the cuts are where they'd be without)
+      const given = (m: Man) => { const bb = m.boundingBox(), its = give.filter((pl) => pl.some((q) => q[0] > bb.min[0] && q[0] < bb.max[0] && q[1] > bb.min[1] && q[1] < bb.max[1])); return its.length ? step(() => cornersOff(b, m, its)) : m; };
       // (a bit put back across a stepped cut's gap: of the block's own cells, with their joints cut, not of what it was built with
       // round them, the next block's rails in it)
-      const cells = got.filter((m) => m.numTri() > 0), fit = cx.fitter(cr.routes, holes, taken), parts = step(() => cx.rehome(cx.rehome(cx.whole(body, cells.flatMap((m) => step(() => fit(m))))), false, scad.union(cells))).flatMap((m) => partedAtSwitches(b, m)).flatMap((m) => cx.bodies(m, 600));
+      const cells = got.filter((m) => m.numTri() > 0), fit = cx.fitter(cr.routes, holes, taken), parts = step(() => cx.rehome(cx.rehome(cx.whole(body, cells.flatMap((m) => step(() => fit(m))))), false, scad.union(cells))).flatMap((m) => partedAtSwitches(b, m)).flatMap((m) => cx.bodies(m, 600)).map(given);
       return { ms: parts.map((m, k) => arena(w, () => ({ ...bake(b, labelled(b, standStuds(b, b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip, cr.routes), after), cr.routes, undefined, `${base + ci + 1}-${k + 1}`)), ...(bodyCount(m) > 1 && { bits: true }), ...(b.labelOn && { id: `${base + ci + 1}-${k + 1}` }) }), () => [])),
         grips: grips.filter((q) => q[0] > R[0] && q[0] <= R[2] && q[1] > R[1] && q[1] <= R[3]) };
     }, () => []); }, { ms: [], grips: [] }); } catch (err) {
