@@ -172,4 +172,16 @@ describe('the build', { timeout: 300000 }, () => {
       expect(b.info.warnings.filter((q) => /support/.test(q))).toEqual([]);
     } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
   });
+  it('a part that gave up a corner to the track beside it, and a chip with it, keeps the supports under its rail ends', async () => {
+    const saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const w = await kernel();
+      clearBuildCache();
+      const b = buildDesign(w, structuredClone(TEMPLATES['Narrow-gauge star crossing 45° over two standard tracks']));
+      // (its eight outer tracks but two, which end in it: a footing and the rail ends' own under each outer end, 170 mm3 and more; they had none)
+      const under = b.pieces.filter((p) => p.supports && solid(w, p.supports)!.volume() > 170).map((p) => p.name);
+      expect(under).toEqual(expect.arrayContaining(['track1', 'track2', 'track4', 'track6', 'track7', 'track8']));
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+  });
 });
