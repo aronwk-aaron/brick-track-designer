@@ -1882,8 +1882,8 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
       const small = (p2: Man) => { const b3 = p2.boundingBox(); return Math.min(b3.max[0] - b3.min[0], b3.max[1] - b3.min[1]) < 48; };
       // (bodies called with the part alone: handed to flatMap as it is, the part's place in the list was taken for its size limit)
       const good = (g2: Man[] | undefined) => !!g2 && g2.length > 1 && !g2.flatMap((p2) => bodies(p2)).some(small);
-      // (a split that leaves a bit loose in a part: more bodies than it had and one for each part more)
-      const leaves = (g2: Man[]) => g2.reduce((t, p2) => t + bodyCount(p2), 0) > bodyCount(m) + g2.length - 1;
+      // (a split that leaves a bit loose in a part that nothing takes after: too big for rehome's, too small for a part of its own here)
+      const leaves = (g2: Man[]) => g2.some((p2) => bodies(p2, LOOSE_BIT).length > bodies(p2).length);
       // (each try in an arena of its own, only the parts of a good one kept, as solids of their own (kernel.ts flat):
       // a big part on a small bed tries many paths, and everything they made, kept to the end, ran the kernel out of
       // memory (it aborts))
@@ -1901,7 +1901,7 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
         return got;
       };
       // (clear of all that's hollow underneath first, whole tubes to grip by; then across it, where there's no such way)
-      // (across it, a way that leaves nothing loose if there's one: 790 mm3 of a compact corner's points was, no part taking it)
+      // (across it, a way that leaves no such bit if there's one: 790 mm3 of a compact corner's points was, no part taking it)
       const got = split(false) ?? (o.ballast === 'none' ? split(true, true) ?? split(true) : undefined);
       if (!got) return [m];
       for (const r of got.runs) for (const ax of [0, 1] as const) if (r.d[ax] === 0) cutAt[ax].push(r.p[ax]);
