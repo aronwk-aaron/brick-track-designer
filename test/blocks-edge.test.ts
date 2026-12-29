@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { buildDesign, clearBuildCache } from '../src/app/build';
 import { OPTION_DEFAULTS, type PieceOptions, TEMPLATES } from '../src/app/design';
 import { arena, kernel } from '../src/geom/kernel';
-import { drop, overlaps, parts } from './assembled.shared';
+import { drop, overlaps, parts, prints } from './assembled.shared';
 
 const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
 
@@ -21,6 +21,22 @@ describe('the parts of a big section either side of a block\'s edge', { timeout:
       clearBuildCache();
       const ps = parts(w, track).parts;
       try { expect(arena(w, () => overlaps(w, ps, o), () => []).join('; ')).toBe(''); } finally { for (const q of ps) drop(q.m); }
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+  });
+  // (a corner of its bed one block's cuts left loose, 121 mm3, one with the next block's part: neither block saw the other)
+  it('the double pass-through crossover R40, right, on a 150 mm bed: nothing loose in any part, and none in another', async () => {
+    const saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const w = await kernel(), d = structuredClone(TEMPLATES['Double pass-through crossover R40, right']), o = { ...APP, ...d.options, printBedX: 150, printBedY: 150 };
+      clearBuildCache();
+      const track = buildDesign(w, { ...d, options: o }).pieces.filter((p) => /^track[\d-]*$/.test(p.name));
+      clearBuildCache();
+      const ps = parts(w, track).parts;
+      try {
+        expect(track.flatMap((p) => arena(w, () => prints(w, p, 150, 150), () => [])).join('; ')).toBe('');
+        expect(arena(w, () => overlaps(w, ps, o), () => []).join('; ')).toBe('');
+      } finally { for (const q of ps) drop(q.m); }
     } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
   });
 });

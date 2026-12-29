@@ -1173,6 +1173,16 @@ function joinedCorners(v: Float32Array): { vertProperties: Float32Array; triVert
   }
   return { vertProperties: at.slice(0, 3 * count), triVerts };
 }
+/** A part's solid read back from its triangles; undefined: they make none. */
+function solidFrom(w: Wasm, v: Float32Array): Man | undefined {
+  const read = (mesh: InstanceType<Wasm['Mesh']>) => {
+    try { const m = new w.Manifold(mesh); if (m.status() === 'NoError' && m.volume() > 0) return m; m.delete(); } catch (err) { if (kernelBroke(err)) throw err; }
+    return undefined;
+  };
+  // (its corners joined where they're the same to the bit, as a part's own are; else as the kernel joins near ones, several times slower)
+  const near = () => { const mesh = new w.Mesh({ numProp: 3, vertProperties: new Float32Array(v), triVerts: Uint32Array.from({ length: v.length / 3 }, (_, i) => i) }); mesh.merge(); return mesh; };
+  return read(new w.Mesh({ numProp: 3, ...joinedCorners(v) })) ?? read(near());
+}
 /** (mm) A strip of ballast thinner than this, left beside a track part's own room in the seat, goes with it: too thin to print. */
 const SEAT_FIN = 0.8;
 /** (mm) No ballast filled in this near a track's end or a joint of two of its pieces: the next piece's rail ends, peg and clip go in there. */
@@ -1190,15 +1200,6 @@ const SEAT_IN = 0.5;
  */
 function seatsOwn(w: Wasm, o: PieceOptions, gaugeStuds: number, routes: Route[], joints: () => BedKept[], track: Piece[], ballast: Piece[]): { pieces: Piece[]; out: number } {
   const boxOf = (p: Piece) => { const b = [Infinity, Infinity, -Infinity, -Infinity], v = p.positions; for (let i = 0; i < v.length; i += 3) { b[0] = Math.min(b[0], v[i]); b[1] = Math.min(b[1], v[i + 1]); b[2] = Math.max(b[2], v[i]); b[3] = Math.max(b[3], v[i + 1]); } return b; };
-  const solidOf = (v: Float32Array): Man | undefined => {
-    const read = (mesh: InstanceType<Wasm['Mesh']>) => {
-      try { const m = new w.Manifold(mesh); if (m.status() === 'NoError' && m.volume() > 0) return m; m.delete(); } catch (err) { if (kernelBroke(err)) throw err; }
-      return undefined;
-    };
-    // (its corners joined where they're the same to the bit, as a part's own are; else as the kernel joins near ones, several times slower)
-    const near = () => { const mesh = new w.Mesh({ numProp: 3, vertProperties: new Float32Array(v), triVerts: Uint32Array.from({ length: v.length / 3 }, (_, i) => i) }); mesh.merge(); return mesh; };
-    return read(new w.Mesh({ numProp: 3, ...joinedCorners(v) })) ?? read(near());
-  };
   // (a part's outline from above; a bought piece's stand-in that's no solid, from its triangles)
   const outline = (p: Piece, m: Man | undefined): CS => {
     if (m) return m.project();
@@ -1225,9 +1226,9 @@ function seatsOwn(w: Wasm, o: PieceOptions, gaugeStuds: number, routes: Route[],
     for (const q of over) if (q.box[2] < box[0] - 1 && got.has(q.p)) { got.get(q.p)?.delete(); got.delete(q.p); }
     const near = over.filter((q) => q.box[0] < box[2] && q.box[2] > box[0] && q.box[1] < box[3] && q.box[3] > box[1]);
     if (!near.length) continue;
-    const load = (q: typeof near[number]) => { if (!got.has(q.p)) got.set(q.p, solidOf(q.p.positions)); };
+    const load = (q: typeof near[number]) => { if (!got.has(q.p)) got.set(q.p, solidFrom(w, q.p.positions)); };
     for (const q of near) if (!q.moves) load(q);
-    const m = solidOf(p.positions);
+    const m = solidFrom(w, p.positions);
     if (!m) continue;
     // (does a track part stand in it? Looked at in two slices first, a few times quicker than the solids: half way up the
     // step's studs, and over the track's hollow underside)
@@ -1258,7 +1259,7 @@ function seatsOwn(w: Wasm, o: PieceOptions, gaugeStuds: number, routes: Route[],
       // (the kernel's cut can leave ballast where there was none, in the track: 35 mm3 on one part of all the templates'.
       // The same cut made again takes it away)
       const cut = trackIn(once) ? scad.difference(once, [off]) : once;
-      const { positions, clean, volume } = viewOf(w, cut), loose = p.supports && solidOf(p.supports), f = bedFit(positions, o.printBedX!, o.printBedY!, 3), turn = f.fits && !f.square ? f.angle : 0;
+      const { positions, clean, volume } = viewOf(w, cut), loose = p.supports && solidFrom(w, p.supports), f = bedFit(positions, o.printBedX!, o.printBedY!, 3), turn = f.fits && !f.square ? f.angle : 0;
       const { bedTurn: _t, ...rest } = p;
       pieces[k] = { ...rest, positions, stl: stlBytes((loose ? w.Manifold.compose([clean, loose]) : clean).getMesh(), true, turn), ...(turn && { bedTurn: turn }) };
       out += m.volume() - volume;
@@ -2785,6 +2786,39 @@ function cornersOff(b: PieceBuild, m: Man, polys: [number, number][][]): Man {
   return unchipped(w, studs.length ? scad.difference(out, studs.map((bb) => T(scad.cube([bb.max[0] - bb.min[0] + 0.04, bb.max[1] - bb.min[1] + 0.04, 3]), [bb.min[0] - 0.02, bb.min[1] - 0.02, PLATE_H]))) : out);
 }
 
+/** (mm2) A loose bit is put back on the part it lies against by more than this: over a slit or an edge, less. */
+const BIT_FACE = 3;
+/**
+ * The parts of a piece built in blocks (tiled), each made with no other block's in sight: a bit one block's cuts left loose
+ * (rehome) that is one with a part of another block, put back on that part, the one it lies against most of those that
+ * still fit the bed with it. The rest are as they were.
+ */
+function bitsAcross<P extends Baked & { block: number; bits?: boolean }>(b: PieceBuild, out: P[]): P[] {
+  const { w } = b, meets = (p: { min: number[]; max: number[] }, q: { min: number[]; max: number[] }) => [0, 1, 2].every((k) => p.min[k] <= q.max[k] + 0.5 && q.min[k] <= p.max[k] + 0.5);
+  if (!out.some((p) => p.bits)) return out;
+  const parts = [...out];
+  /** p's solid, its supports with it (each goes with the body it's nearest, kernel.ts). */
+  const solid = (p: P) => { const m = solidFrom(w, p.positions), own = m && p.supports && solidFrom(w, p.supports); return own ? withSupports(w, m, own) : m; };
+  /** p with this shape instead (finished, all but its file), its labels and all else as they were. */
+  const as = (p: P, m: Man): P => { const { tight: _, turn: _2, supports: _3, ...rest } = p, now = bake(b, m, true), says = [...(p.says ?? []), ...(now.says ?? [])]; return { ...rest, ...now, ...(says.length && { says }) } as unknown as P; };
+  out.forEach((p, i) => { if (p.bits) arena(w, () => {
+    const bs = solid(parts[i])?.decompose().sort((x, y) => y.volume() - x.volume()) ?? [], body = bs.filter((x, k) => k === 0 || x.volume() >= LOOSE_BIT), left = [...body];
+    for (const bit of bs.slice(body.length)) {
+      const bb = bit.boundingBox(), near = parts.flatMap((q, k) => {
+        if (q.block === p.block || !meets(q.box, bb)) return [];
+        const m = solid(q);
+        if (!m) return [];
+        const face = Math.max(...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => bit.translate([0.03 * x, 0.03 * y, 0]).intersect(m).volume() / 0.03));
+        return face > BIT_FACE ? [{ k, m, face }] : [];
+      }).sort((x, y) => y.face - x.face);
+      const to = near.map(({ k, m }) => ({ k, m, u: flat(w, m.add(bit)) })).find(({ k, m, u }) => bodyCount(u) === bodyCount(m) && (b.cut.fitsBed(u) || !parts[k].fits));
+      if (to) parts[to.k] = as(parts[to.k], to.u); else left.push(bit);
+    }
+    if (left.length < bs.length) parts[i] = as(parts[i], left.length > 1 ? w.Manifold.compose(left) : left[0]);
+  }, () => []); });
+  return parts;
+}
+
 // (tiles: tiled)
 const MARGIN = 72; // (past a cropped end's effects on the bed and underside, true)
 const BLOCK = 450; // (built together: about as much as builds quickly)
@@ -3305,7 +3339,7 @@ function tiled(b: PieceBuild, name: string, all0: Route[], checks: CheckRail[], 
   // (its blocks' numbers: on from the sections and blocks before it)
   const base = b.num.sec;
   b.num.sec += cs.length;
-  const out: (Baked & { id?: string })[] = [];
+  let out: (Baked & { id?: string; block: number; bits?: boolean })[] = [];
   cs.forEach((R, ci) => {
     b.prog.step(`Building ${name}: part ${ci + 1} of ${cs.length}`);
     const cr = cropRoutes(all, R, MARGIN, checks);
@@ -3336,7 +3370,7 @@ function tiled(b: PieceBuild, name: string, all0: Route[], checks: CheckRail[], 
     const zs = cx.zones.filter((z) => z.box[2] >= R[0] - MARGIN && z.box[0] <= R[2] + MARGIN && z.box[3] >= R[1] - MARGIN && z.box[1] <= R[3] + MARGIN).map((z) => [z.rt.id, z.s0, z.s1, z.box]);
     const tk = `tile:${JSON.stringify({ r: cr.routes, c: cr.checks, i: [...tileInner], ...(tileFuse.size > 0 && { fu: [...tileFuse] }), R, lines, near: tileSplits.map((sp) => [sp.key, sp.inner, sp.bladeCuts.map(([i]) => i)]),
       copt, joint: o.joint, tongueRails: o.tongueRails, g: b.grooveCuts.length || b.grooveKeeps.length ? b.grooveEdits : 0, gp: gridPose, bed: [o.printBedX, o.printBedY], zs, ...(b.boughtSw.length > 0 && { pt: partingsNear(b, kbox) }), ...(nearSw && { sw: groundKey(b, kbox) }), ...(b.trackKept && { tk: b.trackKept.key }), ...((b.labelOn || b.labels) && { lab: [o.labelText, o.labelSize, o.labelGauge, o.labelParts, base + ci + 1, ...(b.labels ? [b.labels] : [])] }) })}`;
-    let part: { ms: (Baked & { id?: string; bought?: boolean })[]; grips: [number, number][] };
+    let part: { ms: (Baked & { id?: string; bits?: boolean })[]; grips: [number, number][] };
     // (how long it takes, about: its track, and points most of all)
     const cost = cr.routes.reduce((t, rt) => t + routeLength(rt), 0) + 400 * near.length;
     try { part = b.job(tk, cost, () => { const beds = b.trackKept ? keptOver(b.trackKept.cuts(), kbox, []) : []; return arena(w, () => {
@@ -3358,7 +3392,7 @@ function tiled(b: PieceBuild, name: string, all0: Route[], checks: CheckRail[], 
       // (a bit put back across a stepped cut's gap: of the block's own cells, with their joints cut, not of what it was built with
       // round them, the next block's rails in it)
       const cells = got.filter((m) => m.numTri() > 0), fit = cx.fitter(cr.routes, holes, taken), parts = step(() => cx.rehome(cx.rehome(cx.whole(body, cells.flatMap((m) => step(() => fit(m))))), false, scad.union(cells))).flatMap((m) => partedAtSwitches(b, m)).flatMap((m) => cx.bodies(m, 600));
-      return { ms: parts.map((m, k) => arena(w, () => ({ ...bake(b, labelled(b, standStuds(b, b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip, cr.routes), after), cr.routes, undefined, `${base + ci + 1}-${k + 1}`)), ...(b.labelOn && { id: `${base + ci + 1}-${k + 1}` }) }), () => [])),
+      return { ms: parts.map((m, k) => arena(w, () => ({ ...bake(b, labelled(b, standStuds(b, b.alongTrack ? m : edgeGrip(scad, track, m, gridPose, bottom, copt.grip, cr.routes), after), cr.routes, undefined, `${base + ci + 1}-${k + 1}`)), ...(bodyCount(m) > 1 && { bits: true }), ...(b.labelOn && { id: `${base + ci + 1}-${k + 1}` }) }), () => [])),
         grips: grips.filter((q) => q[0] > R[0] && q[0] <= R[2] && q[1] > R[1] && q[1] <= R[3]) };
     }, () => []); }, { ms: [], grips: [] }); } catch (err) {
       if (kernelBroke(err)) throw err; // (the kernel's broken now: no use carrying on)
@@ -3366,8 +3400,9 @@ function tiled(b: PieceBuild, name: string, all0: Route[], checks: CheckRail[], 
       return;
     }
     b.overlay.grips.push(...part.grips);
-    out.push(...part.ms);
+    out.push(...part.ms.map((m) => ({ ...m, block: ci })));
   });
+  out = bitsAcross(b, out);
   for (const b2 of out) { said(b, b2); b.pieces.push({ name: b2.id && (out.length > 1 || base > 0) ? `${name}${b2.id}` : out.length > 1 || b.num.part > 0 ? `${name}${++b.num.part}` : name, color: TRACK_COLOR, positions: b2.positions.slice(), stl: b2.stl.slice(), ...(b2.supports && { supports: b2.supports.slice() }), ...(b2.turn && { bedTurn: b2.turn }) }); b.volume += b2.volume; labelsSeen(b, b2.labels, b.pieces[b.pieces.length - 1].name); }
   for (const b2 of out) if (!b2.fits) bedIssue(b, b2.box, b2.tight);
   if (out.some((b2) => !b2.fits)) b.bedWarnings.add(plan.why === 'bed'
