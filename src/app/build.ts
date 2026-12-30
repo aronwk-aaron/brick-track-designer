@@ -3787,9 +3787,11 @@ function boughtSwitches(b: PieceBuild, bought: BoughtSwitch[], copt: typeof CROS
     }, () => []), undefined);
     if (!got) return; // (planning: listed, not built)
     const tag = bought.length > 1 ? `switch${n + 1}` : 'switch';
-    b.pieces.push({ name: `switch-bought-${bs.part.part.replace(/\s+/g, '')}-${n + 1}`, color: boughtColor([bs.part]), positions: got.view.positions.slice(), stl: got.view.stl.slice(), lego: [{ ...bs.part }] });
+    // (on a slope, its ballast lifted and tilted as the switch is, not each part about its own middle: 0.1 mm up into it)
+    const lift = liftOf(bs.legs, got.view.positions);
+    b.pieces.push({ name: `switch-bought-${bs.part.part.replace(/\s+/g, '')}-${n + 1}`, color: boughtColor([bs.part]), positions: got.view.positions.slice(), stl: got.view.stl.slice(), lego: [{ ...bs.part }], ...(lift && { lift }) });
     got.bal.forEach((p, k) => {
-      said(b, p); b.pieces.push({ name: `${tag}-ballast${got.bal.length > 1 ? k + 1 : ''}`, color: TRACK_COLOR, positions: p.positions.slice(), stl: p.stl.slice(), ...(p.supports && { supports: p.supports.slice() }), ...(p.turn && { bedTurn: p.turn }) });
+      said(b, p); b.pieces.push({ name: `${tag}-ballast${got.bal.length > 1 ? k + 1 : ''}`, color: TRACK_COLOR, positions: p.positions.slice(), stl: p.stl.slice(), ...(p.supports && { supports: p.supports.slice() }), ...(p.turn && { bedTurn: p.turn }), ...(lift && { lift }) });
       b.volume += p.volume;
       if (!p.fits) b.bedWarnings.add(`a bought switch's ballast doesn't fit the ${o.printBedX} x ${o.printBedY} print bed: there's nowhere left to cut it`);
     });
