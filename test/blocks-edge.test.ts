@@ -11,11 +11,13 @@ import { drop, overlaps, parts, prints } from './assembled.shared';
 const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
 
 describe('the parts of a big section either side of a block\'s edge', { timeout: 600000 }, () => {
-  it('the wide switched triple curve section on a 150 mm bed: no part in another (a peg was, 29.5 mm3)', async () => {
+  // (and a piece built so gives up the corners of its bed that lie in the next piece's, as one built whole does: the crossing's
+  // two, 5 mm3 each, were in the ends of the standard track beside it)
+  for (const [name, was] of [['Wide switched triple parallel curve section', 'a peg was, 29.5 mm3'], ['Narrow-gauge crossing 45° left over two standard tracks', 'corners of its bed were, 5 mm3']]) it(`${name} on a 150 mm bed: no part in another (${was})`, async () => {
     const saved = { ...OPTION_DEFAULTS };
     Object.assign(OPTION_DEFAULTS, APP);
     try {
-      const w = await kernel(), d = structuredClone(TEMPLATES['Wide switched triple parallel curve section']), o = { ...APP, ...d.options, printBedX: 150, printBedY: 150 };
+      const w = await kernel(), d = structuredClone(TEMPLATES[name]), o = { ...APP, ...d.options, printBedX: 150, printBedY: 150 };
       clearBuildCache();
       const track = buildDesign(w, { ...d, options: o }).pieces.filter((p) => /^track/.test(p.name));
       clearBuildCache();
