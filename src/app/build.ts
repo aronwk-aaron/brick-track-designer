@@ -1765,6 +1765,8 @@ function cornersOf(m: Man): Float32Array {
 /** The cut context for a build: its points kept clear, its joints, and the cutters (fitter, bedCut, whole). fdbPoints: the plate-style blades. */
 /** (mm3) A body of a cut part smaller than this, not one with the rest, is a bit a cut left loose (cutContext rehome); bigger, a part of its own (bodies: 600). */
 const LOOSE_BIT = 600;
+/** (mm3) A part with no body as big as this is none: ends of rails' tongues or strips along a cut (35 to 68). Small parts at a track's end are bigger, and stay. */
+const NO_PART = 80;
 /** (mm) As far round a bit as a stepped path's gap (0.1: pathsplit.ts splitOnPath) and a hair into the part across it. */
 const PATH_GAP = 0.12;
 /** (mm3) A loose body of a part smaller than this is a chip, dropped from the part (viewOf): nothing to print. */
@@ -1978,8 +1980,11 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
     out.forEach((p2, i) => {
       // (looked at from its mesh first: decomposing every part, most of them one body, moved every file's triangles)
       // (one part, as bodies has it, may have a bit loose in it still: passed over here, till it's looked for with from0)
-      if ((from0 ? alone : one).has(p2) || bodyCount(p2) < 2) return;
-      const bs = bodiesOf(p2), chips = bs.slice(1).filter((y) => y.volume() < LOOSE_BIT);
+      // (or nothing but bits: a cut along a track's end took the end of its rail's tongue and a corner of its clip off, a part of
+      // their own, 35 mm3, the part they were cut from without them)
+      const scrap = p2.volume() < LOOSE_BIT && p2.numTri() > 0 && bodiesOf(p2).every((y) => y.volume() < NO_PART);
+      if (!scrap && ((from0 ? alone : one).has(p2) || bodyCount(p2) < 2)) return;
+      const bs = bodiesOf(p2), chips = (scrap ? bs : bs.slice(1)).filter((y) => y.volume() < LOOSE_BIT);
       if (!chips.length) return;
       for (const c of chips) loose.push({ from: i, chip: c });
       out[i] = scad.union(bs.filter((y) => !chips.includes(y)));
@@ -2017,7 +2022,7 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
       // there. Bridged across the gap, the part's file had 31 edges more shared by more than two triangles)
       if (to < 0 && !dropLoose) out[from] = scad.union([out[from], chip]);
     }
-    return out;
+    return out.filter((p2, i) => p2.numTri() > 0 || ps[i].numTri() === 0);
   };
   /** The parts cut from body, with the studs a cut went through as set (Studs a cut goes through: never half a stud on a part unless asked; geom/studs.ts). */
   // (a stud run into a wall beside it found too (a step's against the points' bed: not a circle of its own))

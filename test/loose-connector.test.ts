@@ -28,4 +28,21 @@ describe('a track cut down its middle through its end connector', { timeout: 600
       } finally { for (const q of ps) drop(q.m); }
     } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
   });
+  // (a cut along the end of a track took the end of its rail's tongue off, 35 mm3, and on some a corner of its clip: a part of
+  // its own, and the track without it)
+  it('Double pass-through turnout R72 and R56, left on a 150 mm bed: no part that is only the end of a rail\'s tongue', async () => {
+    const saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const w = await kernel(), d = structuredClone(TEMPLATES['Double pass-through turnout R72 and R56, left']), o = { ...APP, ...d.options, printBedX: 150, printBedY: 150 };
+      clearBuildCache();
+      const ps = parts(w, buildDesign(w, { ...d, options: o }).pieces.filter((p) => /^track[\d-]*$/.test(p.name))).parts;
+      clearBuildCache();
+      expect(ps.length).toBeGreaterThan(20);
+      try {
+        expect(ps.filter((q) => q.m.volume() < 600).map((q) => `${q.p.name} ${q.m.volume().toFixed(0)} mm3`)).toEqual([]);
+        expect(arena(w, () => [...overlaps(w, ps, o), ...mates(w, ps, o)], () => []).join('; ')).toBe('');
+      } finally { for (const q of ps) drop(q.m); }
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+  });
 });
