@@ -1970,7 +1970,8 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
    */
   /** dropLoose: a bit no part takes (a cut left a gap between them) left out, not left loose. */
   /** from0: what the parts were cut from, for a bit with a cut's gap round it (0.1 mm, a stepped path's): put back with what it was one with there. */
-  const rehome = (ps: Man[], dropLoose = false, from0?: Man): Man[] => {
+  /** upTo: (mm3) how big a loose bit may be to be put back. */
+  const rehome = (ps: Man[], dropLoose = false, from0?: Man, upTo = LOOSE_BIT): Man[] => {
     if (ps.length < 2) return ps;
     const bodiesOf = (x: Man) => flat(w, x).decompose().filter((y) => y.volume() > 0.01).sort((p2, q2) => q2.volume() - p2.volume());
     // (how many bodies a part is, counted once till it takes a bit, from its mesh: taken apart to be counted, a tenth of
@@ -1985,7 +1986,7 @@ function cutContext(w: Wasm, scad: Scad, o: PieceOptions, track: Track, routes: 
       // their own, 35 mm3, the part they were cut from without them)
       const scrap = p2.volume() < LOOSE_BIT && p2.numTri() > 0 && bodiesOf(p2).every((y) => y.volume() < NO_PART);
       if (!scrap && ((from0 ? alone : one).has(p2) || bodyCount(p2) < 2)) return;
-      const bs = bodiesOf(p2), chips = (scrap ? bs : bs.slice(1)).filter((y) => y.volume() < LOOSE_BIT);
+      const bs = bodiesOf(p2), chips = (scrap ? bs : bs.slice(1)).filter((y) => y.volume() < upTo);
       if (!chips.length) return;
       for (const c of chips) loose.push({ from: i, chip: c });
       out[i] = scad.union(bs.filter((y) => !chips.includes(y)));
@@ -2654,7 +2655,8 @@ function addTrack(b: PieceBuild, name: string, world0: Man, pieceRoutes: Route[]
       if (parts0.length < 2) return { parts: parts0, off: false };
       // (off: a bit cut off by a track's end, looked for before what's loose still is put across a cut's gap: cut again
       // clear of that end if it can be, first)
-      const near = cx.rehome(cx.whole(world, parts0)), off = inside.length > 0 && near.some((m) => cutOff(b, m, inside)), parts = cx.rehome(near, false, world);
+      // (a length of rail left loose by the cuts, up to 1000 mm3: put back on the part it runs on from too, else a part of its own)
+      const near = cx.rehome(cx.whole(world, parts0)), off = inside.length > 0 && near.some((m) => cutOff(b, m, inside)), parts = cx.rehome(near, false, world, 1000).flatMap((m) => cx.bodies(m, LOOSE_BIT));
       const gp = routePose(pieceRoutes[0], 0), bottom = world.boundingBox().min[2] + 0.02;
       return { parts: parts.map((m) => arena(w, () => (b.alongTrack ? m : edgeGrip(scad, track, m, gp, bottom, o.grip, pieceRoutes)), (r2) => [r2])), off };
     });

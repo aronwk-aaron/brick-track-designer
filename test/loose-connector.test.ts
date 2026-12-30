@@ -12,8 +12,9 @@ const APP = (globalThis as { APP_DEFAULTS?: PieceOptions }).APP_DEFAULTS!;
 describe('a track cut down its middle through its end connector', { timeout: 600000 }, () => {
   // (and every part fits: the three-way's frogs' part, 174 x 113 mm, and the crossing were left too big for the bed, every way
   // across them taken for shut by the tubes underneath: geom/pathsplit.ts under. The compact corner's, 172 x 129, was then cut
-  // where a bit of 790 mm3 was left loose, and there's a way that leaves none)
-  for (const name of ['Three-way switch', 'Curved crossing R88', 'Compact corner R104, two tracks, right']) it(`${name} on a 150 mm bed: every part fits it, nothing loose in them, and they go together`, async () => {
+  // where a bit of 790 mm3 was left loose, and there's a way that leaves none. With four tracks there's none: two lengths of rail,
+  // 888 and 790 mm3, are put back on the parts they run on from)
+  for (const name of ['Three-way switch', 'Curved crossing R88', 'Compact corner R104, two tracks, right', 'Compact corner R104, four tracks, right']) it(`${name} on a 150 mm bed: every part fits it, nothing loose in them, and they go together`, async () => {
     const saved = { ...OPTION_DEFAULTS };
     Object.assign(OPTION_DEFAULTS, APP);
     try {
