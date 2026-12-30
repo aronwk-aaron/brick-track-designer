@@ -76,6 +76,8 @@ const RAILS_APART = 4, SAME_RAIL = 0.05;
 export type JointAt = [number, number, 'peg'?];
 /** The pegs of those as places for a later straight cut to keep off (Keep): half of one would be on either part. */
 export const pegsKept = (taken: JointAt[]): [number, number, number, number][] => taken.filter((q) => q[2]).map((q) => [q[0], q[1], 7, 6]);
+/** May no rail-end tongue go at q, on a rail there? lean: its joint would be the other way round (track.ts tongueLeans). */
+export type NoTongue = (q: [number, number], lean?: boolean) => boolean;
 /**
  * Where no rail-end tongue may go, an earlier cut's joints counted in (taken: where the cuts made so far of this piece
  * put theirs). A part cut again has the first cut's tongues on it, so a rail crossing the next cut a few mm on looked
@@ -83,10 +85,10 @@ export const pegsKept = (taken: JointAt[]): [number, number, number, number][] =
  * it (a crossover's rail leaving its section's middle cut 5 mm before the cut across the next track: 23 mm3 of rail in
  * two parts). Such a rail is cut plain at the later cut.
  */
-const jointsNear = (noTongue: ((q: [number, number]) => boolean) | undefined, taken: JointAt[] | undefined) => {
+const jointsNear = (noTongue: NoTongue | undefined, taken: JointAt[] | undefined): NoTongue | undefined => {
   if (!taken?.length) return noTongue;
   const had = taken.filter((p) => !p[2]);
-  return (q: [number, number]) => !!noTongue?.(q) || had.some((p) => Math.hypot(p[0] - q[0], p[1] - q[1]) < JOINT_GAP);
+  return (q, lean) => !!noTongue?.(q, lean) || had.some((p) => Math.hypot(p[0] - q[0], p[1] - q[1]) < JOINT_GAP);
 };
 
 /** A small piece of bed on its own (CHUNK_MIN etc.). */
@@ -170,7 +172,7 @@ export function jointKit(s: Scad, t: Track, bz: number) {
  * routes goes from one side to the other, and has rail there (railStrip: a
  * slice through the rails near the cut; none where a loose blade lies on the bed).
  */
-export function railCrossings(s: Scad, routes: Route[], G: number, f: CutFrame, railStrip: CS, lo = -Infinity, hi = Infinity, noTongue?: (q: [number, number]) => boolean): RailCross[] {
+export function railCrossings(s: Scad, routes: Route[], G: number, f: CutFrame, railStrip: CS, lo = -Infinity, hi = Infinity, noTongue?: NoTongue): RailCross[] {
   const rails: RailCross[] = [];
   routes.forEach((rt) => {
     const len = routeLength(rt), step = 0.5;
@@ -190,7 +192,7 @@ export function railCrossings(s: Scad, routes: Route[], G: number, f: CutFrame, 
           const fwd = Math.abs(hn) <= 90;
           // (rail all along where its tongues go, 4 mm each side: not by a loose blade's heel either, a baseplate edge just past it, say)
           const hr = (routePose(rt, a)[2] * Math.PI) / 180, along = (d: number): [number, number] => [q[0] - d * Math.sin(hr), q[1] + d * Math.cos(hr)];
-          if (u >= lo && u <= hi && !noTongue?.(q) && [0, -4.5, 4.5].every((d) => s.w.CrossSection.square([1.2, 1.2], true).translate(along(d)).intersect(railStrip).area() > 0.4)) rails.push([u, fwd ? hn : hn + 180, fwd ? Math.sign(o) : -Math.sign(o)]);
+          if (u >= lo && u <= hi && !noTongue?.(q, tongueLeans(hn)) && [0, -4.5, 4.5].every((d) => s.w.CrossSection.square([1.2, 1.2], true).translate(along(d)).intersect(railStrip).area() > 0.4)) rails.push([u, fwd ? hn : hn + 180, fwd ? Math.sign(o) : -Math.sign(o)]);
         }
         prev = v;
       }
@@ -297,7 +299,7 @@ const tongueOk = (t: Track) => (r: RailCross) => t.o.tongueMaxAngle === undefine
 /** noTongue: where no rail-end tongue may go (beside loose blades: a set of points' stretch), the rail cut plain there. */
 /** holes: where it puts axle holes, to keep later cuts clear of ([x, y, r] along each). */
 /** taken: where the cuts of this piece so far put rail-end tongue joints (none here within JOINT_GAP of one); this cut's are added. */
-export function cutPiece(s: Scad, t: Track, body: Man, routes: Route[], lines: CutLine[], joint: Joint = 'lego', flatRails = false, noTongue0?: (q: [number, number]) => boolean, holes?: [number, number, number][], fits?: (m: Man) => boolean, taken?: JointAt[]): Man[] {
+export function cutPiece(s: Scad, t: Track, body: Man, routes: Route[], lines: CutLine[], joint: Joint = 'lego', flatRails = false, noTongue0?: NoTongue, holes?: [number, number, number][], fits?: (m: Man) => boolean, taken?: JointAt[]): Man[] {
   if (!lines.length) return [body];
   const noTongue = jointsNear(noTongue0, taken);
   const G = t.c.railOffset, half = t.c.sleeperLen / 2;
@@ -546,7 +548,7 @@ function oneWay<J extends { k: number; tongue: boolean }>(joints: J[], n: [numbe
  * cut plain). Side +1: left of the runs (d turned left). Returns what to
  * take away from body before it's split, and what each side gets.
  */
-export function pathJoints(s: Scad, t: Track, body: Man, routes: Route[], runs: Run[], joint: Joint, flatRails: boolean, noTongue0?: (q: [number, number]) => boolean, taken?: JointAt[]) {
+export function pathJoints(s: Scad, t: Track, body: Man, routes: Route[], runs: Run[], joint: Joint, flatRails: boolean, noTongue0?: NoTongue, taken?: JointAt[]) {
   // (taken: the joints the cuts of this piece so far made, as cutPiece's; this cut's own are returned (tongueAt))
   const noTongue = jointsNear(noTongue0, taken), tongueAt: JointAt[] = [];
   const G = t.c.railOffset, half = t.c.sleeperLen / 2;

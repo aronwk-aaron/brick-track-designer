@@ -50,4 +50,21 @@ describe('a switch on a small print bed', { timeout: 600000 }, () => {
       } finally { for (const q of ps) drop(q.m); }
     } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
   });
+  // (a cut right behind a double slip's points crosses the other track's rail beside a blade's heel: the foot of the rail's
+  // tongue stood 1 mm in the blade's plate, 1.4 to 1.7 mm3 at four of the blades. The rail's cut plain there)
+  it('Double slip crossover R104, 150 mm: no blade in the track it lies on', async () => {
+    const saved = { ...OPTION_DEFAULTS };
+    Object.assign(OPTION_DEFAULTS, APP);
+    try {
+      const w = await kernel(), name = 'Double slip crossover R104', o = { ...APP, ...TEMPLATES[name].options, printBedX: 150, printBedY: 150 };
+      clearBuildCache();
+      const pieces = buildDesign(w, { ...structuredClone(TEMPLATES[name]), options: o } as Design).pieces;
+      clearBuildCache();
+      const blades = pieces.filter((p) => /^points\d+$/.test(p.name)), track = parts(w, pieces.filter((p) => /^track/.test(p.name))).parts;
+      expect(blades.length).toBeGreaterThan(7);
+      try {
+        for (const p of blades) { const one = parts(w, [p]).parts; try { expect(arena(w, () => track.flatMap((q) => overlaps(w, [one[0], q], o)), () => []).join('; ')).toBe(''); } finally { for (const q of one) drop(q.m); } }
+      } finally { for (const q of track) drop(q.m); }
+    } finally { Object.assign(OPTION_DEFAULTS, saved); clearBuildCache(); }
+  });
 });
