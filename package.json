@@ -14,7 +14,7 @@
     "parity": "tsx scripts/parity.ts"
   },
   "dependencies": {
-    "manifold-3d": "3.5.4",
+    "manifold-3d": "4.0.0",
     "three": "0.187.0"
   },
   "devDependencies": {
